@@ -2,7 +2,8 @@
 import os, re
 import numpy as np
 
-EXHALE = '/nfs/mocafe/kiseon/RT_Codes/ExoAtmosphere/EXHALE_v1.00'
+# The tree this helper belongs to (src/utils/h2_shielding_lbl/ is three levels below it).
+EXHALE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
 TABF = os.path.join(EXHALE, 'src/modules/lower_atmosphere/h2_self_shielding_table.f90')
 
 KB_LW = 1.380649e-16

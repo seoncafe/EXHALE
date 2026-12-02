@@ -698,8 +698,8 @@ def solve_conducted_response(geom, F, T_bottom, T_guess, face_coefficient,
         step_rel = float(np.max(np.abs(dx)/T[1:]))
         T[1:] += dx
         if np.any(~np.isfinite(T)) or np.any(T[1:] <= 0.0):
-            raise RuntimeError('the column solve left the physical range')
-    raise RuntimeError('the column solve did not converge in %d Newton '
+            raise ThermalConvergenceError('the column solve left the physical range')
+    raise ThermalConvergenceError('the column solve did not converge in %d Newton '
                        'iterations (max|R|/scale = %.3e)' % (max_iter, res))
 
 
@@ -1325,7 +1325,10 @@ class ColumnResponse(object):
     def build_domain(self, depth_H):
         """Nodes from p_match e^depth_H to p_match, spaced by at most dlnp."""
         n = int(np.ceil(depth_H/self.dlnp))
-        p_bar = self.p_match*np.exp(np.linspace(depth_H, 0.0, n + 1))
+        # Generate offsets from the match as on the inserted chemistry grid.
+        # Subtracting a small offset from depth_H loses digits near the face.
+        offsets = np.linspace(0.0, depth_H, n + 1)
+        p_bar = self.p_match*np.exp(offsets[::-1])
         if depth_H == np.log(self.p_prof[0]/self.p_match):
             p_bar[0] = self.p_prof[0]
         s = -np.log(p_bar*BAR)
@@ -1921,7 +1924,7 @@ class ColumnResponse(object):
             if abs(hist[-1] - hist[-2]) < tol_K:
                 res['exchange_heating'] = H
                 return res, hist
-        raise RuntimeError('the exchange iteration did not settle: %s' % hist)
+        raise ThermalConvergenceError('the exchange iteration did not settle: %s' % hist)
 
     def solve_with_included_exchange(self, F, treatment='lte', **kw):
         """`cooling_to_space` with the exchange of the emission excess
@@ -2227,6 +2230,10 @@ def exchange_heating_contributions(g_jobs, threads):
                 for f in pending:
                     f.cancel()
                 raise
+
+
+class ThermalConvergenceError(RuntimeError):
+    """The numerical temperature iteration failed to produce a solution."""
 
 
 class ColumnTransferRefusal(RuntimeError):

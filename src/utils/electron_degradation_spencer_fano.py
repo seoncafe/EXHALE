@@ -78,12 +78,14 @@ Usage as a module:
 CLI: python3 electron_degradation_spencer_fano.py --nH 1 --nHe 0.1 --xe 1e-2
 """
 import argparse
+import ctypes
 import math
 import os
 import re
 import time
 from dataclasses import dataclass, field
 
+import numba
 import numpy as np
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -140,8 +142,14 @@ OPAL_EBAR = {'H': 8.0, 'He': 15.8, 'H2': 8.3, 'He23S': 2.8}
 # --------------------------------------------------------------------------
 # data readers
 # --------------------------------------------------------------------------
+_TABLES = {}
+
+
 def _read_table(path):
-    """(E, sigma[cm^2]) from a CCC or MCCC file; units from the header."""
+    """(E, sigma[cm^2]) from a CCC or MCCC file; units from the header.
+    Each file is read once in a process; the arrays are read-only."""
+    if path in _TABLES:
+        return _TABLES[path]
     E, S = [], []
     unit = A0SQ
     with open(path) as f:
@@ -162,10 +170,25 @@ def _read_table(path):
     E = np.array(E)
     S = np.array(S) * unit
     o = np.argsort(E, kind='stable')
-    return E[o], S[o]
+    E, S = E[o], S[o]
+    E.flags.writeable = False
+    S.flags.writeable = False
+    _TABLES[path] = (E, S)
+    return E, S
+
+
+_HEADER_VALUES = {}
 
 
 def _header_value(path, key):
+    """The number at the end of the first header line of the file that
+    contains key (None if none); each (file, key) is read once."""
+    if (path, key) not in _HEADER_VALUES:
+        _HEADER_VALUES[(path, key)] = _read_header_value(path, key)
+    return _HEADER_VALUES[(path, key)]
+
+
+def _read_header_value(path, key):
     with open(path) as f:
         for line in f:
             if line.startswith('#') and key in line:
@@ -781,9 +804,10 @@ class Solution:
             f_exc_H=r['E_exc_H'] / E0, closure=r['closure'])
 
 
-def solve(gas, opt=None, verbose=False):
-    opt = opt or Options()
-    t0 = time.time()
+def _degradation_rates(gas, opt, t0):
+    """Grid, channels and loss rates of the Spencer-Fano recurrence for one
+    gas: everything solve() and solve_interpreted() share before the sweep
+    over energy bins (t_build: wall time from t0 to the built channels)."""
     dE = opt.dE
     N = int(round(opt.E_max / dE))
     grid = np.arange(N + 1) * dE
@@ -825,6 +849,21 @@ def solve(gas, opt=None, verbose=False):
     Y = np.zeros((N + 1, Q))
     Y[:, IDX['heat_thermalized']] = grid      # thermal below the floor;
     has_super = bool(ch) and np.any(Wm < 0)
+    return dict(dE=dE, N=N, grid=grid, ch=ch, ion=ion, Lc=Lc, Lr=Lr,
+                Lrot=Lrot, Lt=Lt, nu=nu, Wm=Wm, nui=nui, fixed=fixed,
+                efix=efix, remk=remk, spawn=spawn, absorbed=absorbed,
+                i_floor=i_floor, Y=Y, has_super=has_super, t_build=t_build)
+
+
+def _yield_recursion_interpreted(r, opt):
+    """The sweep over energy bins in numpy (iterated with the superelastic
+    landings); fills r['Y'] in place and returns the iteration count."""
+    dE, N, grid, ch, ion = r['dE'], r['N'], r['grid'], r['ch'], r['ion']
+    Lc, Lr, Lrot, Lt = r['Lc'], r['Lr'], r['Lrot'], r['Lt']
+    nu, Wm, nui, fixed, efix = r['nu'], r['Wm'], r['nui'], r['fixed'], \
+        r['efix']
+    remk, spawn, absorbed = r['remk'], r['spawn'], r['absorbed']
+    i_floor, Y, has_super = r['i_floor'], r['Y'], r['has_super']
     n_iter = opt.superelastic_iterations if has_super else 1
     # precompute ionization secondary weights lazily per bin
     sw_cache = {}
@@ -896,14 +935,7 @@ def solve(gas, opt=None, verbose=False):
             break
         if np.max(np.abs(Y - Yold)) < 1e-12 * opt.E_max:
             break
-    sol = Solution(grid, Y, gas, opt, dict(build=t_build,
-                                           total=time.time() - t0,
-                                           iterations=it + 1,
-                                           n_channels=len(ch),
-                                           n_ion=len(ion)))
-    if verbose:
-        print(sol.timing)
-    return sol
+    return it + 1
 
 
 def _rows(Y, Yold, j, i, N, grid):
@@ -919,6 +951,478 @@ def _rows(Y, Yold, j, i, N, grid):
     if np.any(top):
         out[top] = Yold[N][None, :] * (j[top] / N)[:, None]
     return out
+
+
+# --------------------------------------------------------------------------
+# compiled sweep (numba, single thread, no fast-math, no on-disk cache)
+# --------------------------------------------------------------------------
+# The compiled sweep repeats every floating-point operation of
+# _yield_recursion_interpreted in the same order, so that its yields are
+# bitwise equal (tested on real layer states in
+# scratch_wind_face_coupling_20261117/sf_compiled_e2_stage_20261122):
+#   - the sums numpy evaluates (ndarray.sum of the active rates, the
+#     normalization of the secondary weights) repeat numpy's add.reduce
+#     (_numpy_sum): from the additive identity, in buffers of
+#     np.getbufsize() elements (read at every solve), each buffer by numpy's
+#     pairwise summation (_numpy_pairwise_sum, numpy 1.26
+#     loops_utils.h.src);
+#   - vector @ matrix products with a C-contiguous matrix of two or more
+#     rows go through the BLAS dgemv numpy's matmul calls (the same library
+#     symbol, row-major, transposed, alpha 1, beta 0); with a reversed
+#     (negative-stride) matrix or one row numpy's matmul runs its own loop,
+#     a sum from 0 in index order, repeated here;
+#   - LLVM does not contract a*b + c into a fused multiply-add without the
+#     fast-math flags (fastmath stays off; checked in the generated code);
+#   - the transcendental functions are not evaluated in the compiled code:
+#     the BED dipole term df/dw (powers y^k, numpy) depends only on the
+#     secondary energy and is tabulated in each solve with numpy's own power
+#     (with the other factors of eps alone: _bed_tables), and ln t is taken
+#     with math.log (as secondary_weights does);
+#   - the lower and upper landing sums of an ionization (lo, hi) are
+#     accumulated in one pass over the rows, each in its own index order.
+# Only the BED secondary spectrum without superelastic channels is compiled
+# (every solve of the ion driver: He photon recycling off, no He(2^3S)
+# targets); the Opal and BEB spectra and the iterated superelastic sweep run
+# _yield_recursion_interpreted.
+# The kernels are compiled when this module is imported (explicit
+# signatures), so that processes forked afterwards (the ion driver's
+# Spencer-Fano Pool) inherit the machine code instead of compiling it; no
+# cache file is written (several processes and hosts share the NFS tree).
+def _numpy_dgemv():
+    """cblas dgemv of the BLAS library numpy's matmul calls, found through
+    numpy's own extension module (its link map), with the integer type of
+    that interface."""
+    lib = ctypes.CDLL(np.core._multiarray_umath.__file__)
+    for name, integer in (('cblas_dgemv64_', ctypes.c_int64),
+                          ('scipy_cblas_dgemv64_', ctypes.c_int64),
+                          ('cblas_dgemv', ctypes.c_int)):
+        try:
+            f = getattr(lib, name)
+        except AttributeError:
+            continue
+        f.restype = None
+        f.argtypes = [ctypes.c_int, ctypes.c_int, integer, integer,
+                      ctypes.c_double, ctypes.c_void_p, integer,
+                      ctypes.c_void_p, integer, ctypes.c_double,
+                      ctypes.c_void_p, integer]
+        return f
+    raise ImportError('no cblas dgemv reachable from numpy\'s extension '
+                      'module; the compiled Spencer-Fano sweep needs it')
+
+
+_DGEMV = _numpy_dgemv()
+_CBLAS_ROW_MAJOR, _CBLAS_TRANS = 101, 112
+_SWEEP_KEYS = np.array([IDX['heat_thermalized'], IDX['heat_coulomb'],
+                        IDX['heat_recoil'], IDX['E_rot_H2']], np.int64)
+
+
+@numba.njit('float64(float64[::1], int64, int64)', cache=False)
+def _numpy_block_sum(a, lo, n):
+    """a[lo] + ... + a[lo+n-1] for n <= 128 as numpy's pairwise summation
+    sums a block: in order below 8 elements, else eight accumulators."""
+    if n < 8:
+        res = 0.0
+        for k in range(n):
+            res += a[lo + k]
+        return res
+    r0 = a[lo]
+    r1 = a[lo + 1]
+    r2 = a[lo + 2]
+    r3 = a[lo + 3]
+    r4 = a[lo + 4]
+    r5 = a[lo + 5]
+    r6 = a[lo + 6]
+    r7 = a[lo + 7]
+    k = 8
+    m = n - n % 8
+    while k < m:
+        r0 += a[lo + k]
+        r1 += a[lo + k + 1]
+        r2 += a[lo + k + 2]
+        r3 += a[lo + k + 3]
+        r4 += a[lo + k + 4]
+        r5 += a[lo + k + 5]
+        r6 += a[lo + k + 6]
+        r7 += a[lo + k + 7]
+        k += 8
+    res = ((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7))
+    while k < n:
+        res += a[lo + k]
+        k += 1
+    return res
+
+
+@numba.njit('float64(float64[::1], int64, int64)', cache=False)
+def _numpy_pairwise_sum(a, lo, n):
+    """a[lo] + ... + a[lo+n-1] in the order of numpy's pairwise summation
+    (loops_utils.h.src): a block of at most 128 by _numpy_block_sum, a
+    longer range as (first n2) + (rest), n2 = n/2 rounded down to a
+    multiple of 8.  The recursion is evaluated with an explicit stack (a
+    self-recursive compiled function cannot be linked twice in one
+    process, e.g. when the module is loaded under two names)."""
+    if n <= 128:
+        return _numpy_block_sum(a, lo, n)
+    s_lo = np.empty(64, np.int64)      # depth <= log2(n / 64) < 64
+    s_n = np.empty(64, np.int64)
+    s_stage = np.empty(64, np.int64)
+    vals = np.empty(64)
+    sp = 0
+    nv = 0
+    s_lo[0] = lo
+    s_n[0] = n
+    s_stage[0] = 0
+    sp = 1
+    while sp > 0:
+        t = sp - 1
+        m = s_n[t]
+        if m <= 128:
+            vals[nv] = _numpy_block_sum(a, s_lo[t], m)
+            nv += 1
+            sp -= 1
+            continue
+        m2 = m // 2
+        m2 -= m2 % 8
+        if s_stage[t] == 0:              # the first part
+            s_stage[t] = 1
+            s_lo[sp] = s_lo[t]
+            s_n[sp] = m2
+            s_stage[sp] = 0
+            sp += 1
+        elif s_stage[t] == 1:            # the rest
+            s_stage[t] = 2
+            s_lo[sp] = s_lo[t] + m2
+            s_n[sp] = m - m2
+            s_stage[sp] = 0
+            sp += 1
+        else:                            # first + rest
+            nv -= 1
+            right = vals[nv]
+            vals[nv - 1] = vals[nv - 1] + right
+            sp -= 1
+    return vals[0]
+
+
+@numba.njit('float64(float64[::1], int64, int64)', cache=False)
+def _numpy_sum(a, n, bufsize):
+    """a[0] + ... + a[n-1] as numpy's add.reduce of a contiguous float64
+    array: from the additive identity, the array in buffers of bufsize
+    elements (np.getbufsize()), each buffer by _numpy_pairwise_sum."""
+    s = 0.0
+    start = 0
+    while start < n:
+        m = min(bufsize, n - start)
+        s += _numpy_pairwise_sum(a, start, m)
+        start += m
+    return s
+
+
+@numba.njit('void(float64[::1], float64[:, ::1], int64, float64[::1])',
+            cache=False)
+def _vector_matrix_product(x, A, n, out):
+    """out = x[:n] @ A[:n] as numpy's matmul evaluates it for a C-contiguous
+    A: one row, 0 + x0 A0 (numpy's own loop); more rows, BLAS dgemv."""
+    Q_ = A.shape[1]
+    if n == 1:
+        for q in range(Q_):
+            out[q] = 0.0 + x[0] * A[0, q]
+        return
+    for q in range(Q_):
+        out[q] = 0.0
+    _DGEMV(_CBLAS_ROW_MAJOR, _CBLAS_TRANS, n, Q_, 1.0, A.ctypes, Q_,
+           x.ctypes, 1, 0.0, out.ctypes, 1)
+
+
+@numba.njit('void(float64[::1], float64[:, ::1], int64, int64, '
+            'float64[::1])', cache=False)
+def _reversed_rows_product(w, Y, top, K, out):
+    """out = w[:K+1] @ Y[top-K:top+1][::-1]: numpy's matmul loop for a
+    negative-stride matrix, each sum from 0 in index order."""
+    Q_ = Y.shape[1]
+    for q in range(Q_):
+        out[q] = 0.0
+    for n in range(K + 1):
+        wn = w[n]
+        row = top - n
+        for q in range(Q_):
+            out[q] += wn * Y[row, q]
+
+
+@numba.njit('void(float64[::1], float64[:, ::1], int64, int64, '
+            'float64[::1], float64[::1])', cache=False)
+def _reversed_rows_products(w, Y, top, K, lo, hi):
+    """lo = _reversed_rows_product(w, Y, top, K) and hi = the same at
+    top + 1 in one pass over the rows (each sum in its own order)."""
+    Q_ = Y.shape[1]
+    for q in range(Q_):
+        lo[q] = 0.0
+        hi[q] = 0.0
+    for n in range(K + 1):
+        wn = w[n]
+        r0 = top - n
+        r1 = r0 + 1
+        for q in range(Q_):
+            hi[q] += wn * Y[r1, q]
+            lo[q] += wn * Y[r0, q]
+
+
+@numba.njit('int64(float64, float64, float64, float64, float64, float64, '
+            'float64[::1], float64[::1], float64[::1], float64[::1], '
+            'float64[::1], float64[::1], int64)', cache=False)
+def _bed_secondary_weights(E, I, dE, B, NiN, lnt, x, inv_x1, inv_x1sq, Nx1,
+                           dfdw, w, bufsize):
+    """secondary_weights(species, E, I, dE, 'bed') into w[:K+1] (BED, Kim &
+    Rudd 1994 eq. 44, the same expression term by term); returns K.  The
+    factors that depend only on eps_k = k dE come from _bed_tables: x =
+    eps/B, 1/(x+1), 1/(x+1)^2, N (x+1) and df/dw, each the value
+    secondary_weights computes."""
+    A = E - I
+    K = int(math.floor(0.5 * A / dE + 1e-9))
+    t = E / B
+    a1 = (NiN - 2.0) / (t + 1.0)
+    a2 = 2.0 - NiN
+    for k in range(K + 1):
+        tx = t - x[k]
+        p = (a1 * (inv_x1[k] + 1.0 / tx)
+             + a2 * (inv_x1sq[k] + 1.0 / (tx * tx))
+             + lnt / Nx1[k] * dfdw[k])
+        if p < 0.0:
+            p = 0.0
+        w[k] = p
+    s = _numpy_sum(w, K + 1, bufsize)
+    if s <= 0:
+        w[0] = 1.0
+        for k in range(1, K + 1):
+            w[k] = 0.0
+        return K
+    for k in range(K + 1):
+        w[k] = w[k] / s
+    return K
+
+
+@numba.njit('void(float64[:, ::1], float64[:, ::1], float64[::1], '
+            'float64[::1], float64[::1], float64[::1], float64[::1], '
+            'float64[:, ::1], float64[:, ::1], float64[:, ::1], '
+            'float64[::1], int64[::1], float64[::1], boolean[::1], '
+            'float64[:, ::1], float64[::1], float64[:, ::1], float64[::1], '
+            'float64[::1], float64[:, ::1], float64[:, :, ::1], '
+            'int64, float64, int64[::1], int64)', cache=False)
+def _spencer_fano_sweep(Y, Yold, grid, Lt, Lc, Lr, Lrot, nu, Wm, fixed,
+                        efix, remk, spawn, absorbed, nui, ion_I, ion_dep,
+                        ion_B, ion_NiN, ion_lnt, ion_k, i_floor, dE, keys,
+                        bufsize):
+    """One upward sweep of the yield recurrence (no superelastic channel,
+    BED secondary spectra): Y[i] for i = i_floor..N, operation for
+    operation as _yield_recursion_interpreted."""
+    N = grid.size - 1
+    Q_ = Y.shape[1]
+    nch = nu.shape[0]
+    nion = nui.shape[0]
+    k_th, k_co, k_re, k_rot = keys[0], keys[1], keys[2], keys[3]
+    acc = np.empty(Q_)
+    cont = np.empty(Q_)
+    prod = np.empty(Q_)
+    sec = np.empty(Q_)
+    lo = np.empty(Q_)
+    hi = np.empty(Q_)
+    act = np.empty(nch, np.int64)
+    xact = np.empty(max(nch, 1))
+    xion = np.empty(max(nion, 1))
+    M = np.empty((max(nch, 1), Q_))
+    w = np.empty(ion_k.shape[2])
+    for i in range(i_floor, N + 1):
+        Ei = grid[i]
+        rate_cont = Lt[i] / dE
+        na = 0
+        for c in range(nch):
+            if nu[c, i] > 0:
+                act[na] = c
+                xact[na] = nu[c, i]
+                na += 1
+        for t in range(nion):
+            xion[t] = nui[t, i]
+        R = _numpy_sum(xact, na, bufsize) + _numpy_sum(xion, nion, bufsize) \
+            + rate_cont
+        if R <= 0:
+            for q in range(Q_):
+                Y[i, q] = 0.0
+            Y[i, k_th] = Ei
+            continue
+        for q in range(Q_):
+            acc[q] = 0.0
+        if rate_cont > 0:
+            for q in range(Q_):
+                cont[q] = Y[i - 1, q]
+            cont[k_co] += dE * Lc[i] / Lt[i]
+            cont[k_re] += dE * Lr[i] / Lt[i]
+            cont[k_rot] += dE * Lrot[i] / Lt[i]
+            for q in range(Q_):
+                acc[q] += rate_cont * cont[q]
+        if na:
+            for r in range(na):
+                c = act[r]
+                W = Wm[c, i]
+                for q in range(Q_):
+                    M[r, q] = fixed[c, q]
+                rk = remk[c]
+                if rk >= 0:
+                    M[r, rk] += W - efix[c] - spawn[c]
+                # continuation of the scattered electron (cont, then
+                # dep + cont)
+                if absorbed[c]:
+                    for q in range(Q_):
+                        prod[q] = 0.0
+                else:
+                    x = (Ei - W) / dE
+                    j0 = int(math.floor(x + 1e-12))
+                    f = x - j0
+                    g = 1 - f
+                    j1 = j0 + 1
+                    for q in range(Q_):
+                        if j0 < i:
+                            ylo = Y[max(j0, 0), q]
+                        elif j0 <= N:
+                            ylo = Yold[j0, q]
+                        else:
+                            ylo = Yold[N, q] * (j0 / N)
+                        if j1 < i:
+                            yhi = Y[max(j1, 0), q]
+                        elif j1 <= N:
+                            yhi = Yold[j1, q]
+                        else:
+                            yhi = Yold[N, q] * (j1 / N)
+                        prod[q] = g * ylo + f * yhi
+                if spawn[c] > 0:
+                    xs = spawn[c] / dE
+                    k0 = int(math.floor(xs))
+                    fs = xs - k0
+                    for q in range(Q_):
+                        prod[q] += (1 - fs) * Y[k0, q] + fs * Y[k0 + 1, q]
+                for q in range(Q_):
+                    M[r, q] = M[r, q] + prod[q]
+            _vector_matrix_product(xact, M, na, prod)
+            for q in range(Q_):
+                acc[q] += prod[q]
+        for t in range(nion):
+            if nui[t, i] <= 0:
+                continue
+            K = _bed_secondary_weights(Ei, ion_I[t], dE, ion_B[t],
+                                       ion_NiN[t], ion_lnt[t, i],
+                                       ion_k[t, 0], ion_k[t, 1], ion_k[t, 2],
+                                       ion_k[t, 3], ion_k[t, 4], w, bufsize)
+            a = (Ei - ion_I[t]) / dE
+            mm = int(math.floor(a + 1e-9))
+            fr = a - mm
+            _vector_matrix_product(w, Y, K + 1, sec)
+            if fr > 1e-12:
+                _reversed_rows_products(w, Y, mm, K, lo, hi)
+            else:
+                _reversed_rows_product(w, Y, mm, K, lo)
+                for q in range(Q_):
+                    hi[q] = lo[q]
+            nt = nui[t, i]
+            for q in range(Q_):
+                prim = (1 - fr) * lo[q] + fr * hi[q]
+                acc[q] += nt * (ion_dep[t, q] + sec[q] + prim)
+        for q in range(Q_):
+            Y[i, q] = acc[q] / R
+
+
+def _bed_tables(ion, grid, dE):
+    """For each ionization channel: B, Ni/N, ln t on the grid (math.log,
+    as secondary_weights), and at eps_k = k dE for every k the grid
+    reaches the rows x = eps/B, 1/(x+1), 1/(x+1)^2, N (x+1) and the dipole
+    term df/dw (numpy's power), each evaluated as secondary_weights does."""
+    n = len(ion)
+    K_top = [int(math.floor(0.5 * (grid[-1] - c.I) / dE + 1e-9))
+             for c in ion]
+    width = max([k + 1 for k in K_top] + [1])
+    B_ = np.zeros(n)
+    NiN = np.zeros(n)
+    lnt = np.zeros((n, grid.size))
+    rows = np.zeros((n, 5, width))
+    for t, c in enumerate(ion):
+        b = BED[c.species]
+        B, N = b['B'], b['N']
+        Ni = sum(cc / (k - 1) for k, cc in b['c'].items())
+        B_[t], NiN[t] = B, Ni / N
+        lnt[t] = [math.log(max(x, 1.0)) for x in grid / B]
+        if K_top[t] < 0:
+            continue
+        m = K_top[t] + 1
+        w = np.arange(m) * dE / B
+        y = 1.0 / (w + 1.0)
+        rows[t, 0, :m] = w
+        rows[t, 1, :m] = 1 / (w + 1)
+        rows[t, 2, :m] = 1 / (w + 1)**2
+        rows[t, 3, :m] = N * (w + 1)
+        rows[t, 4, :m] = sum(cc * y**k for k, cc in b['c'].items())
+    return B_, NiN, lnt, rows
+
+
+def _yield_recursion_compiled(r, opt):
+    """The sweep of _yield_recursion_interpreted in compiled code (BED
+    spectra, no superelastic channel); fills r['Y'] and returns 1."""
+    ion, grid, dE = r['ion'], r['grid'], r['dE']
+    B_, NiN, lnt, rows = _bed_tables(ion, grid, dE)
+    Q_ = r['Y'].shape[1]
+    ion_I = np.array([c.I for c in ion], float)
+    ion_dep = np.array([c.deposit for c in ion], float).reshape(len(ion), Q_)
+    f64 = lambda a: np.ascontiguousarray(a, dtype=np.float64)
+    _spencer_fano_sweep(
+        r['Y'], r['Y'].copy(), f64(grid), f64(r['Lt']), f64(r['Lc']),
+        f64(r['Lr']), f64(r['Lrot']), f64(r['nu']), f64(r['Wm']),
+        f64(r['fixed']).reshape(-1, Q_), f64(r['efix']),
+        np.ascontiguousarray(r['remk'], dtype=np.int64), f64(r['spawn']),
+        np.ascontiguousarray(r['absorbed'], dtype=np.bool_), f64(r['nui']),
+        ion_I, ion_dep, B_, NiN, lnt, rows, r['i_floor'], float(dE),
+        _SWEEP_KEYS, np.getbufsize())
+    return 1
+
+
+def _compiled_sweep_applies(r, opt):
+    """The compiled sweep covers the BED secondary spectrum without
+    superelastic channels (He(2^3S) targets use the BEB spectrum and the
+    superelastic iteration: interpreted)."""
+    return (opt.spectrum == 'bed' and not r['has_super']
+            and all(c.species in BED for c in r['ion']))
+
+
+def solve(gas, opt=None, verbose=False):
+    """Spencer-Fano yields on the grid (Solution); the sweep is compiled
+    where _compiled_sweep_applies, with results bitwise equal to
+    solve_interpreted."""
+    return _solve(gas, opt, verbose, compiled=True)
+
+
+def solve_interpreted(gas, opt=None, verbose=False):
+    """solve() with the numpy sweep everywhere (the reference of the
+    compiled sweep)."""
+    return _solve(gas, opt, verbose, compiled=False)
+
+
+def _solve(gas, opt, verbose, compiled):
+    opt = opt or Options()
+    t0 = time.time()
+    r = _degradation_rates(gas, opt, t0)
+    t_build = r['t_build']
+    if compiled and _compiled_sweep_applies(r, opt):
+        it = _yield_recursion_compiled(r, opt)
+    else:
+        it = _yield_recursion_interpreted(r, opt)
+    sol = Solution(r['grid'], r['Y'], gas, opt, dict(build=t_build,
+                                                     total=time.time() - t0,
+                                                     iterations=it,
+                                                     n_channels=len(r['ch']),
+                                                     n_ion=len(r['ion'])))
+    if verbose:
+        print(sol.timing)
+    return sol
+
+
+# the hydrogen case-B Lyman-alpha probabilities (sympy radial integrals,
+# ~4 s, independent of the gas): computed once at import, so that the
+# processes the ion driver forks inherit them
+lya_probability_case_b(10)
 
 
 # --------------------------------------------------------------------------

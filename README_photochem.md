@@ -28,8 +28,26 @@ The script clones Photochem, checks out `ba3542c` (`v0.9.3`), applies
 `src/utils/photochem_exhale.patch` and verifies each change in the patched
 files (one line `ok` or `MISSING` each; nonzero exit on any miss). A tree at
 another commit, or one that is neither pristine `v0.9.3` nor patched, is
-refused. Run on a patched tree it verifies and changes nothing. It does not
-build.
+refused. Run on a patched tree it verifies and changes nothing. A tree
+with every correction except the Clima photoabsorption one receives only
+that one. It does not build.
+
+A tree patched with an earlier version of the patch (before the Clima
+temperature start guard) is refused without a change. Either move it aside
+and run the script again, which clones a fresh tree (the only route for a
+tree without its own history, and the one that keeps local work), or
+restore the tree in place to the upstream commit, index and working tree,
+and patch it again:
+
+```bash
+git -C photochem reset --hard ba3542cf63fc28f28dc9a0ad3a21d1dd718d9fa7
+git -C photochem clean -f -d -- bindings photochem src tests
+src/utils/setup_photochem.sh photochem
+```
+
+The in-place route discards every local change to tracked files, staged
+or not, and every untracked file of those source directories. The
+compiled Photochem has to be rebuilt after either route.
 
 ## 2. A Python environment for Photochem
 
@@ -161,8 +179,8 @@ different times.
 
 ## 7. What the patch changes
 
-`src/utils/photochem_exhale.patch` changes eleven files of the upstream tree
-and adds one test file.
+`src/utils/photochem_exhale.patch` changes thirteen files of the upstream
+tree and adds one source file and one test file.
 
 - **Equilibrate mass balance** (`src/equilibrate/equilibrate_cea.f90`): the
   elemental mass-balance test of both update paths compares every requested
@@ -213,6 +231,14 @@ and adds one test file.
   the retained temperature range, so the restart changes the path, not the
   equations; where more than one admissible root exists, a different start
   can reach a different one.
+- **Clima photoabsorption** (`src/clima/photoabsorption_band_means.f90`,
+  `src/clima/clima_radtran_types_create.f90`, `src/clima/CMakeLists.txt`):
+  the photoabsorption cross section of each wavelength bin of Clima's
+  radiative transfer is the mean of the logarithm of the tabulated cross
+  section over the part of the bin the table covers, weighted by the
+  covered fraction of the bin; outside the tabulated wavelengths the
+  absorption is zero. The correlated-k treatment
+  is unchanged.
 - **Bindings and tests**: the two attributes above in
   `bindings/equilibrate/`; tests in `tests/photochem/test_python.py`,
   `tests/clima/test_python.py` (refusal of nonfinite temperatures and

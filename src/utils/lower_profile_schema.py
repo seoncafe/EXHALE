@@ -103,9 +103,8 @@ def solution_fingerprint(entries):
     iteration.  `entries` is a dict; it is hashed in sorted key order so that
     the same configuration gives the same id whatever order it was built in.
 
-    The iteration INDEX is deliberately not part of it: two iterations that
-    were handed the same configuration and the same trial fluxes are the same
-    solution, and the fingerprint is what says so.
+    The coupled adapter includes the thermal trial and confirmed state and
+    source identities. Other callers supply their own physical inputs.
     """
     h = hashlib.sha256()
     for key in sorted(entries):
@@ -432,6 +431,14 @@ def write_profile(path, cols, header, column_order=None):
                         % header['thin_layer_max_absorbed_fraction'])
                 f.write('# thin_layer_max_absorbed_bin %s\n'
                         % header['thin_layer_max_absorbed_bin'])
+        # Optional: what the stellar spectrum the column took was attenuated
+        # by (photochem_to_lower_profile.py, wind_face_response.py
+        # attenuation_statement: the wind's face file and its bands, or
+        # "none ...").  Additive to the format for the reason the pair above
+        # is; the key is 24 characters, the length of the reader's key field.
+        if header.get('stellar_flux_attenuation') is not None:
+            f.write('# stellar_flux_attenuation %s\n'
+                    % header['stellar_flux_attenuation'])
         f.write('# iteration %d\n' % header['iteration'])
         f.write('# reached_steady_state %s\n'
                 % ('T' if header['reached_steady_state'] else 'F'))
@@ -596,30 +603,16 @@ def write_handoff(args, cols, header, column_order, element_input=None,
     if header['p_top_bar'] > p_match:
         refuse('p_top_bar > p_match_bar: the file stops below the match')
 
-    # The adapter's own carrier-summation check (section 4.2).  It is stated
-    # at the deepest level, because that is the only level where the elemental
-    # ratios are the input ones: transport and the upper boundary condition
-    # move nuclei with height, which is the whole point of the closure.
-    #
-    # What it can and cannot see.  Photochem pins every gas species at the
-    # model bottom with bc_type='press' (gasgiants._initialize_atmosphere), so
-    # that level carries the equilibrium initialization unchanged -- measured
-    # identical to 13 significant figures before and after the photochemical
-    # solve, and independent of the trial escape flux.  A photochemical or
-    # transport leak therefore never reaches this check.  What it does test is
-    # (i) that this adapter sums every carrier of an element, which is the
-    # intent, and (ii) how far the equilibrium solver got.  Where that solver
-    # tests each element against its own abundance, (ii) is round-off and the
-    # tolerance is set by (i): 3.3e-13 worst and 1.7e-14 median over 68 LHS
-    # 1140 b handoff writes, against which the 1e-10 default holds a factor 305.
-    # (The 3.5e-13 / 1.9e-14 pair quoted elsewhere is the 38 saved deep
-    # equilibrium states re-solved directly, a different set.)
-    # Where it instead scales every elemental residual by the largest
-    # elemental abundance, (ii) is the solver's own residual, 4072x more
-    # visible in N than in He, C or O because deep nitrogen sits in NH3 alone
-    # and one excess N rides on three excess H; a refusal then reports that
-    # solver rather than a fault here, and reproducing such a run needs an
-    # explicit --abundance-tol.
+    # Check the all-carrier elemental ratios at the deepest exported level.
+    # If P_desired extends below the native grid, return_atmosphere prepends
+    # equilibrium levels using the calculator's elemental reference, metallicity
+    # and C/O. This check then tests that deep prescription as well as carrier
+    # summation. Otherwise the deepest level is the native bottom, whose gas
+    # species are held by bc_type='press' at their initialized abundances.
+    # Neither case diagnoses elemental transport or leakage above that level.
+    # The equilibrium solver must resolve each elemental abundance sufficiently
+    # accurately; normalization by the largest abundance alone can leave larger
+    # relative errors in trace elements. Such errors also trigger this check.
     if element_input and element_measured:
         worst, worst_el = 0.0, ''
         for el, want in element_input.items():

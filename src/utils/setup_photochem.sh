@@ -1,8 +1,8 @@
 #!/bin/bash
 # setup_photochem.sh -- put a Photochem source tree into the state EXHALE's
 # lower-atmosphere profile handoff runs on: upstream v0.9.3 plus the changes
-# of src/utils/photochem_exhale.patch (eleven files changed, one test file
-# added).
+# of src/utils/photochem_exhale.patch (thirteen files changed, one source
+# file and one test file added).
 #
 # Photochem is a third-party code.  At v0.9.3 the Clima and Equilibrate
 # sources are part of the Photochem tree (src/clima/, src/equilibrate/), so
@@ -58,6 +58,10 @@
 #     hybrd's info code, the residual and the restarts.
 #   - tests/clima/test_python.py: refusal of a nonfinite fixed T_trop, a
 #     nonfinite start and a nonfinite residual row.
+#   - Clima photoabsorption: retain the logarithmic band mean on tabulated
+#     wavelength support and weight it by the covered band fraction, with
+#     zero absorption outside that support. The correlated-k treatment is
+#     unchanged.
 #   - photochem/extensions/gasgiants.py: EvoAtmosphereGasGiant and
 #     GasGiantData take equilibrium_mass_tol (default 1e-12, validated), and
 #     composition_at_metallicity checks the elemental closure of every
@@ -98,7 +102,14 @@
 #
 # Idempotent: on an already-patched tree it verifies and exits 0 without
 # touching a file.  It refuses, rather than half-applying, a tree that is
-# neither upstream v0.9.3 nor already patched.  It produces the source only;
+# neither upstream v0.9.3, patched with every correction except the
+# photoabsorption one, nor fully patched.  A tree in the middle state
+# receives only the photoabsorption correction.  A tree patched with an
+# earlier version of the other corrections (before the Clima temperature
+# start guard) is refused; start from an unmodified upstream tree (the
+# refusal names the git commands that restore one in place, discarding its
+# local changes, and the move-aside alternative).
+# It produces the source only;
 # it does not build.
 #
 # Photochem  https://github.com/Nicholaswogan/photochem
@@ -153,7 +164,9 @@ fi
 # its own top level is this directory.  A tree without a history of its own
 # is decided from the files in step 3.
 toplevel="$(git -C "$DEST" rev-parse --show-toplevel 2>/dev/null || true)"
+own_history=0
 if [ -n "$toplevel" ] && [ "$(cd "$toplevel" && pwd -P)" = "$(cd "$DEST" && pwd -P)" ]; then
+    own_history=1
     head_commit="$(git -C "$DEST" rev-parse HEAD)"
     if [ "$head_commit" != "$UPSTREAM_COMMIT" ]; then
         die "$DEST is at $head_commit, not $UPSTREAM_COMMIT ($UPSTREAM_TAG).
@@ -173,15 +186,51 @@ cd "$DEST"
 # finds; stop the search at the parent so a tree without its own history is
 # not resolved against EXHALE's.
 export GIT_CEILING_DIRECTORIES="$(cd .. && pwd -P)"
+# Keep the established EXHALE corrections and the later photoabsorption
+# correction distinct so an existing installation can be upgraded. Check
+# the whole recognized state before changing any source file.
+patch_tmp="$(mktemp -d "${TMPDIR:-/tmp}/exhale-photochem.XXXXXXXX")" \
+    || die "cannot create temporary patch directory"
+trap '/bin/rm -rf -- "$patch_tmp"' EXIT
+for part in core edge; do
+    awk -v selected="$part" '
+        /^diff --git / {
+            edge = ($3 == "a/src/clima/CMakeLists.txt" ||
+                    $3 == "a/src/clima/clima_radtran_types_create.f90" ||
+                    $3 == "a/src/clima/photoabsorption_band_means.f90")
+        }
+        (selected == "edge" && edge) || (selected == "core" && !edge) { print }
+    ' "$PATCHFILE" > "$patch_tmp/$part.patch"
+    [ -s "$patch_tmp/$part.patch" ] || die "missing $part corrections in $PATCHFILE"
+done
 if git apply --reverse --check --whitespace=nowarn "$PATCHFILE" >/dev/null 2>&1; then
     say "already patched; nothing to do"
 elif git apply --check --whitespace=nowarn "$PATCHFILE" >/dev/null 2>&1; then
     git apply --whitespace=nowarn "$PATCHFILE" || die "the patch checked clean but did not apply"
     say "applied $PATCHFILE"
+elif git apply --reverse --check --whitespace=nowarn "$patch_tmp/core.patch" >/dev/null 2>&1 \
+    && git apply --check --whitespace=nowarn "$patch_tmp/edge.patch" >/dev/null 2>&1; then
+    git apply --whitespace=nowarn "$patch_tmp/edge.patch" \
+        || die "the photoabsorption correction checked clean but did not apply"
+    say "upgraded the existing EXHALE corrections with the photoabsorption correction"
+elif [ "$own_history" -eq 1 ]; then
+    die "$DEST is not a recognized Photochem $UPSTREAM_TAG state: the complete patch
+     and the upgrade of the previous EXHALE corrections both refuse.
+     No source file was changed. A tree patched by an earlier version of this
+     script (for example before the Clima temperature start guard) can be
+     restored to the upstream commit, index and working tree, by
+       git -C $DEST reset --hard $UPSTREAM_COMMIT
+       git -C $DEST clean -f -d -- bindings photochem src tests
+     after which this script applies the complete patch. THIS DISCARDS EVERY
+     LOCAL CHANGE to tracked files, staged or not, and every untracked file
+     of those source directories. To keep them, move $DEST aside instead and
+     run this script again, which clones a fresh tree."
 else
-    die "$DEST is neither upstream $UPSTREAM_TAG nor already patched: the patch
-     applies in neither direction.  Start from a clean clone:
-     rm -rf $DEST && $0 $DEST"
+    die "$DEST is not a recognized Photochem $UPSTREAM_TAG state: the complete patch
+     and the upgrade of the previous EXHALE corrections both refuse.
+     No source file was changed. Use an unmodified upstream source tree (move
+     $DEST aside and run this script again, which clones it) or restore the
+     affected files before retrying."
 fi
 
 # --------------------------------------------------------------------------
@@ -223,6 +272,9 @@ need "$e" "has a non-finite affinity dG/dn/RT" \
     "Equilibrate G3: a non-finite affinity is refused"
 need "$e" "call ec_REPORT_CONVERGENCE(self)" \
     "Equilibrate: converged only for a state that passed G1-G3"
+need src/clima/clima_radtran_types_create.f90 "call photoabsorption_means(wavl,wv_tmp,xs_tmp,xs%xs_0d,err)" \
+    "Clima: photoabsorption restricted to tabulated support"
+need src/clima/CMakeLists.txt "photoabsorption_band_means.f90" "Clima: compiled band means"
 q=src/equilibrate/equilibrate.f90
 need "$q" "molfracs_species_found = self%molfracs_species" \
     "Equilibrate: condensates outside the final included set returned as zero"

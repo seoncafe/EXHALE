@@ -27,6 +27,9 @@
       ! in both halves (md/input_schema.md appendix D.3).
       use molecular_seed, only: molecular_seed_on,                        &
                                 write_molecular_seed_header
+      ! The wind's radial optical depth above the base face, for the lower
+      ! column below it (written beside the Hydro_ioniz/Ion_species pair).
+      use wind_face_optical_depth, only: write_radial_optical_depth_above_face
       use species_table, only: n_mion, mion_name, im_OI, melem_i0,       &
                                iel_O, iel_C
       use ionization_equilibrium, only: nmol_eq,   &  ! molecular columns
@@ -542,6 +545,24 @@
                                        conserved_f)
          else
             call remove_conserved_state(trim(exact_path))
+         endif
+      endif
+
+      !---- The wind's radial optical depth above the base face ----!
+      ! Of the state written as Hydro_ioniz.txt / Ion_species.txt only:
+      ! not of the molecular seed (_IC), whose state is not a wind solution,
+      ! and not of the advection-corrected rows (_adv).  Computed from the
+      ! arrays just written and bound to the two files by their checksums
+      ! (wind_face_optical_depth.f90).
+      if (flag .eq. 'eq' .and. .not. molecular_seed_on()) then
+         if (thereis_mol) then
+            call write_radial_optical_depth_above_face(trim(hyd_path),    &
+                 trim(ion_path), T, nhi, nhii, nhei, nheii, nheiii,        &
+                 nheiTR, nm, nmol = nmol_eq)
+         else
+            call write_radial_optical_depth_above_face(trim(hyd_path),    &
+                 trim(ion_path), T, nhi, nhii, nhei, nheii, nheiii,        &
+                 nheiTR, nm)
          endif
       endif
 

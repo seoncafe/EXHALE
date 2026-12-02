@@ -7,12 +7,15 @@ full documentation lives. Everything here is opt-in: a key left out of the input
 default stated in the manual's table of keys. (Reference manual:
 `docs/EXHALE_user_manual.pdf`; changelog: [`docs/Update_EXHALE_stage1.pdf` (v1.00)](https://github.com/seoncafe/EXHALE/blob/v1.00/docs/Update_EXHALE_stage1.pdf) (sections 1-171).)
 
-This file covers EXHALE v1.20. What exists only in the v1.00 branch (most
+This file covers EXHALE v1.30. What exists only in the v1.00 branch (most
 examples and the typeset notes of `docs/` other than the two manuals) is
 linked at its GitHub v1.00 location. Manual section numbers refer to the
-manual in `docs/`, whose section 1, "The v1.20 tree", lists what this tree
-shares with v1.10 beyond v1.00 (items P1-P9, section 1.5) and what it computes
-differently from v1.10 (section 1.6).
+manual in `docs/`, whose section 1, "Solution routes and acceptance", lists
+what this branch shares with v1.10 beyond v1.00 (items P1-P9, section 1.5)
+and what it computes differently from v1.10 (section 1.6). What v1.30 adds,
+the wind's optical depth above the base face and the lower-atmosphere closure
+under the starlight the wind transmits, is in "Hand off a lower-atmosphere
+*profile*" below and in manual section 4.8.
 
 **Contents**
 
@@ -35,7 +38,7 @@ differently from v1.10 (section 1.6).
 | MINPACK | included in `src/modules/nonlinear_system_solver/` |
 
 There is no installation step beyond cloning the repository and checking out
-the branch (`git checkout v1.20`).
+the branch (`git checkout v1.30`).
 
 ```bash
 make                    # ifx (default); incremental
@@ -307,8 +310,8 @@ outer face can make the imposed boundary condition influence the rate.
 **Regional stabilization instead of a stationary solve.** A run
 can instead march in physical time until the profiles of three regions stop
 changing over a finite confirmation interval (P8; definitions, thresholds,
-accepted settings and outputs in the manual's section 1, "The v1.20 tree",
-subsections 1.1, 1.2 and 1.4):
+accepted settings and outputs in the manual's section 1, "Solution routes
+and acceptance", subsections 1.1, 1.2 and 1.4):
 
 ```
 # input.inp
@@ -1485,7 +1488,8 @@ mass balance of every element against its own tolerance and defines its
 convergence flag on every return, two of Clima's root solves are confined to
 their physical domain and scaled (the temperature solve also refuses trial
 temperatures outside the heat-capacity data of its species, and nonfinite
-values), and the gas-giant extension checks the
+values), Clima's photoabsorption cross sections are band means over their
+tabulated wavelengths, and the gas-giant extension checks the
 elemental closure of each equilibrium level.
 
 **[`README_photochem.md`](README_photochem.md) is the whole procedure**:
@@ -1506,18 +1510,21 @@ was installed into. Set the key only to reproduce a result made on a different
 build. Which build wrote a given handoff is recorded in
 the `# source_version` line of every `lower_atmosphere_profile.dat`.
 
-**Energy coupling of the closure** (`"energy_coupling": true` in
-`closure.json`, default false; with it `"energy_coupling_omega"`, default 0.5,
-and `"T_match_tol"`, default 6 K). The wind conducts heat down through its
+**Energy coupling of the closure** (`"energy_coupling"` in `closure.json`,
+default the value of `"wind_attenuated_starlight"`, hence true; with it
+`"energy_coupling_omega"`, default 0.5, and `"T_match_tol"`, default 6 K).
+The wind conducts heat down through its
 base face into the column, and EXHALE writes that flux to
 `EXHALE_resolved.out` as `base_conductive_flux_cgs` (positive into the lower
 atmosphere; needs `Conduction` on). With the key on, every iteration passes
-the damped flux to the adapter as `--conducted-heat-flux`, which solves the
+the damped flux to the adapter as `--conducted-heat-flux`. Without a wind
+face (`"wind_attenuated_starlight": false`) the adapter solves the
 column's energy balance below the match (`src/utils/conducted_heat_column_balance.py`:
 conduction against optically thin band emission of CH4, NH3, H2O, C2H2, CO and
 CO2 from the climate model's own k-distributions) and re-solves the chemistry
 on the warmed column until the matching-level temperature moves by less than
-1 K. The history gains `F_cond_trial F_cond_meas T_match`, and convergence also
+1 K; with a wind face the thermal equilibrium described in the next paragraph
+replaces that alternation. The history gains `F_cond_trial F_cond_meas T_match`, and convergence also
 needs the matching-level temperature to move by less than `T_match_tol`
 between iterations (6 K is the He 10830 EW target over the measured EW
 sensitivity). The first trial flux is
@@ -1532,6 +1539,35 @@ Siddles et al. 1994 Tables 1-2, 27.5-49 over 295-190 K) or
 over Hovis & Moore 1980 Table III, 9.06, held constant in T). `nlte_partial`
 leaves the H2 term out. The two analogs and `nlte_partial` bracket the
 estimate; the profile header records the choice (`nh3_h2_rate_analog`).
+
+**Starlight through the wind** (`"wind_attenuated_starlight"` in
+`closure.json`, default true; it requires `energy_coupling` and the solved
+climate column, `--climate` in `adapter_args`, and the closure refuses
+either omission). Every equilibrium write of `Hydro_ioniz.txt` /
+`Ion_species.txt` also writes `wind_face_optical_depth.txt`
+(`wind_face_optical_depth.f90`): the radial continuum optical depth of the
+wind from its outer face down to the base face in 0.1 nm bins from 0.85 to
+120.1 nm (H I, He I, He II, He 2^3S, the H2 continuum, every photoionized
+metal stage, Thomson scattering), and the H2 column in temperature layers,
+from which the reader evaluates the Lyman and Werner lines. The H I
+Lyman-series and He I resonance lines are not in the file, so those lines
+reach the column unattenuated. Iteration k of the closure passes the face of
+wind k-1 (of the evaluated seed at k = 0) to the adapter as
+`--wind-face-optical-depth`, after checking that the face names the saved
+state pair and the profile that wind consumed (`wind_face_state.py`); the
+check and the hashes are recorded in `wind_face_log.txt` and the history.
+Photochem and the climate column then take the transmitted spectrum, each at
+its own slant, and the column temperature is solved in thermal equilibrium
+(`src/utils/lower_column/column_thermal_equilibrium.py`): the conducted flux,
+the recombination heat of inflowing atoms, the heat of the ion chemistry the
+transmitted ionizing radiation drives, the net neutral-chemical response to
+it and the optically thin H3+ infrared loss against the band emission below.
+The closure adds the radiation residual `eps_rad`, the weighted L1 difference
+between the spectrum the new wind transmits and the one the column was solved
+under (`transmitted_radiation.py`, `radiation_response.py`), to its
+convergence test at the same `--tol`. With the key false no face is passed
+and the column takes the star's spectrum. -> manual section 4.8,
+`docs/EXHALE_physics_and_algorithms.pdf` section 6.7.
 
 How the band emission leaves the column is `--column-band-transfer`:
 - `thin` (default): all of the emission excess is lost. Its stated validity
@@ -1579,13 +1615,11 @@ How the band emission leaves the column is `--column-band-transfer`:
   solve that does not settle raises. Use it where `cooling_to_space` is
   refused at its 1 K bound (LHS 1140 b at deep He/H 0.1).
 
-`--top-pressure-passes` (default 6) caps the re-pinned Photochem solves of
-the model top. Their required agreement (1e-5) does not change. At low deep
-He/H on LHS 1140 b (1.5, 1.2), the pinning on the warmed column converges by
-alternating passes and needs 7-11 of them. Once two successive moves of the top have opposite signs the top is
-pinned at the mean of the two positions (`steady_state_at_stated_model_top`,
-the `(top averaged)` lines of the adapter log): the same fixed point and the
-same test. `--climate-t-deep-guess` (default 400 K) is only the start of the
+`--top-pressure-passes` (default 8) caps the re-converged Photochem solves
+that move the top face of the chemistry grid to the matching level, by
+H ln(p_face/p_match) with the step halved after a change of sign
+(`steady_state_with_top_face_at_match`); the agreement they must reach,
+1e-3 in ln p, does not change with it. `--climate-t-deep-guess` (default 400 K) is only the start of the
 bracket of the climate's deep-temperature fixed point (the deep composition in
 chemical equilibrium at the deep temperature);
 the bracket is extended outward from it, so the root does not depend on it
@@ -1897,6 +1931,7 @@ All output is written to the selected output directory (`output/` for the defaul
 | `Hydro_ioniz_adv.txt` | `Hydro_ioniz.txt` re-solved as the steady ionization and energy equations along the recorded flow, plus three further columns: `adv_T_status` and `adv_comp_status`, the validity of the row's temperature and of its composition separately (0 corrected, 1 retained, 2 failed, 3 unsupported, 4 not evaluated), and `adv_mass_row`, the measure both were decided by. A corrected row is a CONDITIONAL correction, accurate to the fraction of itself in the mass flux that the file's own `# adv_conditional_tol` line states; whether the whole input state passed the stationary certification is a separate statement, in its `# adv_input_certified` line, and how the solves that produced the rows ended as a whole (the column energy solve of the transport terms, the chemistry, the outer iteration) is the `# adv_derived_state:` line (`verdict=rejected` or `unverified`; no line is UNKNOWN, and `EXHALE_transit.py` refuses both a rejected and an UNKNOWN record with exit 7 unless `EXHALE_TRANSIT_DIAGNOSTIC=1`). The conditions, the two fields, the measure and both numbers are defined once, in manual section 5 ("Validity range of the advection correction"); read them there rather than from a second copy |
 | `Ion_species_adv.txt` | Post-processed version of `Ion_species.txt`, carrying the same two validity fields as its last two columns and the same header block |
 | `conserved_state.txt` | the exact code-unit state beside every `Hydro_ioniz.txt` / `Ion_species.txt` written as a state ('eq'): the conserved variables (rho, rho v, E) and every species fraction of every cell, ghosts included, at 17 significant digits, with the checksums of the two dimensional files and the configuration it belongs to (`conserved_state_restart.f90`). Read back as `conserved_state_IC.txt` only when every recorded condition matches the run; otherwise ignored with a printed notice, and the restart reads the dimensional pair. A state that cannot be written exactly is not written and any older file at that path is removed. Copy it with the pair for a restart (see "Restart a run") |
+| `wind_face_optical_depth.txt` | beside every equilibrium `Hydro_ioniz.txt` / `Ion_species.txt` (not the `_adv` pair, not a molecular seed): the wind's radial continuum optical depth from the outer face down to the base face in 0.1 nm bins from 0.85 to 120.1 nm, and the H2 column in temperature layers for the Lyman-Werner lines, bound to the pair by their checksums; the lower-atmosphere closure reads it (see "Starlight through the wind"). The run log states whether a valid face was written (`wind_face_optical_depth.f90`) |
 | `element_flux_profile.txt` | the elemental face fluxes `F_H`, `F_He` and the face mass flux of the state the certification measured, face by face (`write_element_flux_profile`, `binary_element_diffusion.f90`); written whenever a lower-atmosphere profile is in use, and with `EXHALE_DIFFUSION_CHECK=1` |
 | `carrier_row_terms.txt` | with `EXHALE_CARRIER_ROW_TERMS=1`: the carrier rows of the last assembly term by term (see "Measurement hooks") |
 | `pass_state/current`, `pass_state/<state_id>/{Hydro_ioniz,Ion_species,manifest}.txt` | only on the stationary route (`Restart intent: stationary` and the partitioned outer iteration): the state the next outer pass starts from, published as one generation after every pass that is not the last, so that a run stopped from outside keeps its last completed pass; `current` names the generation to take. Same columns and headers as `Hydro_ioniz.txt` / `Ion_species.txt` plus `state_id=` on the coupling line of both, a restartable pair once copied to the `_IC` names, never certified (`certified=F cert_reason=pass_snapshot_p<pass>` in both halves). See "Restart a run" |
@@ -2172,7 +2207,11 @@ lines each one adds.
 
 Of the folders below, this branch holds `14_diffusion/` and
 `15_molecular/` (their `input.inp`, and the `metals.inp` of `14`) and
-`examples/17_lower_profile/make_example_profile.py`; every other folder, the
+`examples/17_lower_profile/make_example_profile.py`, and also
+`examples/18_lhs1140b_flux_closure/input_template.inp`, the wind input
+template of the elemental-flux closure for LHS 1140 b (the default
+`input_template` of `src/utils/element_flux_closure.py`; not the v1.00
+folder `18_oxygen_chemistry/`); every other folder, the
 two tutorials, the three recipes and `examples/README.md` are in
 [`examples/` (v1.00)](https://github.com/seoncafe/EXHALE/tree/v1.00/examples), and the table marks them "v1.00 tree only". The
 regional-stabilization inputs of this branch are listed after the table.
@@ -2250,7 +2289,7 @@ EXHALE/
 |-- inputdata/             # opacity / SED table samples (*.opa, Jlya.txt.example, ...)
 |-- cooling_data/          # CHIANTI cooling-formula fit scripts + notebooks
 |-- examples/
-|   |-- 01_legacy_marching/ ... 19_molecular_ir_bands/ # ready-made configs (this branch: 14, 15, 17 partly)
+|   |-- 01_legacy_marching/ ... 19_molecular_ir_bands/ # ready-made configs (this branch: 14, 15, 17 partly, and 18_lhs1140b_flux_closure/)
 |   |-- regional_convergence/ # Salz.inp, Huang.inp, Huang_metals.inp
 |   |-- README.md          # one-line description of each config folder (v1.00 branch only)
 |   |-- exhale_io.py       # Python loaders for all output files

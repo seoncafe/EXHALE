@@ -465,7 +465,10 @@ def solve_radiative_convective_column(workdir, flux_file, mp_g, rp_cm,
     `deep_element_departure` (after the mapping), `deep_carrier_change`
     (the mapping's largest relative change of a carrier), `bg_gas`, and
     `f_H2O_trop`, the water mixing
-    ratio the climate solution itself carries above the tropopause.
+    ratio the climate solution itself carries above the tropopause, and
+    `shortwave_first_edge_nm`, the first edge of the climate model's
+    stellar bins (rad.sol.wavl[0]), where the adapter's X-ray/EUV
+    deposition hands the spectrum over to it.
     """
     from photochem.clima import AdiabatClimate
 
@@ -522,8 +525,21 @@ def solve_radiative_convective_column(workdir, flux_file, mp_g, rp_cm,
         strat['T_min'] = float(np.min(Ts))
         strat['P_T_min_bar'] = float(ps[int(np.argmin(Ts))]/BAR)
 
-    return dict(P_dyn=P, T=T, T_deep=float(T_deep),
+    # Preserve the fluxes of the climate state used by this scratch calculation.
+    shortwave = c.rad.wrk_sol
+    spectral_flux = shortwave.fup_a - shortwave.fdn_a
+    band_flux = spectral_flux * np.abs(np.diff(c.rad.sol.freq))
+    summed = band_flux.sum(axis=1)
+    integrated = shortwave.fup_n - shortwave.fdn_n
+    if not np.allclose(summed, integrated, rtol=1e-10, atol=1e-8):
+        raise ValueError('Climate shortwave band sum disagrees with integrated flux')
+    reference_shortwave = dict(wavl=c.rad.sol.wavl, flux=band_flux,
+                               pressure_centers=c.P, z_centers=c.z,
+                               mixing=c.f_i, species=c.species_names)
+    return dict(reference_shortwave=reference_shortwave, P_dyn=P, T=T, T_deep=float(T_deep),
                 P_deep_bar=float(p_deep_bar),
+                shortwave_first_edge_nm=float(
+                    np.asarray(c.rad.sol.wavl, dtype=float)[0]),
                 P_trop_bar=float(c.P_trop/BAR), T_trop=float(c.T_trop),
                 f_H2O_deep=float(f_h2o[0]), f_H2O_trop=f_h2o_trop,
                 mixing=mixing, deep_mixing=equil['species'],

@@ -1,0 +1,186 @@
+# Adopted He(2^3S), He(2^1S), He(2^1P) total de-excitation rate
+# coefficients (user decisions 2026-11-17), machine-readable copy of the
+# table "Adopted values (user decisions 2026-11-17)" of penning_rates.txt
+# (lines 175-235 of the version with sha256 bfbe6cb3...; each row gives the
+# line of that table it copies).
+# CO2 addition: user decision 2026-11-18; adopted_replacements/
+# ADOPTED_REPLACEMENTS.txt R10, Lindinger et al. 1974 Table III(a), p. 2894.
+# CO2 measured range is 300-900 K; the existing L74 evaluation policy
+# retains the edge at 273 K below that range and at 900 K above it.
+# Alternate CO2 scale 0.917: validity_and_sensitivity.penning_variants.
+# C2H2 addition: user decision 2026-11-18 (R10, accounting agreed with
+# Codex); Ueno, Yokoyama, Takao & Hatano 1980, Chem. Phys. 45, 261, Table 1
+# row 17 (p. 268): total quenching (58 +- 6)e-11 cm^3/s at ~300 K, the only
+# measurement; CONST at every T (no L74 dE for C2H2).  Flag
+# "measured,products_dropped": the products are NOT carried (C2H2+ is
+# outside the ion set, hydrocarbon ions stay out by user decision): the
+# column removes the level, restores ground He and books the full
+# excitation energy once as the named term dropped_quench (no heat,
+# photon, charged or C2H2 source).  Chang, Setser & Taylor 1978 (Chem.
+# Phys. 35, 201, p. 208): about 6% of the total quenching is dissociative
+# excitation (descriptive only).  Alternate law (L74-procedure estimate,
+# dE = 21.1 meV): validity_and_sensitivity.penning_variants.
+# Flags: measured | ESTIMATE, optionally ",products_dropped".
+# Missing partners (seven rows at the end): main-session decision
+# 2026-11-18 following the user's rule for 2^1P + H2O, NH3 (measured values
+# where they exist, otherwise an ESTIMATE with cases 0 and 2x);
+# penning_missing_partners/RATES.txt (record numbers in parentheses), all
+# ~300 K values used at every T (decision (1)), total de-excitation:
+#  (1)  2^3S + HCN  4.6e-10 ESTIMATE: mean of the measured polyatomic 2^3S
+#       partners (CH4, NH3, H2O, CO2, C2H2); no measurement of He* + HCN
+#       (only Penning electron spectra, Yee et al. 1976, Cermak et al.
+#       1976); products HCN+ carried.
+#  (2a) 2^1S + CO2  1.1e-9 measured: Schmeltekopf & Fehsenfeld 1970,
+#       J. Chem. Phys. 53, 3173, Table I p. 3174 (flowing afterglow, 300 K,
+#       systematic error < 30%, p. 3176); CO2+ carried.
+#  (2b) 2^1S + C2H2 1.27e-9 ESTIMATE: the U80 2^3S value 5.8e-10 x the S70
+#       polyatomic level ratio sigma(2^1S)/sigma(2^3S) = 2.19 (range
+#       9.2e-10 - 1.6e-9); products dropped (C2H2+ outside the ion set).
+#  (2c) 2^1S + HCN  9.0e-10 ESTIMATE: mean of the measured polyatomic 2^1S
+#       partners (CH4, NH3, H2O, CO2), 8.95e-10; HCN+ carried.
+#  (3a) 2^1P + CO2  2.09e-9 measured: Ukai, Nakazawa, Shinsaka & Hatano
+#       1988, J. Chem. Phys. 88, 3623, Table I p. 3624, cross section
+#       159 +- 10 A^2 (pulse radiolysis, room temperature), converted at
+#       300 K with the paper's Eq. (5), k = sigma sqrt(8 k_B T/(pi mu)),
+#       mu = 3.669 u: 2.09e-9 +- 0.13e-9; CO2+ carried.
+#  (3b) 2^1P + C2H2 1.37e-9 ESTIMATE: the rule of the 2^1P + H2O, NH3 rows
+#       (mean of UK88 N2, CO, CH4); products dropped.
+#  (3c) 2^1P + HCN  1.37e-9 ESTIMATE: the same rule; HCN+ carried.
+# OH (three rows at the end): main-session decision 2026-11-18 by the same
+# rule; penning_oh/RATES.txt.  No measurement of He* + OH was found
+# (references, NASA ADS); ESTIMATE rows, cases 0 and 2x:
+#  2^3S + OH 4.4e-10: mean of the measured polar hydrides H2O (U80 3.0e-10)
+#       and NH3 (adopted 5.81e-10); a capture estimate gives 3.9e-10.
+#  2^1S + OH 1.05e-9: mean of H2O (B11 1.2e-9) and NH3 (9.06e-10); capture
+#       estimate 9.5e-10.
+#  2^1P + OH 1.37e-9: the table's rule for 2^1P partners without data
+#       (mean of UK88 N2, CO, CH4).
+#  Products: OH+ + He (+ e-), OH+ carried (parent-ion assumption, f_ion =
+#  1; OH ionization energy 13.017 eV below every He* energy); the
+#  dissociative channels O+ + H and H+ + O are not quantified.
+# Trace partners (36 rows at the end): main-session decision 2026-11-19,
+# penning_trace_partners/RATES.txt (sha256 87aa0857..., REPORT.txt
+# 0b9eab6a...), adopted as reviewed by Codex (REVIEW_codex_penning_trace_
+# partners.txt 0a2daedc...).
+#  Measured total de-excitation: O2, NO, N2O, C2H6, C2H4, CH3OH, C3H6
+#  (propene), C3H4 (propyne) with 2^3S (Ueno et al. 1980 Table 1;
+#  Schmeltekopf & Fehsenfeld 1970 Table I); O2, NO, N2O, C2H6 with 2^1S
+#  (S70); NO, O2 with 2^1P (Ukai et al. 1988).
+#  2^3S + O2: L74 form, temperature dependence MEASURED (Lindinger et al.
+#  1974, 300-900 K; the extension to 273 K and the clamp are model
+#  choices); central scale 1.000, sensitivity scale 0.909 (weighted mean of
+#  the two total-loss measurements, U80 and S70, 2.282e-10).
+#  2^3S + NO: central scale 1.000, sensitivity scale 0.916 (2.175e-10, the
+#  same two measurements).  Bolden et al. 1970 report ION-detection cross
+#  sections (15, 16 A^2): a comparison, not pooled into total-loss means.
+#  2^3S + NO, N2O, C2H6: normalization measurement-based, temperature
+#  dependence ESTIMATED (L74 Table III(b) predicted activation energies);
+#  the room-temperature constant is the named sensitivity case
+#  i_trace_room_temperature_constant.
+#  ESTIMATE (cases 0 and 2x; the extremes measure sensitivity, they do not
+#  bound the rate): CH3, NH2, H2CO with every level; C2H4, CH3OH, C3H6,
+#  C3H4 with 2^1S (2^3S value x 2.19); every 2^1P partner without data
+#  (1.37e-9, the mean of UK88 N2, CO, CH4).  2^1P + O: the 1.37e-9 analog
+#  only, labeled an analogy WITHOUT direct constraint for an atom.
+#  2^3S + O and 2^1S + O (adopted after Codex's addendum of 2026-11-19 to
+#  the review; measured): crossed beams, Cook et al. 1974, JGR 79, 678,
+#  Table 1 p. 679: 44 and 124 A^2 at a mean centre-of-mass energy of 0.1
+#  eV, O+-producing channel (He* + O -> He + O+ + e), converted with the
+#  300 K Maxwell mean relative speed 1.40852e5 cm/s assuming an
+#  energy-independent cross section: 6.20e-10 and 1.75e-9 cm^3 s^-1,
+#  overall rms errors 21 % and 25 % (1.30e-10, 4.37e-10).  Holding the
+#  coefficient fixed over the column is a second assumption; other
+#  He-level losses on O are unquantified.  Products O+ and an electron
+#  carried.  Named sensitivity case "cross section times speed at 0.1
+#  eV": factor 1.743 for both levels (neither a thermal rate at 774 K nor
+#  an upper bound).
+#  Products: CH3+, NH2+, O+ carried as parent ions; their unit parent-ion
+#  yield is an ASSUMPTION separate from the adopted loss rate (for 2^3S
+#  and 2^1S + O the measured quantity is the O+-producing channel itself;
+#  a unit yield within that channel does not make every He* + O collision
+#  ionizing).  The parent
+#  cations NO+, O2+, N2O+, C2H4+, C2H6+, CH3OH+, H2CO+, C3H6+, C3H4+ are not
+#  in the ion set: products_dropped (27 rows), the same accounting as C2H2
+#  below.  Parent absence is not fragment absence: Bolden et al. 1970 list
+#  O+ + O for 2^3S + O2, and O+ is in the model, yet that branch is dropped
+#  too in this approximation (its event share is reported with every
+#  dropped pair: result 'dropped_quench' by level and partner).
+# Products dropped for a singlet with C2H2: the adopted assumption is
+# Penning ionization (f_ion = 1), He* + M -> He(ground) + M+ + e; the
+# singlet returns to ground He (singlet-to-triplet conversion is an
+# electron collision, a separate channel of the level calculation).
+# Forms:
+#   L74 dE scale : k(T) = scale * 1.9e-9 exp(-dE/0.057 - dE/(k_B T)) cm^3/s,
+#                  dE in eV, T clamped to [273, 900] K (Lindinger et al.
+#                  1974, Eq. 2, Table III)
+#   CONST k      : k cm^3/s at every T (the ~300 K value)
+# Ionization fraction f_ion = 1 for every pair (ASSUMPTION, L74 p. 2891);
+# the f_ion = 0.5 case is reported.  ESTIMATE marks a value that is not a
+# measurement.
+# level | partner | form | parameters | uncertainty (cm^3/s at 300 K) | flag | penning_rates.txt line
+2^3S | H2  | L74   | 0.072 1.000 | 0.30x        | measured | 204
+2^3S | N2  | L74   | 0.059 1.000 | 0.30x        | measured | 206
+2^3S | CO  | L74   | 0.053 1.000 | 0.30x        | measured | 207
+2^3S | CH4 | L74   | 0.047 1.324 | 5.3e-11      | measured | 209
+2^3S | NH3 | L74   | 0.012 0.600 | 3.4e-10      | measured | 212
+2^3S | H2O | CONST | 3.0e-10     | 0.6e-10      | measured | 215
+2^1S | H2  | CONST | 4.88e-11    | 0.30x        | measured | 216
+2^1S | N2  | CONST | 1.67e-10    | 0.30x        | measured | 217
+2^1S | CO  | CONST | 3.17e-10    | 0.30x        | measured | 218
+2^1S | CH4 | CONST | 3.75e-10    | 0.30x        | measured | 219
+2^1S | NH3 | CONST | 9.06e-10    | 5.3e-10      | measured | 220
+2^1S | H2O | CONST | 1.2e-9      | 0.3e-9       | measured | 222
+2^1P | H2  | CONST | 7.8e-10     | 0.9e-10      | measured | 223
+2^1P | N2  | CONST | 1.36e-9     | 0.26e-9      | measured | 224
+2^1P | CO  | CONST | 1.36e-9     | 0.15e-9      | measured | 225
+2^1P | CH4 | CONST | 1.38e-9     | 0.13e-9      | measured | 226
+2^1P | H2O | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 227
+2^1P | NH3 | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 229
+2^3S | CO2 | L74   | 0.019 1.000 | 0.30x        | measured | 0
+2^3S | C2H2 | CONST | 5.8e-10     | 0.6e-10      | measured,products_dropped | 0
+2^3S | HCN  | CONST | 4.6e-10     | 0 and 2x     | ESTIMATE | 0
+2^1S | CO2  | CONST | 1.1e-9      | 0.30x        | measured | 0
+2^1S | C2H2 | CONST | 1.27e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | HCN  | CONST | 9.0e-10     | 0 and 2x     | ESTIMATE | 0
+2^1P | CO2  | CONST | 2.09e-9     | 0.13e-9      | measured | 0
+2^1P | C2H2 | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | HCN  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 0
+2^3S | OH   | CONST | 4.4e-10     | 0 and 2x     | ESTIMATE | 0
+2^1S | OH   | CONST | 1.05e-9     | 0 and 2x     | ESTIMATE | 0
+2^1P | OH   | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 0
+2^3S | O2    | L74   | 0.036 1.000 | 0.30x        | measured,products_dropped | 0
+2^3S | NO    | L74   | 0.037 1.000 | 0.30x        | measured,products_dropped | 0
+2^3S | N2O   | L74   | 0.028 1.256 | 6.7e-11      | measured,products_dropped | 0
+2^3S | C2H6  | L74   | 0.037 1.526 | 1.3e-10      | measured,products_dropped | 0
+2^3S | C2H4  | CONST | 5.6e-10     | 0.7e-10      | measured,products_dropped | 0
+2^3S | CH3OH | CONST | 8.3e-10     | 1.5e-10      | measured,products_dropped | 0
+2^3S | C3H6  | CONST | 8.0e-10     | 0.8e-10      | measured,products_dropped | 0
+2^3S | C3H4  | CONST | 1.16e-9     | 0.08e-9      | measured,products_dropped | 0
+2^3S | CH3   | CONST | 2.7e-10     | 0 and 2x     | ESTIMATE | 0
+2^3S | NH2   | CONST | 4.4e-10     | 0 and 2x     | ESTIMATE | 0
+2^3S | H2CO  | CONST | 4.6e-10     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | O2    | CONST | 5.8e-10     | 0.30x        | measured,products_dropped | 0
+2^1S | NO    | CONST | 4.33e-10    | 0.30x        | measured,products_dropped | 0
+2^1S | N2O   | CONST | 9.18e-10    | 0.30x        | measured,products_dropped | 0
+2^1S | C2H6  | CONST | 5.67e-10    | 0.30x        | measured,products_dropped | 0
+2^1S | C2H4  | CONST | 1.23e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | CH3OH | CONST | 1.82e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | C3H6  | CONST | 1.75e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | C3H4  | CONST | 2.54e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1S | CH3   | CONST | 4.7e-10     | 0 and 2x     | ESTIMATE | 0
+2^1S | NH2   | CONST | 1.05e-9     | 0 and 2x     | ESTIMATE | 0
+2^1S | H2CO  | CONST | 9.0e-10     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | NO    | CONST | 1.92e-9     | 0.13e-9      | measured,products_dropped | 0
+2^1P | O2    | CONST | 1.59e-9     | 0.13e-9      | measured,products_dropped | 0
+2^1P | N2O   | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | C2H6  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | C2H4  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | CH3OH | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | C3H6  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | C3H4  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | CH3   | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 0
+2^1P | NH2   | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 0
+2^1P | H2CO  | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE,products_dropped | 0
+2^1P | O     | CONST | 1.37e-9     | 0 and 2x     | ESTIMATE | 0
+2^3S | O     | CONST | 6.20e-10    | 1.30e-10     | measured | 0
+2^1S | O     | CONST | 1.75e-9     | 4.37e-10     | measured | 0

@@ -1,0 +1,31 @@
+# 0 K enthalpies of formation of neutral-mechanism gases missing from thermochemistry_0K.txt and the closure-v2 additions, ATcT v1.228
+# source /nfs/mocafe/kiseon/RT_Codes/ExoAtmo1D/references/ATcT_1.228/atct_v1.228_main_table.html
+# sha256 0e41bca4d80cdfa1ef8e8dfbfc427172f1d194b0e507d164d26af6314c46dbbf
+# citation: B. Ruscic and D. H. Bross, ATcT values based on ver. 1.228 of the Thermochemical Network, Argonne National Laboratory (2026); ATcT.anl.gov
+# generator data_collection/thermochemistry_additions_v2/thermochemistry_0K_additions_v2.py (rows read as in thermochemistry_0K.py)
+# eV from kJ/mol with 96.48533212 kJ/mol per eV
+# columns: species | ATcT formula | ATcT ID | dfH0 kJ/mol | dfH298 kJ/mol | uncertainty kJ/mol | dfH0 eV
+HNO2   | HONO (g)       | 7782-77-6*0        |    -72.920 |    -78.577 | 0.075   | -0.755763
+C3H4   | CH3CCH (g)     | 74-99-7*0          |    192.680 |    185.530 | 0.20    | 1.996987
+C3H6   | CH3CHCH2 (g)   | 115-07-1*0         |     34.920 |     20.080 | 0.17    | 0.361920
+C4H4   | CH2CHCCH (g)   | 689-97-4*0         |    296.430 |    289.670 | 0.52    | 3.072280
+H2CN   | CH2N (g)       | 15845-29-1*0       |    242.130 |    238.470 | 0.37    | 2.509501
+N2H2   | HNNH (g, trans) | 15626-43-4*0       |    207.270 |    200.130 | 0.27    | 2.148202
+C4H    | CCCCH (g)      | 53561-65-2*0       |    801.800 |    808.400 | 1.0     | 8.310071
+C2H2OH | CHCHOH (g)     | 108665-16-3*0      |    138.000 |    132.180 | 0.72    | 1.430269
+C2H4OH | CH2CH2OH (g)   | 4422-54-2*0        |    -12.860 |    -26.130 | 0.48    | -0.133285
+C4H3   | CH2CCCH (g)    | 22112-56-7*0       |    497.510 |    497.530 | 0.66    | 5.156328
+CH2N2  | CH2NN (g)      | 334-88-3*0         |    273.160 |    266.890 | 0.77    | 2.831104
+C2     | C2 (g)         | 12070-15-4*0       |    819.940 |    828.406 | 0.081   | 8.498079
+# HNO2: ATcT "Nitrous acid" = HONO (g), nitrous acid, trans/cis thermal mixture entry (trans at 0 K)
+# C3H4: ATcT "Propyne" = CH3CCH (g), propyne
+# C3H6: ATcT "Propene" = CH3CHCH2 (g), propene
+# C4H4: ATcT "Vinylacetylene" = CH2CHCCH (g), vinylacetylene
+# H2CN: ATcT "Methyleneamidogen" = CH2N (g), methyleneamidogen H2C=N
+# N2H2: ATcT "(E)-Diazene" = HNNH (g, trans), (E)-diazene
+# C4H: ATcT "Butadiynyl" = CCCCH (g), butadiynyl
+# C2H2OH: ATcT "2-Hydroxyethenyl" = CHCHOH (g), 2-hydroxyethenyl HOCH=CH (thermal entry)
+# C2H4OH: ATcT "2-Hydroxyethyl" = CH2CH2OH (g), 2-hydroxyethyl HOCH2CH2 (thermal entry; equals the gauche-syn lowest conformer at 0 K)
+# C4H3: ATcT "1,2,3-Butatrien-1-yl" = CH2CCCH (g), i-C4H3, 1,2,3-butatrien-1-yl
+# CH2N2: ATcT "Diazomethane" = CH2NN (g), diazomethane
+# C2: ATcT "Ethynylene" = C2 (g), C2 X 1Sigma_g+

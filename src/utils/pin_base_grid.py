@@ -40,7 +40,7 @@ of each iterate), states `Grid type: Mixed` and has no non-comment
 Nothing under a `states/` or `runs/` directory is ever opened for writing
 (published generations and run records are immutable).
 
-Usage (from anywhere; paths are relative to the EXHALE_v1.00 root):
+Usage (from anywhere; paths are relative to the tree root):
     python3 src/utils/pin_base_grid.py            # dry run, prints the plan
     python3 src/utils/pin_base_grid.py --execute  # writes the LIVE pins
     python3 src/utils/pin_base_grid.py --list     # also lists every file
@@ -216,7 +216,7 @@ def main():
                     help='selected output directory relative to run-dir or absolute')
     ap.add_argument('--root', default=os.path.normpath(os.path.join(
         os.path.dirname(os.path.abspath(__file__)), '..', '..')),
-        help='the EXHALE_v1.00 directory (default: this script\'s tree)')
+        help='the EXHALE tree root (default: this script\'s tree)')
     a = ap.parse_args()
     root = a.root
     selected = any(value is not None for value in

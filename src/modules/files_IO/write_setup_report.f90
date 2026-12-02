@@ -673,7 +673,8 @@
 		endif
 	endif
 	write(outfile,*) '- Numerical flux: ', flux
-	write(outfile,*) '- Reconstruction method: ', rec_method
+	write(outfile,*) '- Reconstruction method at setup: ', rec_method
+	write(outfile,*) '- Stationary reconstruction (solve and evaluation): WENO3'
 	! The pressure/gravity pair: whether the reconstruction, the Riemann
 	! jumps and the pressure force carry the state or its departure from the
 	! cell's own hydrostatic equilibrium.

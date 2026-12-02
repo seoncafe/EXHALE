@@ -1,0 +1,144 @@
+L2019 (H + CH5+ -> H2 + CH4+) FROM L2528 BY DETAILED BALANCE
+=============================================================
+User decision 2026-11-18 (2).  Script: l2019_detailed_balance.py; output:
+l2019_detailed_balance.out (python3 -I l2019_detailed_balance.py).
+
+1. Relation
+-----------
+Forward f: H + CH5+ -> H2 + CH4+ (L2019).  Reverse r: H2 + CH4+ -> H + CH5+
+(L2528).  k_f / k_r = K_eq(T) = [Q(CH4+) Q(H2) / (Q(CH5+) Q(H))]
+exp(-Delta E0 / k T), each Q the internal x translational partition
+function measured from the species' zero-point level; the volume factors
+cancel (two bodies on each side).  k_r = k(L2528) = 3.5e-11 cm3 s-1 at
+~300 K (Anicich 1993, J. Phys. Chem. Ref. Data 22, 1469, p. 1485, +-15%,
+verified; no temperature study cited).  The temperature dependence of
+L2528 above 300 K is unmeasured; a constant k_r is used, so every k_f
+below inherits that assumption.
+
+2. Delta E0
+-----------
+ATcT 1.228 0 K enthalpies of formation (../thermochemistry_0K.txt):
+CH4+ 1150.699 +- 0.056, H2 0, CH5+ 922.040 +- 0.44, H 216.034 kJ/mol.
+Delta E0 = +12.625 +- 0.444 kJ/mol = 0.1309 eV = 1518.4 K (endothermic).
+The +-0.444 kJ/mol (mostly CH5+) changes K_eq by a factor 1.27 (221 K),
+1.20 (300 K), 1.17 (345 K), 1.12 (484.56 K), 1.08 (728.9 K).
+
+3. Partition functions
+----------------------
+Translation: (m_CH4+ m_H2 / (m_CH5+ m_H))^3/2 = 2.581 (masses: C 12.011,
+H 1.00794 u, electron mass removed from the cations).
+Electronic: CH4+ X 2B1 (C2v), g = 2; CH5+ singlet, g = 1; H 2S, g = 2;
+H2 X 1Sigma_g+, g = 1.  Ratio 2 x 1 / (1 x 2) = 1.
+Symmetry and nuclear spin: classical (high-temperature) limit for the
+rotations of CH4+ and CH5+, with the symmetry number of the rotational
+subgroup of the equilibrium structure: CH4+ C2v sigma = 2, CH5+ Cs
+sigma = 1.  Reason: for a molecule whose equivalent minima interconvert,
+the classical configuration integral counts every labeled minimum
+(n_H!/sigma of them) and is divided by n_H!, leaving 1/sigma of one
+minimum; the same rule gives the standard sigma = 3 of NH3 and 12 of
+CH4.  The total nuclear-spin factor 2^5 is the same on both sides and
+cancels.  H2 is treated explicitly: Q_rot = (1/4) sum over J of g_ns
+(2J+1) exp(-E_J/kT), g_ns = 1 (even J), 3 (odd J), J <= 12, which is
+the same convention (Q_rot/sigma times the spin factor 4).  Alternative
+noted: the Burcat database lists SIGMA = 12 for CH4+ (a Td value with
+C2v-like moments); with it every K_eq and k_f is 6 times smaller (not
+used; reported as a convention sensitivity).
+Rotation (rigid asymmetric tops, classical): Q = sqrt(pi)/sigma
+(kT/hc)^3/2 / sqrt(ABC).  The CH4+/CH5+ ratio is temperature independent.
+Vibration: harmonic oscillators from the zero-point level; H2 anharmonic
+v levels from omega_e, omega_e x_e.
+
+Constants and sources
+  H2: omega_e 4401.21, omega_e x_e 121.33, B_e 60.853, alpha_e 3.062,
+      D_e 0.0471 cm-1 (Huber & Herzberg 1979 as tabulated in the NIST
+      Chemistry WebBook, H2 "Constants of diatomic molecules", read
+      2026-11-18): verified (database page).  B0 = B_e - alpha_e/2 =
+      59.322 cm-1; E_J = B0 J(J+1) - D_e [J(J+1)]^2.
+  CH4+ (central): NIST CCCBDB Release 22 (May 2022, SRD 101), CH4+ 2B1
+      C2v: CCSD(T)/cc-pV(T+d)Z harmonic frequencies (unscaled, cm-1) 3166,
+      2572, 1585, 1200 (a1), 469 (a2), 2292, 895 (b1), 3309, 1311 (b2);
+      CCSD(T)/cc-pVTZ rotational constants 6.813, 5.185, 3.733 cm-1.  Read
+      on the CCCBDB pages 2026-11-18: verified as database entries
+      (calculated values, not measurements).
+  CH4+ (alternative): Burcat database entry (Burcat & Ruscic, Extended
+      Third Millennium Thermodynamic Database, file BURCAT.THR read
+      2026-11-18; "REF=Burcat G3B3"): IA = IB = 0.4723, IC = 0.7474
+      x 1e-39 g cm2 (B = 5.927, 5.927, 3.745 cm-1), frequencies 2877(2),
+      2817, 2706, 1506, 1312, 1089, 580(2).  Verified as database entry.
+  CH5+ rotation (all cases): Burcat entry, G3B3 moments IA 0.6233, IB
+      0.7334, IC 0.7335 x 1e-39 g cm2 (B = 4.491, 3.817, 3.816 cm-1),
+      SIGMA = 1, STATWT = 1.  Verified as database entry.
+  CH5+ vibration, "stiff" case: Burcat entry frequencies 3081, 3077, 3070,
+      3063, 3010, 2950, 2965, 2974, 2982, 2983, 1250, [400] cm-1 ("REF=Jacox
+      Webbook, [] est."): ten of these are observed C-H stretch band
+      positions, not normal modes, and the bending and large-amplitude
+      modes are mostly absent, so this case gives a lower bound on
+      Q_vib(CH5+) and an upper bound on k_f.
+  CH5+ vibration, "floppy" case (central): twelve modes placed at the
+      clusters of the computed vibrational levels of CH5+ on the
+      Jin-Braams-Bowman surface: 300, 400, 600, 1000, 1040, 1240, 1400,
+      1710, 2430, 2830, 2970, 3140 cm-1.  Source: Table S2 of Wang, Zhang
+      & Wang, arXiv:2509.23731 (published 2026, Mach. Learn.: Sci.
+      Technol. 7, 035027), which lists their levels with the variational
+      levels of Wang & Carrington 2008 (J. Chem. Phys. 129, 234102) and
+      the DMC levels of Hinkle & McCoy 2008 (J. Phys. Chem. A 112, 2058).
+      UNVERIFIED (arXiv version; levels quoted from the primary papers;
+      the placement of twelve harmonic modes on these clusters is our
+      model).  The same paper (p. 2) gives barriers of 29 cm-1 (Cs(II))
+      and 341 cm-1 (C2v) between equivalent minima (unverified).  The
+      lowest-lying manifold (10-153 cm-1) is the tunneling splitting of
+      the ground state among equivalent minima; in the classical sigma = 1
+      counting above it is already represented and is not added.
+  CH5+ vibration, "free rotor" case (lower bound on k_f): the floppy set
+      with its lowest mode (300 cm-1) replaced by a free one-dimensional
+      rotor of the H2 unit, B_int = B0(H2) = 59.32 cm-1, sigma_int = 2
+      (motivated by the 29 cm-1 barrier; our model).
+
+4. Results (k_f = 3.5e-11 x K_eq; cm3 s-1)
+------------------------------------------
+Central case CH4+ CCSD(T) / CH5+ floppy:
+   T (K)    trans   rot (incl. H2)  vib     K_eq        k_f(L2019)
+   221.00   2.581   0.518           0.818   1.134e-03   3.968e-14
+   300.00   2.581   0.684           0.687   7.682e-03   2.689e-13
+   345.00   2.581   0.778           0.618   1.523e-02   5.329e-13
+   484.56   2.581   1.070           0.447   5.373e-02   1.880e-12
+   728.90   2.581   1.585           0.263   1.339e-01   4.688e-12
+Bracket over the five model cases (CH4+ CCSD(T) or G3B3; CH5+ stiff,
+floppy, free rotor):
+   T (K)    min         central     max         KIDA L2019   KIDA/central
+   221.00   3.231e-14   3.968e-14   4.731e-14   1.702e-11    429
+   300.00   2.121e-13   2.689e-13   3.822e-13   3.018e-11    112
+   345.00   4.190e-13   5.329e-13   8.532e-13   3.720e-11     70
+   484.56   1.510e-12   1.880e-12   4.553e-12   5.559e-11     30
+   728.90   4.050e-12   4.688e-12   2.450e-11   7.754e-11     17
+Additional factors not inside the bracket: Delta E0 (x/ 1.08-1.27, Sect.
+2); the sigma(CH4+) = 12 convention (/6); k(L2528) +-15% at 300 K and
+unknown above 300 K.
+Fits alpha (T/300)^beta exp(-gamma/T), least squares in ln k over
+200-800 K (10 K steps):
+  central   alpha 1.2488e-10  beta -0.8507  gamma 1838.86  max error 2.4%
+  stiff     alpha 2.4774e-11  beta +1.8082  gamma 1259.19  max error 4.2%
+  free rot. alpha 6.2572e-11  beta -0.4473  gamma 1703.29  max error 1.9%
+  (CH4+ G3B3 variants: stiff 2.1452e-11, +2.0175, 1214.08, 4.3%;
+   free rot. 5.4183e-11, -0.2380, 1658.19, 1.8%.)
+
+5. Comparison
+-------------
+KIDA L2019 (1.5e-10 exp(-481/T), OSU estimate) exceeds the
+detailed-balance value by a factor 112 at 300 K (80-140 over the
+bracket) and 17 at 728.9 K (3.2-19).  The Anicich 1993 value 1.50e-10
++- 50% at ~300 K (p. 1487; note p. 1567 "Used 8308", Federer et al.
+1983, Proc. 3rd International Swarm Seminar, p. 191, not obtainable)
+would require K_eq(300 K) = 4.29, i.e. 560 times the central value, or a
+Delta E0 lower by ~16 kJ/mol than ATcT; it is not compatible with
+ATcT and L2528 and is not used.
+
+6. Not verified
+---------------
+- CH5+ vibrational model (floppy case): constants from an arXiv table
+  quoting other papers; harmonic placement is ours.  The CH5+ partition
+  function of a fluxional ion is the dominant uncertainty above ~400 K
+  (bracket width x 5 at 728.9 K, mostly from the stiff case).
+- Harmonic, rigid-rotor treatment of CH4+ (Jahn-Teller C2v minimum with
+  a 469 cm-1 a2 mode) and of CH5+.
+- k(L2528) above 300 K.

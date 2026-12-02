@@ -22,21 +22,30 @@ exchange) are on by default, so a bare `input.inp` solves the atomic H/He
 problem with that physics rather than reproducing the legacy ATES model bit
 for bit.
 
-## This branch: v1.20
+## This branch: v1.30
 
-This is EXHALE v1.20 (git branch `v1.20`). It has the physics, inputs and
-outputs of v1.10 and computes a physical-time march faster: the
-cell-independent spectral integrands of the stellar field are tabulated once
-on the photon grid; within one coupled source step the density-free spectral
-integrals of a cell are reused from pass to pass while every spectral weight
-stays within a factor 1 + 1e-9 of the current one; a molecular cell is solved
-on its free fractions only; the carrier chemistry Jacobian is formed by
-forward-mode differentiation; and more cell loops run in parallel. None of
-these adds an input key or an output file; the run log ends with the counts
-of the spectral reuse. Section 1 of the user manual lists these algorithms
-and what this branch shares with v1.10 beyond v1.00 (items P1-P9). Numbers
-quoted in the inherited text are v1.00 measurements unless a sentence says
-otherwise.
+This is EXHALE v1.30 (git branch `v1.30`). The wind has the physics, inputs
+and outputs of v1.20, including its faster physical-time march, and every
+equilibrium write of `Hydro_ioniz.txt` / `Ion_species.txt` also writes
+`wind_face_optical_depth.txt`: the wind's radial continuum optical depth above
+the base face over 0.85-120.1 nm and its H2 column in temperature layers for
+the Lyman-Werner lines. The elemental-flux closure with the lower atmosphere
+(`src/utils/element_flux_closure.py` with Photochem) uses it by default
+(`wind_attenuated_starlight`): the lower column receives the starlight the
+wind transmits (the H I Lyman-series and He I resonance lines are not
+attenuated), its temperature is solved in thermal equilibrium with the
+conducted heat, the recombination heat of inflowing atoms, the heat of the
+ion chemistry that the transmitted ionizing radiation drives with its net
+neutral-chemical response, and the optically thin H3+ infrared loss
+(`src/utils/lower_column/`), and the closure also requires the spectrum the
+new wind transmits to agree with the one the column was solved under. The
+closure's energy coupling defaults to the same value and is therefore on as
+well. Section 1 of the user manual lists what
+this branch shares with v1.10 beyond v1.00 (items P1-P9) and the spectral
+and chemistry algorithms of v1.20; its section 4.8 and section 6.7 of
+`docs/EXHALE_physics_and_algorithms.pdf` describe the closure with the
+wind-attenuated starlight. Numbers quoted in the inherited text are v1.00
+measurements unless a sentence says otherwise.
 
 Material that exists only in the v1.00 branch (most examples, the update logs,
 the physics notes) is linked below on GitHub.
@@ -51,7 +60,7 @@ There is no installation step beyond cloning:
 ```bash
 git clone https://github.com/seoncafe/EXHALE
 cd EXHALE
-git checkout v1.20
+git checkout v1.30
 make                                    # ifx; make FC=gfortran or FC=ifort to override
 ```
 
@@ -145,7 +154,7 @@ carries.
 - Advection-corrected `_adv` profiles with row-by-row validity fields
 - `EXHALE_transit.py`: He 10830, Ly-alpha, H-alpha, H-beta, Mg II, Ca II, Na I D and O I 1302 transit spectra
 - Fitting a model line to an observed one by equivalent width with a width-matching velocity kernel
-- `src/utils/element_flux_closure.py`: wind and lower-atmosphere chemistry iterated to one elemental flux
+- `src/utils/element_flux_closure.py`: wind and lower-atmosphere chemistry iterated to one elemental flux, conducted heat and transmitted starlight
 - Conservation audit of the discrete rows (`EXHALE_conservation_budget.py`)
 - Python loaders (`examples/exhale_io.py`) and a live plotter (`EXHALE_plots.py`)
 
@@ -172,7 +181,7 @@ The full tree, with the third-party codes fetched on demand:
 | Question | Document |
 |---|---|
 | How do I do X (exact lines, commands, expected output)? | [`README_HOWTO.md`](README_HOWTO.md) |
-| What does each input key, output column and option mean? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) (section 1: the v1.20 tree) |
+| What does each input key, output column and option mean? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) (section 1: solution routes and the changes against v1.00 and v1.10; section 4.8: the lower atmosphere as a profile) |
 | Which equations and algorithms does the code apply? | [`docs/EXHALE_physics_and_algorithms.pdf`](docs/EXHALE_physics_and_algorithms.pdf), sources in `docs/physics_overview/` |
 | What do the numbered example configurations add? | [`examples/README.md` (v1.00)](https://github.com/seoncafe/EXHALE/blob/v1.00/examples/README.md) |
 | How is Photochem obtained and built for the profile handoff? | [`README_photochem.md`](README_photochem.md) |
@@ -256,4 +265,4 @@ and [`docs/stationary_vs_marching_lhs1140b.pdf`](docs/stationary_vs_marching_lhs
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 18:39 KST
+Last updated: 2026-12-02 18:45 KST

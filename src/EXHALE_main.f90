@@ -70,7 +70,6 @@
                                           interdiffusion_enthalpy_face_flux, &
                                           interdiffusion_enthalpy_divergence,&
                                           element_mass_fractions
-      use diffusive_photochemistry, only: carrier_accept_tol
       use diffusive_photochemistry, only: photochemical_transport_step,   &
                                           carrier_work_count,           &
                                           carrier_work_reset,           &
@@ -113,13 +112,13 @@
                                           carrier_relax_nothing_to_advance,&
                                           chem_cycles_max, chem_cycle_tol, &
                                           carrier_relax_step_budget,     &
-                                          n_carrier, carrier_solved,     &
-                                          carrier_species_index,         &
                                           thermochemical_state,          &
                                           save_thermochemical_state,     &
                                           restore_thermochemical_state,  &
                                           equilibrate_chemistry_at_fixed_conserved_state,&
                                           carrier_diffusivities_of_state
+      use diffusive_photochemistry, only: carrier_accept_tol
+      use diffusive_photochemistry, only: n_carrier, carrier_solved, carrier_species_index
       use element_census, only: element_census_state, element_census_take, &
                                element_census_verify,                     &
                                element_census_reservoir

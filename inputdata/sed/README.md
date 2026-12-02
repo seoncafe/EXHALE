@@ -200,7 +200,7 @@ entries do not pass:
 
 | Configuration | H(n=2) armed | floor set by | required long endpoint | table it would take | verdict |
 |---|---|---|---|---|---|
-| `WASP-52b` | yes | H(n=2) | 3647.0 A | `wasp52b_epseri_yan2022.txt` (3699.9 A) | covers. Its `Spectrum file:` line still names `.../EXHALE/WASP-52b/eps_eri_sed_fxuv1p0.txt`, a path that no longer exists after the 2026-07-14 move to `EXHALE_v1.00/`, so the run as configured stops in `read_sed`'s `open` |
+| `WASP-52b` (not in this branch) | yes | H(n=2) | 3647.0 A | `wasp52b_epseri_yan2022.txt` (3699.9 A) | covers. This branch has no `WASP-52b/input.inp`, only the spectrum `WASP-52b/eps_eri_sed_fxuv1p0.txt` that `benchmarks/wasp52/input.inp` reads |
 | `benchmarks/wasp52` | yes | H(n=2) | 3647.0 A | `../../WASP-52b/eps_eri_sed_fxuv1p0.txt` (3699.9 A) | covers |
 | `HD189733b` | yes | H(n=2) | 3647.0 A | `hd189733b_bourrier2020.txt` or `hd189733b_epseri_salz2016.txt` (both 4999.9 A) | covers |
 | `HD209458b` | yes | H(n=2) | 3647.0 A | `hd209458b_solar_whi2008.txt` (4999.5 A) | covers, since the rebuild of 2026-09-06 (`--w-max 5000.0`; the WHI source runs to 23999.5 A). The earlier cut at 3000 A stopped the run in `read_sed` naming H(n=2), measured on the production binary |
@@ -337,10 +337,9 @@ file), not to the spectrum. Only the unscaled proxy is kept here.
 (+0.4 per cent); beta_m = 0.218 against their 0.22; F(912-2600 A) = 2.633e5
 against their "about 2.6 x 10^5".
 
-**Open at the switch.** `WASP-52b/input.inp` line 12 points at
-`/nfs/mocafe/kiseon/RT_Codes/ExoAtmosphere/EXHALE/WASP-52b/eps_eri_sed_fxuv1p0.txt`,
-a path that no longer exists (the tree is `EXHALE_v1.00/`); only
-`benchmarks/wasp52/input.inp`, which uses a relative path, still resolves.
+**Configuration in this branch.** There is no `WASP-52b/input.inp`;
+`benchmarks/wasp52/input.inp` reads the spectrum by the relative path
+`../../WASP-52b/eps_eri_sed_fxuv1p0.txt`, which resolves.
 
 ---
 

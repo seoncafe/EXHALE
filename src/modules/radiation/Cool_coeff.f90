@@ -3494,7 +3494,9 @@
    ! Units: cm^3 s^-1; T in K (gas temperature: a neutral-neutral
    ! collision).  Elemental so it serves both the scalar calls in
    ! System_HeH_mol::set_mol_coeffs and the array evaluation of the heating
-   ! term in ionization_equilibrium.
+   ! term in ionization_equilibrium.  It is the one definition of this rate:
+   ! the lower column's Python chemistry (src/utils/lower_column/
+   ! wind_helium_rates.py) reads this function body.
    !
    ! Two sources, joined in temperature:
    ! (1) T <= 700 K: the measurement of Lindinger, Schmeltekopf &

@@ -3,8 +3,10 @@
 EXHALE escape wind.
 
 The wind route defaults to physical marching with a K=3 profile-band check.
-The explicitly selected jfnk route retains the stationary solver. A stationary
-certificate is a diagnostic of a marching state, not its acceptance.
+A stationary solution is optional. The explicitly selected jfnk route
+stops the iteration on a failed stationary solve and retains that solve's
+files for inspection. The marching route uses its own profile acceptance
+test and treats the stationary certificate as a diagnostic.
 
 The physics.  The two models are joined at the microbar match, and the
 handoff is one-way in each direction: the chemistry is told an elemental
@@ -33,28 +35,17 @@ failed to fall.  The convergence test reads the *undamped* residual
 convergence.  Both H and He are iterated here; design section 6.1 held He at
 zero, and that is superseded.
 
-Which window supplies the number is a physical question, not a detail.  The
-overlap window -- from the first face at which the face mass flux of the
-state is constant up to the profile top -- is what the closure is defined
-on, but on LHS 1140 b it is only ~0.01 R_p thick.  [The spreads once
-quoted here for it (60%-700%, 4.7e9 g/s at 1.010 R_p against 2.9e7 g/s in
-the far field, and 7% for the steady window) were measured when
-element_flux_profile.txt carried the face mean of the cell-centred rho and
-v, which carries the collocated odd-even velocity mode of the base.  The
-file now carries the Riemann face mass flux, and on a stationary state that
-flux is constant to 1e-8 through the whole column (MEASURED 2026-09-24 on
-the certified LHS 1140 b kzz1e9 states).  On the energy-coupled He/H 2.09
-lower-profile reference the overlap window is 1.00058-1.01892 R_p, 82
-faces, with spreads 3.8e-9 (H) and 3.1e-9 (He) (MEASURED 2026-10-04,
-update log stage 3 section 84).]  This driver
-on its explicitly selected stationary route reads the overlap window first and falls back on the steady one
-when the overlap is unmeasurable or its spread exceeds the tolerance,
-recording in the iteration log which window supplied the number and why.
+The stationary route measures the elemental flux in the overlap window
+when that window exists and its H and He flux spreads meet tolerance.
+A profile ending at the matching face has no such window. The driver then
+uses the resolved steady far-field window and records the reason. The
+2026-10-04 He/H 2.09 reference extended above the wind base and supplied
+82 overlap faces between 1.00058 and 1.01892 R_p (update log stage 3 section 84).
 The substitution is never silent.  Section 6.2's honesty rule stands: a
 residual smaller than the spread of the window it was measured on is not a
 converged closure, and is reported UNRESOLVED rather than converged.
 
-Energy coupling (configuration key `energy_coupling`, default false).  The
+Energy coupling (default equals wind_attenuated_starlight).  The
 wind conducts heat into the column through its base face, and on a cold
 column that heat changes the matching-level temperature the wind is built
 on (update log stage 3, section 75: about 1e-3 percent-angstrom of He 10830
@@ -108,6 +99,22 @@ base, the overlap window is empty by construction, and the flux is taken
 from the steady window r >= r_esc, where the elemental flux of a stationary
 state is the flux through the surface.
 
+Wind radiation (wind_attenuated_starlight, default true). Iteration k
+consumes the optical depth of wind k-1, with the seed's evaluated face at
+k=0. A face must name the saved Hydro/Ion state and the lower profile
+that source wind consumed. The adapter attenuates the continuum and H2
+Lyman-Werner lines and records the fixed response in wind_face_response.npz;
+Stellar H I Lyman-series and He I resonance lines remain unattenuated
+through the wind in this treatment. The new wind's
+face is evaluated on the same column response. The noncanceling weighted
+L1 residual eps_rad must meet tol alongside the flux and temperature
+conditions. Resume revalidates both source states and recomputes this
+residual before returning success. Full face hashes, source pair hashes,
+source directories and the response hash are recorded in the history.
+True requires energy_coupling true and the solved climate (`--climate` in
+adapter_args); read_configuration refuses either omission.
+False passes no wind face and retains the unattenuated comparison.
+
 Usage
 -----
     python3 element_flux_closure.py <case_dir> --phi0-H <g/s> [--phi0-He <g/s>]
@@ -122,7 +129,8 @@ against an existing EXHALE run directory; nothing is executed.
 The configuration holds the fixed part of both command lines -- the planet
 constants, the SED, the mechanism, the executable -- so that none of it is
 spelled out inside this file.  Only the iteration-dependent options
-(`--trial-flux-H`, `--trial-flux-He`, `--iteration`) are supplied here.
+(`--trial-flux-H`, `--trial-flux-He`, `--iteration`, and the preceding
+`--wind-face-optical-depth` when enabled) are supplied here.
 Its `python` key is optional: left out, the chemistry runs in the
 interpreter this driver is running under, which is expected to be the one
 Photochem is installed into (`README_photochem.md`).  Set it to reproduce a
@@ -135,15 +143,23 @@ import math
 import json
 import os
 import re
+import signal
+from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
+from urllib.parse import quote, unquote
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lower_profile_schema as sch                       # noqa: E402
+from wind_face_state import (FACE_LOG_RECORD, accepted_march_log_bytes,
+                             canonical_profile_name, consumed_profile_identity, read_face_log_record,
+                             verify_march_publication, wind_face_state,
+                             verify_wind_face_state, write_face_log_record)
+from radiation_response import RESULT_MARKER, REFUSAL_MARKER
 
 # --------------------------------------------------------------------------
 # The interpreter that runs the chemistry
@@ -190,21 +206,23 @@ CONFIG_TEMPLATE = r"""{
   "march_snapshot_interval": 10000,
   "march_diagnostic_interval": 1000,
   "exhale_bin": "<EXHALE>/EXHALE.x",
-  "input_template": "<EXHALE>/LHS1140b/archive_20260830/exhale/flux_closure/input_template.inp",
+  "input_template": "<EXHALE>/examples/18_lhs1140b_flux_closure/input_template.inp",
   "omp_num_threads": 12,
   "resid_tol": "1.0e-4",
 
-  "input_keys_comment": "Optional. Whole input.inp lines added to every iteration's input, overriding the line already there and the driver's own defaults. This is how a rung is solved by a route other than the coupled JFNK below, e.g. [\"Well balanced: True\", \"Restart intent: stationary\", \"Solver: Newton\"] for the partitioned stationary route.",
+  "input_keys_comment": "Optional. Whole input.inp lines added to every iteration's input, overriding the line already there and the driver's own defaults. The Spectrum file line gives the template's spectrum as an absolute path (the template names it relative to its own directory, which is not the iteration directory); keep it equal to --stellar-flux. This is how a rung is solved by a route other than the coupled JFNK below, e.g. [\"Well balanced: True\", \"Restart intent: stationary\", \"Solver: Newton\"] for the partitioned stationary route.",
   "input_drop_comment": "Optional. Replaces the keys dropped from the template (by default du_th, Solver and IC mode); name only what this route must not inherit.",
-  "input_keys": [],
+  "input_keys": ["Spectrum file: <EXHALE>/LHS1140b/sed/lhs1140_sed_gj1132_at_b.txt"],
 
   "exhale_env_comment": "The empty exhale_env and 12 threads shown here are march defaults. On wind_route jfnk, omit exhale_env to retain the PTC defaults; an explicit empty object disables them. The jfnk no-step evaluate input needs the reviewed binary that permits evaluate without Solver Newton.",
   "exhale_env": {},
 
-  "energy_coupling_comment": "Optional, default false. True passes the wind's conductive base flux (EXHALE_resolved.out base_conductive_flux_cgs, damped by energy_coupling_omega) to the chemistry as --conducted-heat-flux, records F_cond and T_match, and requires |T_match(k) - T_match(k-1)| < T_match_tol [K] for convergence (6 K: update log stage 3 section 75). Needs an EXHALE that writes the flux and Conduction on.",
-  "energy_coupling": false,
+  "energy_coupling_comment": "Defaults to wind_attenuated_starlight. True passes the wind's conductive base flux (EXHALE_resolved.out base_conductive_flux_cgs, damped by energy_coupling_omega) to the chemistry as --conducted-heat-flux, records F_cond and T_match, and requires |T_match(k) - T_match(k-1)| < T_match_tol [K] for convergence (6 K: update log stage 3 section 75). Needs an EXHALE that writes the flux and Conduction on.",
+  "energy_coupling": true,
   "energy_coupling_omega": 0.5,
-  "T_match_tol": 6.0
+  "T_match_tol": 6.0,
+  "wind_attenuated_starlight_comment": "Default true: use the preceding wind's checked face and require eps_rad <= tol. Needs a face-writing executable and the coupled adapter. False passes no face. Stellar H I Lyman-series and He I resonance lines stay unattenuated through the wind in both cases.",
+  "wind_attenuated_starlight": true
 }
 """
 
@@ -245,7 +263,21 @@ CONFIG_DEFAULTS = {
     # 6 K: the numerical EW target 0.0058 percent-angstrom over the measured
     # 1.0e-3 percent-angstrom per kelvin (update log stage 3, section 75).
     'T_match_tol': 6.0,
+    # The lower energy balance needs the transmitted radiation and its
+    # deposition, as discussed in md/literature_wind_attenuated_xray_heating_20261117.md.
+    # User-selected default; False is the unattenuated comparison.
+    'wind_attenuated_starlight': True,
 }
+
+
+def resolve_coupling(config):
+    attenuation = config.get('wind_attenuated_starlight', CONFIG_DEFAULTS['wind_attenuated_starlight'])
+    energy = config.get('energy_coupling', attenuation)
+    if type(energy) is not bool or type(attenuation) is not bool:
+        raise ValueError('energy_coupling and wind_attenuated_starlight require Boolean values')
+    if attenuation and not energy:
+        raise ValueError('Wind attenuation requires energy_coupling=true')
+    return attenuation,energy
 
 
 def read_configuration(path):
@@ -264,6 +296,8 @@ def read_configuration(path):
         cfg = yaml.safe_load(text)
     if not isinstance(cfg, dict):
         raise SystemExit('config %s must be a mapping' % path)
+    if cfg.get('accept_composition_refusal', False) is not False:
+        raise SystemExit('accept_composition_refusal must be false: a failed stationary wind ends the iteration')
     merged = dict(CONFIG_DEFAULTS)
     merged.update({k: v for k, v in cfg.items()
                    if not k.endswith('comment')})
@@ -271,10 +305,28 @@ def read_configuration(path):
     # narrative: the interpreter decides which installed Photochem (and so
     # which chemistry) the adapter runs.
     merged['python_named_by_config'] = 'python' in cfg
+    if not isinstance(merged['adapter_args'], list):
+        raise SystemExit('adapter_args must be a list')
+    try:
+        attenuation,energy = resolve_coupling(cfg)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    merged.update(wind_attenuated_starlight=attenuation, energy_coupling=energy)
+    if attenuation and '--climate' not in merged['adapter_args']:
+        raise SystemExit('An attenuated closure requires the solved climate (--climate)')
+    if any(str(arg).split('=', 1)[0] == '--wind-face-optical-depth'
+           for arg in merged['adapter_args']):
+        raise SystemExit('The closure selects --wind-face-optical-depth from its preceding wind; remove it from adapter_args')
     if merged['wind_route']=='march' and 'omp_num_threads' not in cfg:
         merged['omp_num_threads']=12
     if merged['wind_route'] not in ('march', 'jfnk'):
         raise SystemExit('wind_route must be march or jfnk')
+    # One spelling rule for the profile path (canonical_profile_name), on
+    # both routes and before any wind runs.
+    try:canonical_profile_name(merged['profile_name'])
+    except ValueError as exc:
+        raise SystemExit('profile_name must be a relative path inside the run directory: '
+                         +str(exc)) from exc
     # The cap of stationary outer passes is the input key "JFNK max
     # iterations"; the binary refuses the environment variable
     # EXHALE_OUTER_PASSES.  A rung that wants another
@@ -301,13 +353,9 @@ def read_configuration(path):
             raise SystemExit('march omp_num_threads must be an integer from 1 to 12')
         if merged['march_lock']!='/tmp/k07_stage3_exhale_lart4.lock':
             raise SystemExit('march route requires the common host lock')
-        profile=merged['profile_name']
-        if (not isinstance(profile,str) or not profile or os.path.isabs(profile)
-                or '..' in profile.split('/') or len(profile.split())!=1):
-            raise SystemExit('march profile_name must be a relative path inside the phase')
         if not os.path.isfile(merged['march_driver']):
             raise SystemExit('march_driver is absent: '+str(merged['march_driver'])+
-                '; supply an explicit reviewed march_driver (required in v1.00) or select wind_route jfnk')
+                '; supply an explicit reviewed march_driver or select wind_route jfnk')
     return merged
 
 
@@ -615,19 +663,200 @@ def check_wind_dilution(cfg, run_dir, log):
     xi_run = float(keys['dayside_dilution'])
     xi_cfg = wind_dayside_dilution(cfg, log)
     if abs(xi_run - xi_cfg) > 1e-12:
-        raise ClosureStop('the wind ran with dayside_dilution %.6g but the'
+        raise PhysicalClosureStop('the wind ran with dayside_dilution %.6g but the'
                           ' chemistry was given %.6g (%s)'
                           % (xi_run, xi_cfg, path))
 
 
-def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
-                                      fcond=None, phi_H2=None):
-    """The chemistry: the adapter, run with cwd = the iteration directory,
-    writes `lower_atmosphere_profile.dat` and `base.inp` there.  A nonzero
-    exit is a refusal or a non-steady chemistry solution, and neither has an
-    elemental flux to hand over (design section 4.2)."""
+def preceding_wind_face(wind_source, profile_name):
+    """The seed's face for k=0, or the last completed wind's face thereafter."""
+    instruction = ('A valid preceding wind face is required. Produce it by a'
+                   ' stationary evaluate of a private copy with the face-writing'
+                   ' executable; preserve the matching evaluated Hydro/Ion pair'
+                   ' and do not rewrite an old packet.')
+    if wind_source is None:
+        raise ClosureStop(instruction)
+    source = os.path.realpath(wind_source)
+    if os.path.basename(source) == 'output':
+        source = os.path.dirname(source)
+    try:
+        # A closure march iteration is a face source only after its
+        # publication completed; wind_face_state checks it.
+        identity = consumed_profile_identity(source, profile_name)
+        return wind_face_state(source, identity, profile_name)
+    except (OSError, ValueError) as exc:
+        raise PhysicalClosureStop(str(exc) + '. ' + instruction) from exc
+
+
+def stellar_spectrum_path(cfg, iteration_directory):
+    arguments = [str(value) for value in cfg['adapter_args']]
+    values = []
+    for index, value in enumerate(arguments):
+        if value == '--stellar-flux':
+            if index+1 == len(arguments):
+                raise ClosureStop('--stellar-flux has no filename')
+            values.append(arguments[index+1])
+        elif value.startswith('--stellar-flux='):
+            values.append(value.split('=', 1)[1])
+    if len(values) != 1:
+        raise ClosureStop('One explicit stellar spectrum is required for radiation coupling')
+    return os.path.realpath(os.path.join(iteration_directory, values[0]))
+
+
+def radiation_command(command, cwd, log, timeout=1800.):
+    """Bounded numerical evaluation; terminate its own group on interruption."""
+    child = None
+    started = None
+    previous_handlers = {}
+
+    def interrupted(signum, frame):
+        # A signal remains an execution failure (128+signal), never a
+        # physical wind nonconvergence that can subdivide the He/H ladder.
+        raise SystemExit(128+signum)
+
+    def stop():
+        if child is None:
+            return
+        if isinstance(started, int):
+            try:
+                with open('/proc/%d/stat' % child.pid) as file:
+                    now = int(file.read().rsplit(')', 1)[1].split()[19])
+                if now != started:
+                    log('  radiation cleanup refused a reused child PID')
+                    return
+            except (FileNotFoundError, ProcessLookupError):
+                pass
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            child.communicate(timeout=30.)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.communicate(timeout=10.)
+
+    try:
+        if isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
+            raise ClosureStop('Radiation timeout must be finite and positive')
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            previous_handlers[signum] = signal.signal(signum, interrupted)
+        child = subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True,
+                                 start_new_session=True)
+        try:
+            with open('/proc/%d/stat' % child.pid) as file:
+                started = int(file.read().rsplit(')', 1)[1].split()[19])
+        except (FileNotFoundError, ProcessLookupError):
+            started = 'already_exited'
+        log('  radiation child pid %d start %s, command %s' % (child.pid, started, repr(command)))
+        try:
+            output, _ = child.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ExecutionClosureStop('Radiation evaluation timed out') from exc
+        if child.returncode != 0:
+            log(output)
+            lines = output.splitlines()
+            if child.returncode == 20 and lines and lines[-1].startswith(REFUSAL_MARKER):
+                raise PhysicalClosureStop(lines[-1][len(REFUSAL_MARKER):])
+            if child.returncode < 0 or child.returncode >= 128:
+                raise ExecutionClosureStop('Radiation evaluation terminated: rc=%d' % child.returncode)
+            raise ExecutionClosureStop('Radiation evaluation exited %d'
+                              % child.returncode)
+        return output
+    except OSError as exc:
+        stop()
+        raise ExecutionClosureStop('Could not run radiation evaluation: ' + str(exc)) from exc
+    except BaseException:
+        stop()
+        raise
+    finally:
+        for signum, handler in previous_handlers.items():
+            signal.signal(signum, handler)
+
+
+def measure_radiation(cfg, iteration_directory, consumed, log):
+    """Measure the produced face on this iteration's fixed column response."""
+    produced = preceding_wind_face(iteration_directory, cfg['profile_name'])
+    command = [cfg['python'], '-B', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'radiation_response.py'),
+               '--adapter-directory', os.path.dirname(os.path.abspath(cfg['adapter'])),
+               '--iteration-directory', os.path.abspath(iteration_directory),
+               '--consumed-wind', consumed.source_directory,
+               '--stellar-flux', stellar_spectrum_path(cfg, iteration_directory),
+               '--profile-name', cfg['profile_name']]
+    output = radiation_command(command, iteration_directory, log)
+    messages = [line[len(RESULT_MARKER):] for line in output.splitlines() if line.startswith(RESULT_MARKER)]
+    if len(messages) != 1:
+        raise ClosureStop('Radiation evaluation returned no unique result')
+    try:
+        answer = json.loads(messages[0])
+        radiation_history_fields(answer,measurement=True)
+        expected = dict(consumed_face_sha256=consumed.face_sha256,
+                        produced_face_sha256=produced.face_sha256,
+                        consumed_wind_sha256=consumed.pair_sha256,
+                        produced_wind_sha256=produced.pair_sha256,
+                        consumed_wind=consumed.source_directory,
+                        produced_wind=produced.source_directory)
+        if any(answer.get(key) != value for key, value in expected.items()):
+            raise ValueError('The child compared another source wind')
+        responses = answer['by_response']
+        if not isinstance(responses, dict) or not responses or any(
+                isinstance(value, bool) or not isinstance(value, (float, int))
+                or not math.isfinite(value) or not 0 <= value <= 2.+1e-14
+                for value in responses.values()) or max(responses.values()) != answer['eps_rad']:
+            raise ValueError('Invalid radiation residuals')
+        if set(answer['active']) != set(responses) or any(type(value) is not bool for value in answer['active'].values()):
+            raise ValueError('Invalid radiation active-response record')
+        verify_wind_face_state(consumed)
+        verify_wind_face_state(produced)
+        import hashlib
+        response = os.path.join(iteration_directory, 'wind_face_response.npz')
+        with open(response, 'rb') as file:
+            if hashlib.sha256(file.read()).hexdigest() != answer['response_sha256']:
+                raise ValueError('The fixed radiation response changed after evaluation')
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise ClosureStop('Invalid radiation evaluation: '+str(exc)) from exc
+    log('  radiation: eps_rad = %.8E; consumed face %s from %s; produced face %s from %s'
+        % (answer['eps_rad'], consumed.face_sha256, consumed.source_directory,
+           produced.face_sha256, produced.source_directory))
+    for name, value in sorted(responses.items()):
+        log('    radiation response %s: %.8E active=%s' % (name, value, answer['active'][name]))
+    return {name:answer[name] for name in RADIATION_RESPONSE_COLUMNS.split()}
+
+
+def column_command(cfg, iter_dir, k, phi_H, phi_He, log, fcond, phi_H2, wind_source):
     cmd = [cfg['python'], cfg['adapter'], cfg['adapter_run_dir']]
     cmd += [str(a) for a in cfg['adapter_args']]
+    radiation = cfg.get('wind_attenuated_starlight', CONFIG_DEFAULTS['wind_attenuated_starlight'])
+    if not isinstance(radiation, bool):
+        raise ClosureStop('wind_attenuated_starlight must be true or false')
+    if any(str(arg).split('=', 1)[0] == '--wind-face-optical-depth'
+           for arg in cfg['adapter_args']):
+        raise ClosureStop('The closure owns the preceding wind-face argument')
+    face_state = None
+    if radiation:
+        names = []
+        for i, arg in enumerate(cmd):
+            if arg == '--profile-name' and i+1 < len(cmd):
+                names.append(cmd[i+1])
+            elif arg.startswith('--profile-name='):
+                names.append(arg.partition('=')[2])
+        try:
+            same = [canonical_profile_name(name) for name in names] == \
+                [canonical_profile_name(cfg['profile_name'])]*len(names)
+        except ValueError as exc:
+            raise PhysicalClosureStop(str(exc)) from exc
+        if names and not same:
+            raise PhysicalClosureStop('Wind and adapter must use the same profile name')
+        if not names:
+            cmd.extend(['--profile-name',cfg['profile_name']])
+        face_state = preceding_wind_face(wind_source, cfg['profile_name'])
+        cmd += ['--wind-face-optical-depth', face_state.face_path]
+        log('  radiation consumed: source wind %s; face sha256 %s'
+            % (face_state.source_directory, face_state.face_sha256))
     # ONE GEOMETRY FOR EVERY FLUX CROSSING THE FACE: the column
     # models take the stellar energy the wind's own
     # input states, unless the configuration names a geometry itself.
@@ -644,22 +873,127 @@ def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
     if phi_H2 is not None:
         cmd += ['--trial-flux-H2', repr(float(phi_H2))]
 
+    return cmd,face_state
+
+
+def thermal_command(operation,cfg,iter_dir,face_state,cmd):
+    root = Path(iter_dir).resolve().parent/'thermal_restarts'
+    if operation == 'solve':
+        root = Path(cfg['_thermal_trial'])
+    adapter = Path(cmd[1]).resolve()
+    if adapter.parent != Path(__file__).resolve().parent or adapter.name not in (
+            'photochem_to_lower_profile.py','photochem_parallel.py'):
+        raise PhysicalClosureStop('Attenuated chemistry must use the installed v1.30 adapter')
+    if Path(iter_dir,cmd[2]).resolve()!=Path(iter_dir).resolve():
+        raise PhysicalClosureStop('Coupled closure products must be staged inside their iteration')
+    return [cfg['python'],'-B',str(adapter.with_name('closure_column.py')),operation,
+            str(root),face_state.pair_sha256,str(Path(cfg['exhale_bin']).resolve()),*cmd[2:]]
+
+
+def thermal_environment():
+    return dict(os.environ,OMP_NUM_THREADS='1',MKL_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1')
+
+
+def trial_identity(cfg, directory, k, phi_h, phi_he, fcond, h2, wind, log):
+    cmd,face = column_command(cfg,directory,k,phi_h,phi_he,log,fcond,h2,wind)
+    argv=thermal_command('identity',cfg,directory,face,cmd)
+    import tempfile
+    with tempfile.TemporaryFile(mode='w+') as fh:
+        rc=bounded_command(argv,fh,600.,cwd=directory,env=thermal_environment())
+        fh.seek(0)
+        output=fh.read()
+    thermal_status(rc,output)
+    ids=re.findall(r'^THERMAL_TRIAL ([0-9a-f]{64})$',output,re.M)
+    if len(ids)!=1:
+        raise ExecutionClosureStop('The adapter returned no unique thermal trial identity')
+    return ids[0]
+
+
+def completion_gate(cfg,iter_dir):
+    if not cfg.get('wind_attenuated_starlight', CONFIG_DEFAULTS['wind_attenuated_starlight']):
+        return None
+    from lower_column.thermal_publication import verify_completion, read_record, file_sha, INPUT_FIELDS
+    try:
+        trial=cfg['_thermal_trial']
+        if read_record(trial/'trial_inputs.txt',INPUT_FIELDS)['wind_executable_sha256'] != file_sha(cfg['exhale_bin']):
+            raise ValueError('Wind executable changed since the thermal solve')
+        return verify_completion(iter_dir,trial,cfg['profile_name'],cfg.get('_thermal_completion'))
+    except (OSError,RuntimeError,ValueError,KeyError) as exc:
+        raise PhysicalClosureStop('Incomplete thermal publication: '+str(exc)) from exc
+
+
+def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
+                                      fcond=None, phi_H2=None, wind_source=None):
+    cmd,face_state=column_command(cfg,iter_dir,k,phi_H,phi_He,log,fcond,phi_H2,wind_source)
     log('  chemistry: ' + ' '.join(cmd))
     logpath = os.path.join(iter_dir, 'adapter.log')
-    with open(logpath, 'w') as fh:
-        rc = subprocess.call(cmd, cwd=iter_dir, stdout=fh,
-                             stderr=subprocess.STDOUT)
-    if rc != 0:
-        log('  chemistry FAILED rc=%d; tail of %s:' % (rc, logpath))
-        log(tail_of(logpath))
-        raise ClosureStop('the chemistry step exited %d (refusal or a'
-                          ' non-steady solution); see %s' % (rc, logpath))
+    if face_state is not None:
+        cmd=thermal_command('solve',cfg,iter_dir,face_state,cmd)
+        fingerprint=Path(cfg['_thermal_trial']).name
+        case=Path(iter_dir).resolve().parent
+        previous = 0
+        prior_wall = 0.
+        for path in case.glob(Path(iter_dir).name+'*/adapter.log'):
+            with path.open(errors='replace') as stream:
+                active = False
+                for line in stream:
+                    if line.startswith('thermal_attempt '):
+                        active = line.strip() == 'thermal_attempt '+fingerprint
+                        previous += int(active)
+                    elif active and line.startswith('adapter wall_seconds '):
+                        prior_wall += float(line.split()[2])
+                        active = False
+        if previous>=2:
+            raise BudgetClosureStop('Both thermal invocations have been allocated for '+fingerprint)
+        for attempt in range(previous+1,3):
+            with open(logpath,'a+') as fh:
+                log('  starting thermal attempt %d for %s' % (attempt,fingerprint))
+                fh.write('thermal_attempt '+fingerprint+'\n')
+                fh.flush()
+                position=fh.tell()
+                started=time.monotonic()
+                rc=bounded_command(cmd,fh,13*3600,cwd=iter_dir,env=thermal_environment())
+                fh.seek(position)
+                output=fh.read()
+            elapsed = time.monotonic()-started
+            prior_wall += elapsed
+            log('  thermal attempt %d exit %d wall_seconds %.3f cumulative_completed_seconds %.3f: %s'
+                % (attempt,rc,elapsed,prior_wall,output.splitlines()[-1:]))
+            try:
+                thermal_status(rc,output)
+            except BudgetClosureStop:
+                if attempt==1:
+                    continue
+                raise
+            break
+        # A strict solve can span many hours. Recheck physical inputs and the
+        # installed numerical runtime in the same fresh interpreter as at admission.
+        if trial_identity(cfg,iter_dir,k,phi_H,phi_He,fcond,phi_H2,wind_source,log) != fingerprint:
+            raise PhysicalClosureStop('Physical inputs or runtime changed during the thermal solve')
+        completion_gate(cfg,iter_dir)
+    else:
+        with open(logpath, 'w') as fh:
+            rc=bounded_command(cmd,fh,13*3600,cwd=iter_dir)
+        if rc:
+            raise ExecutionClosureStop('Unattenuated adapter exited %d; see %s' % (rc,logpath))
+    if face_state is not None:
+        try:
+            verify_wind_face_state(face_state)
+        except (OSError, ValueError) as exc:
+            raise ClosureStop(str(exc)) from exc
 
     profile = os.path.join(iter_dir, cfg['profile_name'])
     if not os.path.isfile(profile):
         log(tail_of(logpath))
         raise ClosureStop('the chemistry step exited 0 but wrote no %s'
                           % profile)
+    if face_state is not None:
+        with open(profile) as fh:
+            attenuation = [line.strip() for line in fh
+                           if line.startswith('# stellar_flux_attenuation ')]
+        prefix = '# stellar_flux_attenuation wind_face '+face_state.face_sha256
+        if len(attenuation) != 1 or not attenuation[0].startswith(prefix+' '):
+            raise ClosureStop('The lower profile does not record the consumed wind-face SHA256')
     log('  chemistry ok: ' + profile)
     return profile
 
@@ -668,11 +1002,6 @@ def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
 # characteristic face condition, and `input_read` stops on the retired key,
 # so a template that still carries it would fail at startup.
 INPUT_DROP = ('du_th', 'Solver', 'IC mode', 'Valve eps')
-
-# Exit statuses with which EXHALE has written a complete state (see the
-# wind solve below): 0, 2 (not certified, a flag), 3 (stationary solve failed).
-WRITTEN_STATE_STATUSES = (0, 2, 3)
-
 
 def state_written_in_full(logpath):
     """Exit 2 is also what a gfortran runtime error leaves: the binary's
@@ -797,9 +1126,8 @@ def wind_solve_info(text):
 
 
 # R0, the matching level and the metadata number format live in ONE place,
-# src/utils/profile_match_level.py, because LHS1140b/models/run_case.sh needs
-# the same R0 for the same reason: `load_IC` compares the `grid` field as text
-# and refuses a state whose R0 is not the run's.
+# src/utils/profile_match_level.py. The wind's load_IC compares the grid
+# field as text and refuses a state whose R0 differs from the run's.
 from profile_match_level import (RJ_CM, profile_values_at_match, meta_num,
                                  grid_R0_cm, write_target_grid_header,
                                  profile_match_ratios, reservoir_moves)
@@ -810,75 +1138,6 @@ from profile_match_level import (RJ_CM, profile_values_at_match, meta_num,
 # from another.  This driver hands it a directory, so it resolves the same
 # way before it does.
 from map_state_to_grid import resolve_state_source
-
-
-# THE ONE RULE THAT SAYS HOW A SOLVE ENDED, AND WHAT IS DONE ABOUT IT.
-# `LHS1140b/models/run_case.sh` carries it in one block at its head and
-# defines nothing else when RUN_CASE_POLICY_ONLY is set, so the two drivers
-# of this code that solve a wind and may restart it -- the catalog runner and
-# this closure -- read one classification and take the continuation for one
-# ending.  RUN_CASE_POLICY names the file where it is not in its usual place.
-# LHS1140b/models/ is outside the git remote, so a checkout that does not
-# carry it gets NO continuation at all and says so: an unclassified
-# continuation is the defect this replaces, and the safe direction is not to
-# take one.
-RUN_CASE_POLICY = os.environ.get(
-    'RUN_CASE_POLICY',
-    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), 'LHS1140b', 'models', 'run_case.sh'))
-
-_POLICY_CLASSIFY = '''
-. "$1" >/dev/null 2>&1
-classify_ending "$2" "$3"
-printf "%s\\n%s\\n" "$ENDING_CLASS" "$ENDING_REASON"
-if continuation_addresses "$ENDING_CLASS"; then echo yes; else echo no; fi
-'''
-
-_POLICY_KEEP = '''
-. "$1" >/dev/null 2>&1
-cd "$2" || exit 1
-keep_solve "$3"
-'''
-
-
-def run_case_policy(script, args, env, log):
-    """One call into the policy block, with its output as lines.
-
-    None when the block is not reachable, which the caller treats as "no
-    continuation": the classification is what authorizes one.
-    """
-    if not os.path.isfile(RUN_CASE_POLICY):
-        log('  wind: the ending was not classified: no %s' % RUN_CASE_POLICY)
-        return None
-    e = dict(env)
-    e['RUN_CASE_POLICY_ONLY'] = '1'
-    try:
-        out = subprocess.check_output(
-            ['bash', '-c', script, '_', RUN_CASE_POLICY] + list(args),
-            env=e, stderr=subprocess.STDOUT)
-    except (subprocess.CalledProcessError, OSError) as exc:
-        log('  wind: the ending was not classified (%s)' % exc)
-        return None
-    return out.decode('utf-8', 'replace').splitlines()
-
-
-def classify_solve_ending(runlog, out_dir, env, log):
-    """(ending class, reason, whether the continuation addresses it)."""
-    lines = run_case_policy(_POLICY_CLASSIFY, [runlog, out_dir], env, log)
-    if not lines or len(lines) < 3:
-        return ('unclassified',
-                'the run_case.sh policy block did not answer, so no'
-                ' continuation is authorized', False)
-    return (lines[0], lines[1], lines[-1].strip() == 'yes')
-
-
-def keep_solve_generation(iter_dir, ending, log):
-    """Move the solve now in `iter_dir` into its own `solve_<n>/` with its
-    one-line ENDING, as the catalog runner does, and return that directory."""
-    lines = run_case_policy(_POLICY_KEEP, [iter_dir, ending],
-                            dict(os.environ), log)
-    kept = lines[-1].strip() if lines else ''
-    return os.path.join(iter_dir, kept) if kept else iter_dir
 
 
 def copy_solved_state_to_ic(source_output, target_output):
@@ -961,9 +1220,19 @@ def march_command(command, env, path, timeout):
             try:os.kill(pid,sig)
             except ProcessLookupError:pass
     with open(path,'x') as fh:
-        child=subprocess.Popen(command,env=env,stdout=fh,stderr=subprocess.STDOUT,start_new_session=True)
-        try:return child.wait(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
+        try:
+            child = subprocess.Popen(command, env=env, stdout=fh,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+        except OSError as exc:
+            raise ExecutionClosureStop('Could not start march command %s: %s' % (command[0], exc)) from exc
+        handlers = {}
+        def interrupt(signum, frame):
+            raise ExecutionClosureStop('March interrupted by signal %d' % signum)
+        try:
+            for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                handlers[sig] = signal.signal(sig, interrupt)
+            return child.wait(timeout=timeout)
+        except BaseException as exc:
             try:os.kill(child.pid,signal.SIGSTOP)
             except ProcessLookupError:pass
             table=processes();owned={child.pid}
@@ -983,7 +1252,12 @@ def march_command(command, env, path, timeout):
                 time.sleep(.05)
             for pid,started in identities.items():signal_owned(pid,started,signal.SIGKILL)
             child.wait(timeout=10)
-            raise ClosureStop('march command timed out; owned controller/descendants stopped; see '+path) from exc
+            if isinstance(exc, subprocess.TimeoutExpired):
+                raise ExecutionClosureStop('march command timed out; see '+path) from exc
+            raise
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
 
 
 def marching_state_digest(path):
@@ -993,49 +1267,6 @@ def marching_state_digest(path):
         for block in iter(lambda:fh.read(1024*1024),b''):
             h.update(block)
     return h.hexdigest()
-
-
-def accepted_march_chunk_log(wind):
-    """The compressed EXHALE log of the chunk that wrote an ACCEPTED state.
-
-    march_case.py writes status ACCEPTED (finish) right after chunk k is
-    COMMITTED; case_state.txt then names last_snapshot = snapshots/c<k>
-    with chunks_committed = k, and the chunk's standard output is kept as
-    chunks/c<k>.log.gz.  No later chunk runs in an ACCEPTED phase, so this
-    is the log of the run that wrote the accepted state.  Raises ValueError
-    when the record does not say this.
-    """
-    state={}
-    with open(os.path.join(wind,'case_state.txt')) as fh:
-        for line in fh:
-            if not line.strip() or line.startswith('#'):continue
-            key,separator,value=line.rstrip('\n').partition(' ')
-            if not separator or key in state:
-                raise ValueError('malformed or duplicate case_state field: '+key)
-            state[key]=value
-    if state.get('status')!='ACCEPTED':raise ValueError('the march phase is not ACCEPTED')
-    # march_case.py names chunk k 'c%04d' % k (four digits or more) and
-    # records chunks_committed as the plain decimal k.
-    committed=state.get('chunks_committed','')
-    if not re.fullmatch(r'[1-9][0-9]*',committed):
-        raise ValueError('case_state names no committed chunk')
-    k=int(committed)
-    snapshot=state.get('last_snapshot','')
-    if (os.path.basename(snapshot)!='c%04d'%k
-            or os.path.realpath(os.path.dirname(snapshot))!=os.path.realpath(os.path.join(wind,'snapshots'))):
-        raise ValueError('last_snapshot does not name the last committed chunk')
-    return os.path.join(wind,'chunks','c%04d.log.gz'%k)
-
-
-def accepted_march_log_bytes(wind):
-    """The uncompressed bytes of accepted_march_chunk_log(wind)."""
-    import gzip
-    import zlib
-    path=accepted_march_chunk_log(wind)
-    try:
-        with gzip.open(path,'rb') as fh:return fh.read()
-    except (OSError,EOFError,zlib.error) as exc:
-        raise ValueError('unreadable accepted chunk log '+path+': '+str(exc)) from exc
 
 
 def marching_acceptance_manifest(iter_dir,cfg):
@@ -1054,7 +1285,7 @@ def marching_acceptance_manifest(iter_dir,cfg):
                 path=os.path.join(here,leaf)
                 if os.path.isfile(path): paths.add(os.path.abspath(path))
     for leaf in ('input.inp','marching_acceptance.txt','march_route_manifest.txt',
-                 'march_iteration_trial.json',
+                 'march_iteration_trial.json','run.log',FACE_LOG_RECORD,
                  cfg['profile_name'],'base.inp','metals.inp','wind_face_radiation.txt',
                  'conducted_heat_column.txt'):
         path=os.path.join(iter_dir,leaf)
@@ -1084,38 +1315,14 @@ def marching_acceptance_manifest(iter_dir,cfg):
 
 def verify_marching_acceptance(iter_dir,cfg):
     """A stationary closure history cannot become a marching result on resume."""
-    manifest=os.path.join(iter_dir,'march_acceptance_manifest.txt')
     try:
-        with open(manifest) as fh:lines=fh.read().splitlines()
-        if not lines or lines[0]!='# EXHALE_MARCHING_ACCEPTANCE 1 K=3':
-            raise ValueError('missing marching acceptance policy')
-        paths=set()
-        for line in lines[1:]:
-            fields=line.split(None,1)
-            if len(fields)!=2:raise ValueError('malformed manifest')
-            checksum,path=fields
-            if path in paths or not re.fullmatch('[0-9a-f]{64}',checksum):
-                raise ValueError('duplicate or malformed manifest entry')
-            paths.add(path)
-            if marching_state_digest(path)!=checksum:
-                raise ValueError('changed acceptance input: '+path)
+        paths=set(verify_march_publication(iter_dir))
         required=[os.path.abspath(cfg['exhale_bin']),os.path.abspath(cfg['march_driver']),
                   os.path.abspath(__file__)]
-        required += [os.path.abspath(os.path.join(iter_dir,'output',s+'.txt'))
-                     for s in ('Hydro_ioniz','Ion_species','conserved_state')]
-        required += [os.path.abspath(os.path.join(iter_dir,p)) for p in (
-            'marching_acceptance.txt','input.inp','output/EXHALE_resolved.out',
-            'march_iteration_trial.json','march_route_manifest.txt')]
         checker=cfg.get('march_checker') or os.path.join(os.path.dirname(cfg['march_driver']),
                                                        'marching_acceptance.py')
         required.append(os.path.abspath(checker))
         if not set(required)<=paths:raise ValueError('incomplete acceptance manifest')
-        for directory in ('march_seed','march_run','output'):
-            for here,dirs,files in os.walk(os.path.join(iter_dir,directory)):
-                for leaf in files:
-                    path=os.path.join(here,leaf)
-                    if os.path.isfile(path) and os.path.abspath(path) not in paths:
-                        raise ValueError('unrecorded file in accepted state: '+path)
     except (OSError,ValueError) as exc:
         raise ClosureStop('saved wind has no unchanged marching acceptance: '+str(exc)) from exc
 
@@ -1169,6 +1376,15 @@ def charge_marching_preparation(ledger,phase,seconds):
 def marching_trial_record(iter_dir, trial, verify=False):
     """Persist the exact column trial before preparation; compare it on resume."""
     required={'k','Phi_H','Phi_He','F_cond','Phi_H2','omega','energy_coupling'}
+    if 'wind_attenuated_starlight' in trial:
+        required.add('wind_attenuated_starlight')
+        if type(trial['wind_attenuated_starlight']) is not bool:
+            raise ClosureStop('invalid marching radiation switch')
+        if trial['wind_attenuated_starlight']:
+            required.add('trial_fingerprint')
+            if not re.fullmatch('[0-9a-f]{64}',str(trial.get('trial_fingerprint',''))):
+                raise PhysicalClosureStop('Invalid thermal trial fingerprint')
+            required.update(('consumed_face_sha256', 'consumed_wind', 'consumed_wind_sha256'))
     if (set(trial)!=required or isinstance(trial['k'],bool) or not isinstance(trial['k'],int)
             or trial['k']<0 or not isinstance(trial['energy_coupling'],bool)):
         raise ClosureStop('invalid marching iteration trial fields')
@@ -1204,14 +1420,15 @@ def marching_trial_record(iter_dir, trial, verify=False):
 
 def marching_profile_matches_input(cfg, path):
     """The column profile and the profile named by the wind must be the same."""
-    name=cfg['profile_name']
-    if (not isinstance(name,str) or not name or os.path.isabs(name)
-            or '..' in name.split('/') or len(name.split())!=1):
-        raise ClosureStop('march profile_name must be a relative path inside the phase')
-    with open(path) as fh:
-        names=[line.split(':',1)[1].split('#',1)[0].strip() for line in fh
-               if line.lstrip().startswith('Lower atmosphere profile:')]
-    if names!=[cfg['profile_name']]:
+    try:
+        name=canonical_profile_name(cfg['profile_name'])
+        with open(path) as fh:
+            names=[canonical_profile_name(line.split(':',1)[1].split('#',1)[0].strip())
+                   for line in fh if line.lstrip().startswith('Lower atmosphere profile:')]
+    except ValueError as exc:
+        raise ClosureStop('march profile_name must be a relative path inside the phase: '
+                          +str(exc)) from exc
+    if names!=[name]:
         raise ClosureStop('march input Lower atmosphere profile must equal profile_name: '+
                           repr(names)+' vs '+repr(cfg['profile_name']))
 
@@ -1280,7 +1497,10 @@ def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=Fa
         while os.path.lexists(path):
             ordinal+=1
             path=os.path.join(iter_dir,'march_'+label+'_%04d.log'%ordinal)
-        rc=march_command(argv,env,path,cfg['march_command_timeout'])
+        completion_gate(cfg,iter_dir)
+        available=min(cfg['march_command_timeout'], 10*86400-remaining_marching_case_budget_totals(ledger)[0]-600.)
+        if available<=0:raise BudgetClosureStop('March cleanup time exceeds the remaining wind budget')
+        rc=march_command(argv,env,path,available)
         if rc!=0:raise ClosureStop('march '+label+' exited '+str(rc)+'; records retained; resume uses driver status')
         if marching_route_files(cfg,iter_dir)!=frozen:
             raise ClosureStop('march binary/tool/input changed during '+label)
@@ -1376,16 +1596,53 @@ def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=Fa
             if marching_state_digest(source)!=marching_state_digest(target):
                 raise ClosureStop('existing accepted output differs from verified source: '+target)
         else:shutil.copy2(source,target)
-    for source in glob.glob(os.path.join(source_output,'*')):
-        if os.path.isfile(source) and not source.endswith('_IC.txt'):
-            copy_verified(source,os.path.join(out_dir,os.path.basename(source)))
-    for leaf in ('EXHALE_resolved.out','element_flux_profile.txt','Cooling_breakdown.txt'):
-        source=os.path.join(snapshot,leaf)
-        if os.path.isfile(source):copy_verified(source,os.path.join(out_dir,leaf))
-    # The log of the chunk that wrote the accepted state (its mass-loss line).
-    try:accepted_log=accepted_march_log_bytes(wind).decode(errors='replace')
+    # The face's validity statement comes from the EXHALE log of the run
+    # that wrote it (wind_face_state, THE FACE LOG). Here that run is the
+    # accepted chunk; its log is published as run.log, named by the face-log
+    # record and bound by the acceptance manifest, which is written last:
+    # a consumer reads the iteration only after the manifest exists
+    # (wind_face_state.verify_march_publication). The log and every existing destination
+    # are checked before anything is copied.
+    import hashlib
+    try:published=accepted_march_log_bytes(wind)
     except (OSError,ValueError) as exc:
         raise ClosureStop('accepted march has no log of its final chunk: '+str(exc)) from exc
+    published_sha=hashlib.sha256(published).hexdigest()
+    runlog=os.path.join(iter_dir,'run.log')
+    record=os.path.join(iter_dir,FACE_LOG_RECORD)
+    if os.path.lexists(runlog) and marching_state_digest(runlog)!=published_sha:
+        raise ClosureStop('existing run.log differs from the accepted chunk log')
+    if os.path.lexists(record):
+        try:
+            with open(record,'rb') as fh:named=read_face_log_record(fh.read())
+        except (OSError,ValueError) as exc:raise ClosureStop(str(exc)) from exc
+        profile_path=os.path.join(iter_dir,cfg['profile_name'])
+        if named!=('run.log',published_sha,canonical_profile_name(cfg['profile_name']),
+                   marching_state_digest(profile_path)):
+            raise ClosureStop('existing '+FACE_LOG_RECORD+' does not name the accepted chunk log')
+    copies={}
+    for source in sorted(glob.glob(os.path.join(source_output,'*'))):
+        if os.path.isfile(source) and not source.endswith('_IC.txt'):
+            copies[os.path.join(out_dir,os.path.basename(source))]=source
+    for leaf in ('EXHALE_resolved.out','element_flux_profile.txt','Cooling_breakdown.txt'):
+        source=os.path.join(snapshot,leaf)
+        target=os.path.join(out_dir,leaf)
+        if os.path.isfile(source):
+            if target in copies and marching_state_digest(copies[target])!=marching_state_digest(source):
+                raise ClosureStop('accepted output and snapshot differ: '+leaf)
+            copies.setdefault(target,source)
+    for target,source in copies.items():
+        if os.path.lexists(target) and marching_state_digest(source)!=marching_state_digest(target):
+            raise ClosureStop('existing accepted output differs from verified source: '+target)
+    for target,source in copies.items():copy_verified(source,target)
+    if not os.path.lexists(runlog):
+        partial=runlog+'.part'
+        with open(partial,'wb') as fh:
+            fh.write(published)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(partial,runlog)
+    if not os.path.lexists(record):write_face_log_record(iter_dir,'run.log',cfg['profile_name'])
     copy_verified(prefix+'.txt',os.path.join(iter_dir,'marching_acceptance.txt'))
     png=os.path.join(iter_dir,'marching_acceptance.png')
     if os.path.isfile(prefix+'.png') and not os.path.exists(png):shutil.copy2(prefix+'.png',png)
@@ -1394,8 +1651,7 @@ def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=Fa
     else:marching_acceptance_manifest(iter_dir,cfg)
     # The mass-loss line of the accepted state is the one its own chunk
     # printed; a line of an earlier chunk describes another state.
-    hits=re.findall(r'steady-state Mdot\s*=\s*([-\d.EDed+]+)',accepted_log)
-    mdot=float(hits[-1].replace('D','E').replace('d','e')) if hits else float('nan')
+    mdot=log10_mass_loss_rate(runlog)
     charge_marching_preparation(ledger,phase,time.monotonic()-verification_start)
     # A budget applies to the whole case, not a fresh ten days per column.
     wall,_=remaining_marching_case_budget_totals(ledger)
@@ -1497,7 +1753,7 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None,
                 % (meta_num(R0_seed), meta_num(R0_run)))
         log('  seed: %s' % ' '.join(cmd))
         with open(os.path.join(iter_dir, 'seed.log'), 'w') as fh:
-            rc = subprocess.call(cmd, stdout=fh, stderr=subprocess.STDOUT)
+            rc = bounded_command(cmd,fh,3600.)
         if rc != 0:
             log(tail_of(os.path.join(iter_dir, 'seed.log')))
             raise ClosureStop('the seed could not be carried onto this '
@@ -1550,101 +1806,37 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None,
     env.update({k: str(v) for k, v in cfg['exhale_env'].items()})
     env['OMP_NUM_THREADS'] = str(cfg['omp_num_threads'])
 
+    wind_deadline=time.monotonic()+25*3600.
+    # The face-log record of an earlier attempt names logs this run rewrites.
+    face_record = os.path.join(iter_dir, FACE_LOG_RECORD)
+    if os.path.lexists(face_record):
+        os.remove(face_record)
     runlog = os.path.join(iter_dir, 'run.log')
     log('  wind: solve start %s' % time.strftime('%H:%M:%S'))
     with open(runlog, 'w') as fh:
-        rc = subprocess.call([cfg['exhale_bin']], cwd=iter_dir, env=env,
-                             stdout=fh, stderr=subprocess.STDOUT)
+        completion_gate(cfg,iter_dir)
+        rc = bounded_command([cfg['exhale_bin']],fh,min(43200.,wind_deadline-time.monotonic()),cwd=iter_dir,env=env)
     info = wind_solve_info(tail_of(runlog, 10**7))
     log('  wind: solve done rc=%d info=%s' % (rc, info))
     check_wind_dilution(cfg, iter_dir, log)
-    # THE EXIT STATUSES OF A WRITTEN STATE (certification.f90): 0 certified or no claim; 2 converged, written, NOT
-    # certified, a flag under the acceptance by the precision of the
-    # observable (md/acceptance_by_observable_precision_20261009.md), not a
-    # refusal; 3 the stationary solve failed (info /= 0), state written, which
-    # the classification below handles as info /= 0. Any
-    # other status is an error of the run.
-    if rc not in WRITTEN_STATE_STATUSES:
+    # Marching is the default and a stationary solution is optional.
+    # Preserve a failed stationary solve in place and end the iteration.
+    # A complete exit-2 certification flag can accompany a converged solve.
+    if rc not in (0, 2, 3):
         log(tail_of(runlog))
-        raise ClosureStop('EXHALE exited %d without writing a state; see %s'
-                          % (rc, runlog))
+        raise ExecutionClosureStop('EXHALE wind exited %d; see %s' % (rc, runlog))
     if rc == 2 and not state_written_in_full(runlog):
         log(tail_of(runlog))
-        raise ClosureStop('EXHALE exited 2 without the certification\'s '
-                          'closing line (a runtime error); see %s' % runlog)
+        raise ExecutionClosureStop('EXHALE exited 2 without the certification closing line; see %s'
+                                   % runlog)
+    if rc == 3 or (info is not None and info != 0):
+        log(tail_of(runlog))
+        raise NumericalClosureStop('the stationary solve failed (rc=%d, info=%s); see %s'
+                                   % (rc, info, runlog))
+    if info is None:
+        raise ExecutionClosureStop('Missing stationary solver verdict; see %s' % runlog)
     if rc == 2:
         log('  wind: converged but NOT certified (exit 2): carried as a flag')
-    # HOW THE SOLVE ENDED, CLASSIFIED BEFORE ANYTHING IS DECIDED ON IT, BY
-    # THE SAME RULE THE CATALOG RUNNER USES.  That rule is written once, in
-    # the policy block of LHS1140b/models/run_case.sh, and is SOURCED here
-    # (RUN_CASE_POLICY_ONLY=1 defines it and returns) rather than restated in
-    # Python: two readings of the same log lines would be two rules, and the
-    # one thing item D8 established is that the ending decides the
-    # continuation, so the ending cannot be read two ways.
-    #
-    # THE CONTINUATION IN THE PSEUDO-TIME START addresses ONE ending,
-    # `hydrodynamic_refusal` (item L4e): a stationary solve that ends
-    # refused from a state already close leaves the pseudo-time at its start
-    # value, and the same state restarted at PTC_DTAU0_CONTINUATION reaches
-    # its root in a few Newton iterations, while a raw seed at that value
-    # fails.  It addresses no other: a composition refusal already has the
-    # stationary wind the solve found, and raising the pseudo-time start
-    # cannot move the element relaxation (MEASURED in item L34c on
-    # molecular_scalar_gj1132_wellmixed/HeH0.083, where the continuation took
-    # the gated carrier row from 4.13e-02 back to 7.37e-02); a state that is
-    # absent or not finite is not a state to restart from.
-    #
-    # The first solve is kept whole, as the runner keeps it: `solve_<n>/` with
-    # its own `output/`, its log and a one-line `ENDING`.
-    ending, reason, addressed = classify_solve_ending(
-        runlog, out_dir, env, log)
-    log('  wind: the solve ended %s: %s' % (ending, reason))
-    if info != 0 and addressed:
-        dtau0 = str(cfg.get('dtau0_continuation', '1.0e8'))
-        kept = keep_solve_generation(
-            iter_dir, '%s at dtau0=%s: %s'
-            % (ending, env.get('EXHALE_PTC_DTAU0', '(unset)'), reason), log)
-        log('  wind: the pseudo-time continuation addresses this ending; the '
-            'written state of %s is reloaded at EXHALE_PTC_DTAU0=%s'
-            % (os.path.basename(kept), dtau0))
-        os.makedirs(out_dir, exist_ok=True)
-        copy_solved_state_to_ic(os.path.join(kept, 'output'), out_dir)
-        env2 = dict(env)
-        env2['EXHALE_PTC_DTAU0'] = dtau0
-        with open(runlog, 'w') as fh:
-            rc = subprocess.call([cfg['exhale_bin']], cwd=iter_dir, env=env2,
-                                 stdout=fh, stderr=subprocess.STDOUT)
-        info = wind_solve_info(tail_of(runlog, 10**7))
-        ending, reason, _ = classify_solve_ending(runlog, out_dir, env, log)
-        log('  wind: continuation done rc=%d info=%s, ended %s: %s'
-            % (rc, info, ending, reason))
-        if rc not in WRITTEN_STATE_STATUSES:
-            log(tail_of(runlog))
-            raise ClosureStop('EXHALE continuation exited %d; see %s'
-                              % (rc, runlog))
-    elif info != 0:
-        log('  wind: the pseudo-time continuation addresses '
-            'hydrodynamic_refusal and nothing else, so none is taken')
-    # A COMPOSITION REFUSAL CARRIED AS A FLAG (opt-in, configuration key
-    # `accept_composition_refusal`).  The ending
-    # class is the one rule of run_case.sh: the three hydrodynamic rows are
-    # inside their tolerances and only composition rows refuse the state.
-    # Under the acceptance by the precision of the observable
-    # (md/acceptance_by_observable_precision_20261009.md) the certification is a diagnostic, so such a state is
-    # carried with the refusal recorded, and its use for an observable needs
-    # the continuation-stability check (A1) of that note, which the caller
-    # makes.  Every other failed ending still stops the closure.
-    if (info != 0 or rc == 3) and ending == 'composition_refusal' \
-            and cfg.get('accept_composition_refusal', False):
-        log('  wind: NOT CERTIFIED, composition refusal carried as a flag '
-            '(accept_composition_refusal): %s' % reason)
-        with open(os.path.join(iter_dir, 'WIND_FLAG'), 'w') as fh:
-            fh.write('composition_refusal rc=%d info=%s: %s\n'
-                     % (rc, info, reason))
-    elif info != 0 or rc == 3:
-        log(tail_of(runlog))
-        raise ClosureStop('the stationary solve failed (rc=%d, info=%s); '
-                          'see %s' % (rc, info, runlog))
 
     # post-processing pass on the solved state
     copy_solved_state_to_ic(out_dir, out_dir)
@@ -1665,8 +1857,8 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None,
               if not k.startswith('EXHALE_PTC')}
     pplog = os.path.join(iter_dir, 'pp.log')
     with open(pplog, 'w') as fh:
-        rc = subprocess.call([cfg['exhale_bin']], cwd=iter_dir, env=pp_env,
-                             stdout=fh, stderr=subprocess.STDOUT)
+        completion_gate(cfg,iter_dir)
+        rc = bounded_command([cfg['exhale_bin']],fh,min(3600.,wind_deadline-time.monotonic()),cwd=iter_dir,env=pp_env)
     log('  wind: post-processing pass rc=%d' % rc)
     if rc == 2 and state_written_in_full(pplog):
         log('  wind: the evaluated state is NOT certified (exit 2): carried'
@@ -1675,8 +1867,13 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None,
         rc = -2   # a runtime error: refused below
     if rc not in (0, 2):
         log(tail_of(pplog))
-        raise ClosureStop('the post-processing pass exited %d; see %s'
-                          % (rc, pplog))
+        error = PhysicalClosureStop if rc == 7 else ExecutionClosureStop
+        raise error('the post-processing pass exited %d; see %s' % (rc, pplog))
+    # The pass writes the state and the face last (EXHALE_main.f90, the
+    # stationary evaluation); its log, not the solve's run.log, states
+    # whether that face is valid (wind_face_state, THE FACE LOG). Every
+    # route that returns a wind here has run the pass.
+    write_face_log_record(iter_dir, 'pp.log', cfg['profile_name'])
     return out_dir, info, log10_mass_loss_rate(pplog)
 
 
@@ -1708,6 +1905,57 @@ ENERGY_HISTORY_COLUMNS = ' F_cond_trial F_cond_meas T_match'
 
 SPLIT_HISTORY_COLUMNS = ' trial_F_H2 meas_F_H2 eps_H2'
 
+RADIATION_HISTORY_COLUMNS = (' eps_rad consumed_face_sha256 produced_face_sha256'
+    ' consumed_wind_sha256 produced_wind_sha256 consumed_wind produced_wind response_sha256')
+
+
+RADIATION_RESPONSE_COLUMNS = RADIATION_HISTORY_COLUMNS
+RADIATION_HISTORY_COLUMNS += ' thermal_completion_sha256'
+
+
+def radiation_history_fields(row, *, measurement=False):
+    """Validate complete radiation evidence; return whitespace-safe fields."""
+    names = (RADIATION_RESPONSE_COLUMNS if measurement else RADIATION_HISTORY_COLUMNS).split()
+    if any(name not in row for name in names):
+        raise ClosureStop('Incomplete radiation evidence in closure history')
+    value = row['eps_rad']
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (float, int, np.floating)) \
+            or not math.isfinite(value) or not 0 <= value <= 2.+1e-14:
+        raise ClosureStop('Invalid eps_rad in closure history')
+    fields = [format(value, '.17E')]
+    for name in names[1:]:
+        value = row[name]
+        if not isinstance(value, str):
+            raise ClosureStop('Invalid radiation history field '+name)
+        if name in ('consumed_wind', 'produced_wind'):
+            if not os.path.isabs(value) or os.path.realpath(value) != value:
+                raise ClosureStop('Radiation wind directory must be canonical: '+value)
+            fields.append(quote(value, safe='/'))
+        else:
+            if not re.fullmatch(r'[0-9a-f]{64}', value):
+                raise ClosureStop('Invalid full SHA256 in radiation history: '+name)
+            fields.append(value)
+    return fields
+
+
+def radiation_history_converged(row, enabled, tolerance):
+    present = any(name in row for name in RADIATION_HISTORY_COLUMNS.split())
+    if not enabled:
+        if present:
+            raise ClosureStop('Cannot resume an attenuated closure with wind radiation disabled')
+        return True
+    radiation_history_fields(row)
+    return row['eps_rad'] <= tolerance
+
+
+def history_column_names(path):
+    with open(path) as file:
+        declarations = [line.split(':', 1)[1].split() for line in file
+                        if line.startswith('# columns:')]
+    if len(declarations) != 1 or len(set(declarations[0])) != len(declarations[0]):
+        raise ClosureStop('Closure history needs one unique column declaration: '+path)
+    return declarations[0]
+
 HISTORY_HEADER = (
     '# EXHALE elemental-flux closure history\n'
     '# exhale_info is route status: march 0 means profile acceptance, not a stationary root\n'
@@ -1727,6 +1975,18 @@ def append_history_row(case_dir, row, exact=False):
     new = not os.path.isfile(path)
     energy = 'F_cond_trial' in row
     split = 'trial_F_H2' in row
+    radiation = any(name in row for name in RADIATION_HISTORY_COLUMNS.split())
+    radiation_fields = radiation_history_fields(row) if radiation else []
+    columns = (HISTORY_COLUMNS + (ENERGY_HISTORY_COLUMNS if energy or split else '')
+               + (SPLIT_HISTORY_COLUMNS if split else '')
+               + (RADIATION_HISTORY_COLUMNS if radiation else ''))
+    if not new and history_column_names(path) != columns.split():
+        raise ClosureStop('Closure history schema changed within one calculation')
+    if not new:
+        with open(path, 'rb') as file:
+            file.seek(-1, os.SEEK_END)
+            if file.read(1) != b'\n':
+                raise ClosureStop('Incomplete closure history; records retained')
     import io
     from contextlib import nullcontext
     buffer=io.StringIO() if exact else None
@@ -1751,6 +2011,13 @@ def append_history_row(case_dir, row, exact=False):
                              ' nuclei H2 carries through the matching'
                              ' surface], eps_H2 on max(|F_H2|, |F_H|) measured\n'
                              '# window_used')
+            if radiation:
+                header = header.replace('# window_used',
+                    '# eps_rad: weighted L1 difference on the consumed column;'
+                    ' source paths use percent escaping\n'
+                    '# eps_rad acceptance uses --tol (default 0.05); actual invocation tol is in closure.log\n'
+                    '# wind SHA256: SHA256 of Hydro SHA256, newline, Ion SHA256, newline\n# window_used')
+                header = header.rstrip('\n')+RADIATION_HISTORY_COLUMNS+'\n'
             fh.write(header)
         if exact:
             numeric=('trial_F_H','trial_F_He','meas_F_H','meas_F_He','eps_H','eps_He','omega')
@@ -1760,6 +2027,7 @@ def append_history_row(case_dir, row, exact=False):
             if energy:fields += [format(row[key],'.17E') for key in ('F_cond_trial','F_cond_meas','T_match')]
             elif split:fields += ['nan','nan','nan']
             if split:fields += [format(row[key],'.17E') for key in ('trial_F_H2','meas_F_H2','eps_H2')]
+            fields += radiation_fields
             fh.write(' '.join(fields)+'\n')
         else:
             fh.write('%4d %18.10E %18.10E %18.10E %18.10E %12.5E %12.5E'
@@ -1783,6 +2051,8 @@ def append_history_row(case_dir, row, exact=False):
                 fh.write(' %18.10E %18.10E %12.5E' % (row['trial_F_H2'],
                                                      row['meas_F_H2'],
                                                      row['eps_H2']))
+            if radiation:
+                fh.write(' '+' '.join(radiation_fields))
             fh.write('\n')
     if exact:
         import tempfile
@@ -1807,13 +2077,22 @@ def read_history(case_dir):
     rows = []
     if not os.path.isfile(path):
         return rows
+    columns = history_column_names(path)
+    radiation = 'eps_rad' in columns
+    energy = any(name in columns for name in ENERGY_HISTORY_COLUMNS.split())
+    split = any(name in columns for name in SPLIT_HISTORY_COLUMNS.split())
+    expected = (HISTORY_COLUMNS+(ENERGY_HISTORY_COLUMNS if energy or split else '')
+                +(SPLIT_HISTORY_COLUMNS if split else '')
+                +(RADIATION_HISTORY_COLUMNS if radiation else '')).split()
+    if columns != expected:
+        raise ClosureStop('Unsupported closure history columns: '+path)
     with open(path) as fh:
-        for line in fh:
+        for line_number, line in enumerate(fh, 1):
             if line.lstrip().startswith('#') or not line.strip():
                 continue
             f = line.split()
-            if len(f) < 15:
-                continue
+            if len(f) != len(columns) or not line.endswith('\n'):
+                raise ClosureStop('Incomplete closure history row at %s:%d' % (path, line_number))
             rows.append({'k': int(f[0]), 'trial_F_H': float(f[1]),
                          'trial_F_He': float(f[2]), 'meas_F_H': float(f[3]),
                          'meas_F_He': float(f[4]), 'eps_H': float(f[5]),
@@ -1824,14 +2103,22 @@ def read_history(case_dir):
                          'HeH_match': float(f[11]),
                          'log10_Mdot': float(f[12]),
                          'solution_id': f[13], 'exhale_info': f[14]})
-            if len(f) >= 18 and f[15] != 'nan':
-                rows[-1].update(F_cond_trial=float(f[15]),
-                                F_cond_meas=float(f[16]),
-                                T_match=float(f[17]))
-            if len(f) >= 21:
-                rows[-1].update(trial_F_H2=float(f[18]),
-                                meas_F_H2=float(f[19]),
-                                eps_H2=float(f[20]))
+            named = dict(zip(columns, f))
+            if 'F_cond_trial' in named and named['F_cond_trial'].lower() != 'nan':
+                rows[-1].update({key:float(named[key]) for key in ENERGY_HISTORY_COLUMNS.split()})
+            if 'trial_F_H2' in named:
+                rows[-1].update({key:float(named[key]) for key in SPLIT_HISTORY_COLUMNS.split()})
+            if radiation:
+                try:
+                    values = {key:(float(named[key]) if key == 'eps_rad' else
+                                   unquote(named[key]) if key in ('consumed_wind', 'produced_wind')
+                                   else named[key]) for key in RADIATION_HISTORY_COLUMNS.split()}
+                    radiation_history_fields(values)
+                except (KeyError, ValueError) as exc:
+                    raise ClosureStop('Invalid radiation history row') from exc
+                rows[-1].update(values)
+    if [row['k'] for row in rows] != list(range(len(rows))):
+        raise ClosureStop('Closure history iterations must start at zero and be consecutive')
     return rows
 
 
@@ -1841,8 +2128,86 @@ class ClosureStop(Exception):
     solution that does not exist."""
 
 
+class PhysicalClosureStop(ClosureStop):
+    """The physical state or its authenticated identity is invalid."""
+    status_code = 20
+    category = 'physics_or_identity'
+
+
+class NumericalClosureStop(ClosureStop):
+    """The numerical iteration has no confirmed solution."""
+    status_code = 21
+    category = 'numerical_unconfirmed'
+
+
+class BudgetClosureStop(ClosureStop):
+    """The allocated physical calculation time was exhausted."""
+    status_code = 22
+    category = 'internal_budget'
+
+
+class ExecutionClosureStop(ClosureStop):
+    """The child failed to execute or returned an invalid status."""
+    status_code = 23
+    category = 'execution_failure'
+
+
+def thermal_status(rc,output):
+    lines=output.splitlines()
+    statuses=[line for line in lines if line.startswith('THERMAL_STATUS ')]
+    classes={20:('physics_or_identity',PhysicalClosureStop),21:('numerical_unconfirmed',NumericalClosureStop),
+             22:('internal_budget',BudgetClosureStop),23:('execution_failure',ExecutionClosureStop)}
+    expected=classes.get(rc,('complete',None) if rc==0 else ('',ExecutionClosureStop))
+    if len(statuses)!=1 or statuses[0]!=lines[-1] or not statuses[0].startswith('THERMAL_STATUS '+expected[0]+' '):
+        raise ExecutionClosureStop('Invalid terminal adapter status for rc=%d: %s' % (rc,lines[-2:]))
+    if rc:
+        raise expected[1](statuses[0]+' rc='+str(rc))
+
+
+def bounded_command(argv,stream,timeout,*,cwd=None,env=None):
+    """Keep the owned group under its wall limit and reap it on interruptions."""
+    if not np.isfinite(timeout) or timeout<=0:
+        raise BudgetClosureStop('Insufficient remaining wall allocation')
+    try:
+        child = subprocess.Popen(argv, cwd=cwd, env=env, stdout=stream,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+    except OSError as exc:
+        raise ExecutionClosureStop('Could not start %s: %s' % (argv[0], exc)) from exc
+    handlers={}
+    def interrupted(signum,frame):
+        raise ExecutionClosureStop('Closure interrupted by signal %d' % signum)
+    try:
+        for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):
+            handlers[sig]=signal.signal(sig,interrupted)
+        try:
+            return child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ExecutionClosureStop('Child exceeded its wall limit: '+str(argv[0])) from exc
+    except BaseException:
+        try:
+            os.killpg(child.pid,signal.SIGTERM)
+            try:
+                child.wait(timeout=10.)
+            except subprocess.TimeoutExpired:
+                pass
+            os.killpg(child.pid,signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+        raise
+    finally:
+        for sig,handler in handlers.items():
+            signal.signal(sig,handler)
+
+
 def open_narrative(case_dir):
+    import fcntl
     fh = open(os.path.join(case_dir, 'closure.log'), 'a')
+    try:
+        fcntl.flock(fh.fileno(),fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        fh.close()
+        raise ExecutionClosureStop('Another closure is active for '+str(case_dir)) from exc
 
     def log(msg):
         stamp = time.strftime('%Y-%m-%d %H:%M:%S')
@@ -1875,8 +2240,7 @@ def measure_iteration(iter_dir, tol, log, wind_route='jfnk'):
     else:
         raise ClosureStop('wind_route must be march or jfnk')
     if lacking or lacking_flux:
-        log('  keys absent from this EXHALE_resolved.out (an older EXHALE'
-            ' writes only the E1 set): ' + ', '.join(lacking + lacking_flux))
+        log('  keys absent from this EXHALE_resolved.out: ' + ', '.join(lacking + lacking_flux))
     if meas is None:
         window='the r >= 2 R_p flux window is not usable' if wind_route=='march' else 'neither flux window is usable'
         raise ClosureStop(window+': %s. The closure is UNRESOLVED on this configuration.' % note)
@@ -1940,20 +2304,29 @@ def hydrogen_split_residual(measured_H2, trial_H2, measured_H):
         return float('inf')
     scale = max(abs(measured_H2), abs(measured_H))
     if scale == 0.0:
-        return float('inf')
+        return 0.0 if trial_H2 == 0.0 else float('inf')
     return abs(measured_H2 - trial_H2)/scale
 
 
 def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
                 resume, log, fcond=None, phi_H2=None):
+    radiation = cfg.get('wind_attenuated_starlight', CONFIG_DEFAULTS['wind_attenuated_starlight'])
+    if not isinstance(radiation, bool):
+        raise ClosureStop('wind_attenuated_starlight must be true or false')
+    log('wind_attenuated_starlight = %s; stellar H I Lyman-series and He I resonance lines remain unattenuated through the wind'
+        % str(radiation).lower())
     # phi_H2: the hydrogen the chemistry's top is asked to pass on H2 [g/s];
     # None leaves the chemistry its own rule (everything on H2) until a wind
     # solution states the split.
-    energy = bool(cfg.get('energy_coupling'))
+    try:
+        _,energy=resolve_coupling(cfg)
+    except ValueError as exc:
+        raise PhysicalClosureStop(str(exc)) from exc
+    log('  resolved energy_coupling = %s' % energy)
     omega_E = float(cfg.get('energy_coupling_omega', 0.5))
     T_tol = float(cfg.get('T_match_tol', 6.0))
     T_match_prev = None
-    if cfg.get('wind_route','march')=='march' and not resume and os.path.isfile(history_path(case_dir)):
+    if not resume and os.path.isfile(history_path(case_dir)):
         raise ClosureStop('existing closure history requires --resume')
     history = read_history(case_dir) if resume else []
     k0 = 0
@@ -1961,6 +2334,10 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
     eps_H = eps_He = float('nan')
     if history:
         last = history[-1]
+        for recorded in history:
+            radiation_history_converged(recorded, radiation, tol)
+            if energy != bool(np.isfinite(recorded.get('F_cond_trial',np.nan))):
+                raise PhysicalClosureStop('Closure history uses another energy-coupling setting')
         if (last['window_used'] not in ('overlap', 'steady') or
                 any(not np.isfinite(last[key]) or last[key] < 0.0 or
                     last[key] > tol for key in
@@ -1973,14 +2350,56 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
         saved_dir = iteration_directory(case_dir, last['k'])
         if cfg.get('wind_route','march')=='march':
             verify_marching_acceptance(saved_dir,cfg)
-        _, saved_meas = measure_iteration(saved_dir, tol, log, cfg.get('wind_route','march'))
-        if (saved_meas.window != last['window_used'] or
+        if resolved_configuration_path(saved_dir) is None:
+            raise PhysicalClosureStop('Missing saved EXHALE_resolved.out in ' + saved_dir)
+        saved_keys, saved_meas = measure_iteration(saved_dir, tol, log, cfg.get('wind_route','march'))
+        if (saved_keys.get('lower_profile_solution_id') != last['solution_id'] or
+                saved_meas.window != last['window_used'] or
                 not np.isclose(saved_meas.F_H, last['meas_F_H'], rtol=1e-9,
                                atol=0.0) or
                 not np.isclose(saved_meas.F_He, last['meas_F_He'], rtol=1e-9,
                                atol=0.0)):
             raise ClosureStop('the last history row does not match the saved'
                               ' wind flux measurement')
+        radiation_row = {}
+        if radiation:
+            previous_output = (seed or last['consumed_wind']) if last['k'] == 0 else os.path.join(
+                iteration_directory(case_dir, last['k']-1), 'output')
+            consumed = preceding_wind_face(previous_output, cfg['profile_name'])
+            from lower_column import thermal_publication as publication
+            # The history records the realized H2 split even if its CLI input was omitted.
+            # Recover that distinction from the authenticated canonical trial.
+            try:
+                completion = Path(saved_dir)/'thermal_completion.txt'
+                if publication.file_sha(completion) != last['thermal_completion_sha256']:
+                    raise PhysicalClosureStop('The recorded thermal completion changed')
+                proof = publication.read_record(completion, publication.PROOF_FIELDS + list(publication.PRODUCTS))
+                key = proof['trial_fingerprint']
+                if not re.fullmatch('[0-9a-f]{64}', key):
+                    raise PhysicalClosureStop('Invalid recorded trial digest')
+                inputs = Path(case_dir)/'thermal_restarts'/key/'trial_inputs.txt'
+                if publication.file_sha(inputs) != key:
+                    raise PhysicalClosureStop('The saved trial inputs changed')
+                h2_input = publication.read_record(inputs, publication.INPUT_FIELDS)['trial_flux_H2']
+                h2 = None if h2_input == 'absent' else float.fromhex(h2_input)
+            except (OSError, ValueError, KeyError) as exc:
+                raise PhysicalClosureStop('Unreadable or invalid bound thermal record: ' + str(exc)) from exc
+            if h2 is not None and 'trial_F_H2' in last and h2 != last['trial_F_H2']:
+                raise PhysicalClosureStop('Saved H2 flux differs from the applied trial')
+            fingerprint=trial_identity(cfg,saved_dir,last['k'],last['trial_F_H'],last['trial_F_He'],
+                    last['F_cond_trial'],h2,previous_output,log)
+            cfg['_thermal_trial']=Path(case_dir).resolve()/'thermal_restarts'/fingerprint
+            cfg['_thermal_completion']=last['thermal_completion_sha256']
+            radiation_row = measure_radiation(cfg, saved_dir, consumed, log)
+            radiation_row['thermal_completion_sha256']=completion_gate(cfg,saved_dir)
+            for name in RADIATION_HISTORY_COLUMNS.split():
+                if name == 'eps_rad':
+                    if not np.isclose(radiation_row[name], last[name], rtol=1e-12, atol=0.):
+                        raise ClosureStop('Saved radiation residual does not reproduce from its fixed response')
+                elif radiation_row[name] != last[name]:
+                    raise ClosureStop('Saved radiation source or response identity changed: '+name)
+        radiation_ok = radiation_history_converged(radiation_row if radiation else last,
+                                                   radiation, tol)
         k0 = last['k'] + 1
         omega = relaxation_after(last['omega'],
                                  max(last['eps_H'], last['eps_He']),
@@ -2011,7 +2430,7 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             conducted_flux_residual(last['F_cond_trial'],
                                     last['F_cond_meas']) <= tol))
         split_ok = ('eps_H2' not in last or last['eps_H2'] <= tol)
-        if eps_prev <= tol and T_ok and split_ok:
+        if eps_prev <= tol and T_ok and split_ok and radiation_ok:
             log('resume: the last recorded residual %.3G already meets'
                 ' tol=%.3G; nothing to do.' % (eps_prev, tol))
             return 0
@@ -2020,9 +2439,57 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
     # k_max = 8 means eight iterations, k = 0 .. k_max-1 (design section 6.2).
     for k in range(k0, kmax):
         iter_dir = iteration_directory(case_dir, k)
+        seed_output = seed if k == 0 and seed else \
+            os.path.join(iteration_directory(case_dir, k-1), 'output')
         marching=cfg.get('wind_route','march')=='march'
+        resume_marching = marching and os.path.isfile(os.path.join(iter_dir, 'march_run', 'case_manifest.txt'))
+        # A missing launch input (no seed for iteration 0, or a named seed
+        # that does not exist) is an execution failure (class 23); the
+        # absent wind of the closure's own previous iteration is damaged
+        # evidence of this case (class 20).
+        if not resume_marching and k == 0 and not seed:
+            # Without --seed the fallback above names a k = -1 iteration.
+            raise ExecutionClosureStop('iteration 0 needs a seed wind output directory (--seed)')
+        if not resume_marching and not os.path.isdir(seed_output):
+            if k == 0:
+                raise ExecutionClosureStop('seed directory %s does not exist' % seed_output)
+            raise PhysicalClosureStop('the wind output %s of iteration %d does not exist'
+                                      % (seed_output, k - 1))
+        if resume_marching and radiation:
+            try:
+                with open(os.path.join(iter_dir, 'march_iteration_trial.json')) as file:
+                    recorded_trial = json.load(file)
+                seed_output = recorded_trial['consumed_wind']
+                if not isinstance(seed_output, str) or not seed_output:
+                    raise ValueError('consumed_wind must be a nonempty path')
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise ClosureStop('Cannot resume coupled march: missing or invalid consumed-wind trial record in '
+                                  +iter_dir+': '+str(exc)) from exc
+        if energy and fcond is None and k == 0:
+            if resume_marching:
+                try:
+                    stored = json.loads((Path(iter_dir)/'march_iteration_trial.json').read_text())
+                    fcond = stored['F_cond']
+                except (OSError, KeyError, ValueError) as exc:
+                    raise PhysicalClosureStop('Missing initial conductive flux for continued march') from exc
+            elif seed and resume:
+                fcond = conducted_flux_of_run(read_resolved_configuration(Path(seed).resolve().parent)[0])
+        if energy and (isinstance(fcond, bool) or not isinstance(fcond, (int, float)) or not np.isfinite(fcond)):
+            raise PhysicalClosureStop('A finite initial conducted heat flux is required')
+        consumed = preceding_wind_face(seed_output, cfg['profile_name']) if radiation else None
         trial=dict(k=k,Phi_H=phi_H,Phi_He=phi_He,F_cond=(fcond if energy else None),
-                   Phi_H2=phi_H2,omega=omega,energy_coupling=energy)
+                   Phi_H2=phi_H2,omega=omega,energy_coupling=energy,
+                   wind_attenuated_starlight=radiation)
+        had_staging = os.path.isdir(iter_dir)
+        if radiation:
+            os.makedirs(iter_dir, exist_ok=True)
+            # The staging path does not enter the physical identity.
+            fingerprint=trial_identity(cfg,iter_dir,k,phi_H,phi_He,fcond,phi_H2,seed_output,log)
+            cfg['_thermal_trial']=Path(case_dir).resolve()/'thermal_restarts'/fingerprint
+            cfg.pop('_thermal_completion',None)
+            trial.update(trial_fingerprint=fingerprint,consumed_face_sha256=consumed.face_sha256,
+                         consumed_wind=consumed.source_directory,
+                         consumed_wind_sha256=consumed.pair_sha256)
         resume_marching=False
         if os.path.isdir(iter_dir) and marching:
             resume_marching=os.path.isfile(os.path.join(iter_dir,'march_run','case_manifest.txt'))
@@ -2030,7 +2497,7 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
                 raise ClosureStop('march journal exists but setup manifest is missing; records retained')
             if resume_marching or os.path.exists(os.path.join(iter_dir,'march_iteration_trial.json')):
                 marching_trial_record(iter_dir,trial,verify=True)
-        if os.path.isdir(iter_dir) and not resume_marching:
+        if had_staging and not resume_marching:
             stale = iter_dir + '.incomplete.%d' % time.time_ns()
             os.rename(iter_dir, stale)
             log('k=%d: setup not completed; unrecorded preparation was preserved at %s' % (k,stale))
@@ -2050,14 +2517,20 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             log('  hydrogen split at the matching surface: not stated yet,'
                 ' the chemistry puts the elemental flux on H2')
         if resume_marching:
+            cfg['_thermal_completion']=completion_gate(cfg,iter_dir)
             profile=os.path.join(iter_dir,cfg['profile_name'])
             _,info,log10_mdot=march_escape_wind(cfg,iter_dir,os.path.join(iter_dir,'output'),log,resume=True)
         else:
-            if marching:remaining_marching_case_budget(case_dir)
+            if marching:
+                remaining, _ = remaining_marching_case_budget(case_dir)
+                # Preserve time for wind setup, measurement and cleanup after both adapter attempts.
+                if radiation and remaining <= 2*13*3600 + 1800 + 2*600:
+                    raise BudgetClosureStop('Insufficient case time for thermal attempts and the wind route')
             preparation_start=time.monotonic()
             profile = solve_photochemical_lower_profile(
                 cfg, iter_dir, k, phi_H, phi_He, log,
-                fcond=(fcond if energy else None), phi_H2=phi_H2)
+                fcond=(fcond if energy else None), phi_H2=phi_H2,
+                wind_source=(consumed.source_directory if radiation else None))
     
             # --seed seeds iteration 0 only. A resumed closure continues from the
             # state of its last completed iteration: the launch scripts pass
@@ -2065,17 +2538,16 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             # resumed iteration from the iteration-0 seed instead (found
             # 2026-10-29 on He/H 1.2 s = 1.28 k01 and He/H 5 s = 1.4 k03 of the
             # EUV-match scan, md/lowheh_newbinary_failure_20261029.md).
-            seed_output = seed if k == 0 and seed else \
-                os.path.join(iteration_directory(case_dir, k - 1), 'output')
-            if not os.path.isdir(seed_output):
-                raise ClosureStop('seed directory %s does not exist'
-                                  % seed_output)
+            cfg['_thermal_completion']=completion_gate(cfg,iter_dir)
             log('  seed: %s' % seed_output)
             _, info, log10_mdot = solve_escape_wind(cfg, iter_dir, seed_output,
                                                     log, preparation_start=preparation_start,
                                                     continuation=(k >= 1))
 
         keys, meas = measure_iteration(iter_dir, tol, log, cfg.get('wind_route','march'))
+        radiation_row = measure_radiation(cfg, iter_dir, consumed, log) if radiation else {}
+        if radiation:
+            radiation_row['thermal_completion_sha256']=completion_gate(cfg,iter_dir)
         eps_H = elemental_flux_residual(meas.F_H, phi_H)
         eps_He = elemental_flux_residual(meas.F_He, phi_He)
         eps = max(eps_H, eps_He)
@@ -2126,7 +2598,8 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             'HeH_match': heh if heh is not None else float('nan'),
             'log10_Mdot': log10_mdot,
             'solution_id': keys.get('lower_profile_solution_id', 'unknown'),
-            'exhale_info': str(info)}, **row_energy), exact=(cfg.get('wind_route','march')=='march'))
+            'exhale_info': str(info)}, **row_energy, **radiation_row),
+            exact=(radiation or cfg.get('wind_route','march')=='march'))
 
         # Section 6.2's honesty rule.  The flux is only defined to within its
         # own radial spread, so a window whose spread exceeds the tolerance
@@ -2151,22 +2624,29 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
         # T_match test alone measures the column's response, not whether
         # the flux the column was solved under is the flux the wind returns.
         eps_E = conducted_flux_residual(fcond, fmeas) if energy else 0.0
-        T_ok = (not energy) or (dT_match < T_tol and eps_E <= tol)
+        thermal_ok = (not energy) or (dT_match < T_tol and eps_E <= tol)
+        T_ok = thermal_ok and eps_H2 <= tol
+        radiation_ok = radiation_history_converged(radiation_row, radiation, tol)
         if eps_H2 > tol:
-            T_ok = False
             log('  the hydrogen split does not meet tol (eps_H2 %.4G against'
                 ' %.4G): continuing' % (eps_H2, tol))
-        if eps <= tol and not T_ok:
+        if eps <= tol and energy and not thermal_ok:
+            temperature_change = ('first iterate, no previous T_match' if T_match_prev is None
+                                  else 'T_match moved %.3f K against %.3G K' % (dT_match, T_tol))
             log('  the elemental fluxes meet tol; the energy coupling does'
-                ' not (T_match moved %.3f K against %.3G K, conducted-flux'
-                ' residual %.4G against %.4G): continuing'
-                % (dT_match, T_tol, eps_E, tol))
-        if eps <= tol and T_ok:
+                ' not (%s, conducted-flux residual %.4G against %.4G): continuing'
+                % (temperature_change, eps_E, tol))
+        if not radiation_ok:
+            log('  radiation input does not meet tol (eps_rad %.8E against %.8E): continuing'
+                % (radiation_row['eps_rad'], tol))
+        if eps <= tol and T_ok and radiation_ok:
             log('CONVERGED at k=%d: max residual %.4G <= tol %.4G'
                 % (k, eps, tol)
                 + ('; T_match moved %.3f K < %.3G K; conducted-flux residual'
                    ' %.4G <= %.4G' % (dT_match, T_tol, eps_E, tol)
                    if energy else ''))
+            if radiation:
+                log('  radiation eps_rad %.8E <= %.8E' % (radiation_row['eps_rad'], tol))
             log('  elemental fluxes at the match: F_H = %.6E g/s,'
                 ' F_He = %.6E g/s; He/H = %s; log10 Mdot = %.3f'
                 % (meas.F_H, meas.F_He, heh, log10_mdot))
@@ -2196,8 +2676,7 @@ def report_measurement_only(run_dir, tol, output_dir='output'):
     print('read %s (%d keys)' % (path, len(keys)))
     lacking = missing_keys(keys, PROVENANCE_KEYS + OVERLAP_KEYS + STEADY_KEYS)
     if lacking:
-        print('keys absent from this file (an older EXHALE writes only the'
-              ' E1 set):')
+        print('keys absent from this file:')
         for k in lacking:
             print('   %s' % k)
     else:
@@ -2290,10 +2769,7 @@ def main():
     for key in ('exhale_bin', 'input_template'):
         if not cfg.get(key):
             raise SystemExit('config lacks %s' % key)
-        if not os.path.isfile(cfg[key]):
-            raise SystemExit('config %s = %s does not exist'
-                             % (key, cfg[key]))
-    if a.seed and not os.path.isdir(a.seed):
+    if a.seed and not a.resume and not os.path.isdir(a.seed):
         raise SystemExit('--seed %s does not exist' % a.seed)
     if not a.resume and not a.seed:
         raise SystemExit('--seed is required for iteration 0')
@@ -2329,10 +2805,18 @@ def main():
             % (('%.6E' % fcond0) if fcond0 is not None else 'from history',
                float(cfg['energy_coupling_omega']), float(cfg['T_match_tol'])))
     try:
+        # Both named launch files are checked here, inside the classified
+        # stop, so that their absence is logged with a closure class.
+        if not os.path.isfile(cfg['exhale_bin']):
+            raise ExecutionClosureStop('Wind executable does not exist: ' + cfg['exhale_bin'])
+        if not os.path.isfile(cfg['input_template']):
+            raise ExecutionClosureStop('Wind input template does not exist: ' + cfg['input_template'])
         rc = run_closure(a.case_dir, cfg, a.phi0_H, a.phi0_He, a.omega,
                          a.tol, a.kmax, a.seed, a.resume, log, fcond=fcond0,
                          phi_H2=a.phi0_H2)
     except ClosureStop as exc:
+        if isinstance(exc, (PhysicalClosureStop, NumericalClosureStop, BudgetClosureStop, ExecutionClosureStop)):
+            log('Closure classification %d %s' % (exc.status_code, exc.category))
         log('STOPPED: %s' % exc)
         rc = 1
     finally:

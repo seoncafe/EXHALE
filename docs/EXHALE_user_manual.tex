@@ -38,7 +38,7 @@
 
 \begin{document}
 
-\title{EXHALE v1.20: User Manual}
+\title{EXHALE v1.30: User Manual}
 \author{Kwang-Il Seon}
 \date{Last updated: \docmoddate}
 \maketitle
@@ -158,7 +158,7 @@ v1.00 also rebuilds the sources and lower ghosts before certifying a
 written state. It accepts \texttt{Certification region},
 \texttt{Wind start radius [R\_p]}, and \texttt{JFNK max iterations}.
 v1.00 does not recognize the 24 regional inputs listed in
-\S\ref{sec:v110-user}. v1.20 accepts the recognized v1.00 input keys.
+\S\ref{sec:v110-user}. v1.30 accepts the recognized v1.00 input keys.
 
 The lower-boundary closure and the H$_3^+$ cooling validity report
 differ from their v1.00 counterparts without extra inputs. The
@@ -2158,6 +2158,19 @@ defaults restore the standard behavior).}\label{tab:inp-opt}\\
   distinction (\S\ref{sec:evaluate}). Requires \texttt{Load IC? True}.
   A trajectory requires \texttt{Run mode: phys}. A stationary solve requires
   \texttt{Solver: Newton}; evaluation alone does not. \\
+\texttt{Restart composition:} & \texttt{blended} $|$ \texttt{loaded}
+  (def.\ \texttt{blended}) & Initial H\,I/H$_2$ partition in the base cells
+  of a stationary restart with an open base face. \texttt{blended} joins
+  the imposed ghost ratio to the loaded interior by a geometric ramp.
+  \texttt{loaded} keeps the loaded partition when the saved inner-ghost
+  ratio $r_{\rm gf}$ and the imposed ratio $r_{\rm g}$ are usable and
+  $|\ln(r_{\rm gf}/r_{\rm g})|\leq0.3$. For a mapped seed, the saved ratio
+  must come from the same inner-ghost center. Otherwise the restart uses
+  the blend. This choice sets the starting composition. The stationary
+  solution must still pass its certification. The closure selects
+  \texttt{loaded} for stationary iterations seeded from the preceding wind
+  of the same case. The first iteration and the marching route use the
+  default. The setup report echoes \texttt{loaded} when selected. \\
 \texttt{Restart option change:} & token list, separated by commas or blanks
   (def.: no option may differ) & Which switches of the state file's
   \texttt{\# options} line are \emph{allowed} to differ between the loaded
@@ -3710,9 +3723,10 @@ of \texttt{EXHALE\_resolved.out}, \S\ref{sec:resolvedout}). On a cold column
 that heat raises the matching-level temperature the wind is built on, so the
 two models are also coupled in energy. \texttt{photochem\_to\_lower\_profile.py
 -{}-conducted-heat-flux} $F$ [erg\,cm$^{-2}$\,s$^{-1}$, positive into the
-column; default 0, which writes the profile without it] solves the column
-energy balance below $p_{\rm match}$
-(\path{src/utils/conducted_heat_column_balance.py}),
+column; default 0, which writes the profile without a conductive
+boundary flux] sets the top boundary. On the unattenuated route,
+the conducted energy balance below $p_{\rm match}$ is
+(\path{src/utils/conducted_heat_column_balance.py}):
 \begin{equation*}
 \frac{1}{r^2}\frac{\rm d}{{\rm d}z}\Big(r^2\kappa\frac{{\rm d}T}{{\rm d}z}\Big)
 = C(T,p)-C(T_0(p),p),\qquad
@@ -3777,8 +3791,9 @@ $T_{\rm match}$ moves by less than
   chemistry and the climate column take the stellar energy the wind's input
   states, $\xi_wF$ per unit face area, $\xi_w$ the wind's
   \texttt{dayside\_dilution} (1, $1/2$ or $1/4$ by its \texttt{2D approximate
-  method}), given by \texttt{-{}-wind-dilution} (\texttt{-{}-zenith} is
-  refused, since the convention sets it);
+  method}), given by \texttt{-{}-wind-dilution} or by the face file of
+  \texttt{-{}-wind-face-optical-depth} (a disagreement between the two is
+  refused, and so is \texttt{-{}-zenith}, which the convention sets);
   \texttt{per\_model} uses each code's own convention (Photochem $0.5F$ at
   \texttt{-{}-zenith}, the climate column $F/4$).
   \texttt{element\_flux\_closure.py} adds \texttt{-{}-face-geometry wind
@@ -3811,10 +3826,16 @@ The profile header then carries \texttt{conducted\_heat\_flux\_cgs},
 matching-level temperature and (off \texttt{thin}) the transfer enter the
 \texttt{solution\_id}; the analog does not. The producer's own elemental
 fluxes across its top may also appear as \texttt{measured\_flux\_H} /
-\texttt{measured\_flux\_He}. EXHALE has no consumer for any of these keys and
-ignores them. In \texttt{element\_flux\_closure.py} the configuration key
-\texttt{energy\_coupling} (default false) makes the conducted flux a third
-fixed-point variable: each iteration's column is solved under
+\texttt{measured\_flux\_He}. The EXHALE wind loader ignores these diagnostic
+keys. With \texttt{wind\_attenuated\_starlight} enabled, the lower column
+uses the checked optical depths of the wind and includes the ion-chain
+heating, the net neutral heating attributable to the ion-chain products,
+and the optically thin H$_3^+$ infrared loss in the thermal solve. With
+attenuation disabled the unattenuated adapter uses its direct X-ray heat.
+The closure's \texttt{energy\_coupling} defaults to the value of
+\texttt{wind\_attenuated\_starlight}, which defaults to true.
+Wind attenuation requires energy coupling, which makes the conducted flux
+a third fixed-point variable. The closure updates it as
 $F^{(k+1)}=F^{(k)}+\omega_E(F^{(k)}_{\rm meas}-F^{(k)})$,
 $\omega_E=$ \texttt{energy\_coupling\_omega} (default 0.5), started from
 \texttt{-{}-fcond0} or from the seed run's \texttt{base\_conductive\_flux\_cgs};
@@ -3850,6 +3871,23 @@ holds taken back from the hydrogen-only species so that $n_{\rm H}$ of every
 row is held) and refuses a base row that departs from $v$ by
 more than $10^{-6}$ (\texttt{BASE\_ROW\_RATIO\_TOL}, the tolerance the loader
 itself accepts He/H with).
+
+\paragraph{Matching-temperature sensitivities with wind attenuation in v1.30.}
+For the LHS~1140\,b test column with deep He/H $=10^3$, the lower-column
+energy balance includes ion-driven heating and heat released by the
+resulting neutral chemistry. Unassigned H$_2$ Lyman--Werner absorption
+contributes zero heat. Assigning all of that absorption to heat gives
+an upper sensitivity of $+4.4$\,K in $T_{\rm match}$, with the
+adopted treatment at the lower bound of $0$\,K. The adopted reaction
+heating assumes complete thermalization. The tested reductions in
+thermalization give changes of $-1.3$ to $-1.6$\,K. Stellar Ly$\alpha$
+attenuation in the wind is omitted. Direct-beam tests with bracketed
+intrinsic line shapes give changes of $-0.2$ to $-2.8$\,K at fixed
+native temperature and reference climate, mainly through the abundances
+of molecular coolants. Predicting this effect requires a validated
+intrinsic line profile and transfer including scattering. Combining these
+sensitivities requires a coupled calculation that tests their interaction.
+
 
 \paragraph{See also.} The \texttt{make\_example\_profile.py} in
 \texttt{examples/17\_lower\_profile/} generates an illustrative HD\,209458\,b
@@ -5124,6 +5162,7 @@ either from \texttt{examples/} or after adding it to the Python path
 (\texttt{sys.path.insert(0, '<repo>/examples')}).}
 \label{tab:atesio}
 \end{table}
+
 
 \subsection{LaRT \texorpdfstring{Ly$\alpha$}{Ly-alpha} input from an EXHALE
 run}\label{sec:exhale2lart}

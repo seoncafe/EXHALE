@@ -74,6 +74,7 @@ Example (HD 209458 b, the P1 configuration):
       --r-star 1.155 --a-orb 0.0480 --p-match 1e-6
 """
 import argparse
+import math
 import os
 import sys
 
@@ -82,6 +83,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lower_profile_schema as sch                       # noqa: E402
 import radiative_convective_column as rcc                # noqa: E402
+import wind_face_response as wfr                         # noqa: E402
+from wind_face_response import (                         # noqa: E402,F401
+    WIND_FACE_TAU_FORMAT, WIND_FACE_TAU_LAMBDA_MAX_NM, H2_LW_LINES_A,
+    HC_ERG_NM, read_wind_face_optical_depth, h2_lyman_werner_line_depth, sample_cells)
 
 # Lodders 2009 as VULCAN reads it from
 # fastchem_vulcan/input/solar_element_abundances.dat, i.e. the same elemental
@@ -134,7 +139,7 @@ def read_tp_file(path, p_unit):
 
 def stellar_flux_at_planet(args):
     """(wavelength [nm], flux density [erg cm^-2 s^-1 nm^-1], dilution) of
-    the stellar spectrum at the planet.
+    the stellar spectrum at the planet, before any attenuation by the wind.
 
     A spectrum tabulated per nm in erg/cm^2/s/nm needs no numerical
     conversion (1 erg/cm^2/s/nm = 1 mW/m^2/nm, the unit Photochem and clima
@@ -162,13 +167,17 @@ def write_flux_table(path, wl, flux):
     with open(path, 'w') as fh:
         fh.write('Wavelength (nm)               Solar flux (mW/m^2/nm)\n')
         for w, y in zip(wl, flux):
-            fh.write('%.6e                  %.6e\n' % (w, y))
+            fh.write('%.17e                  %.17e\n' % (w, y))
 
 
-def write_flux_file(args, path):
-    """Stellar flux at the planet, in mW/m^2/nm, on a wavelength grid in nm;
-    Photochem and clima both read this one file."""
+def write_flux_file(args, path, transmission=None):
+    """Stellar flux at the planet, in mW/m^2/nm, on a wavelength grid in nm,
+    times `transmission` (the wind's, on the same samples) when one is
+    given.  Without a transmission Photochem and clima both read this one
+    file."""
     wl, f, dilution = stellar_flux_at_planet(args)
+    if transmission is not None:
+        f = f*transmission
     write_flux_table(path, wl, f)
     return dilution
 
@@ -210,6 +219,9 @@ FACE_GEOMETRIES = ('per_model', 'wind')
 PHOTOCHEM_DIURNAL_FACTOR = 0.5          # photochem_types.f90:399
 CLIMATE_DIURNAL_FACTOR = 0.5            # clima_radtran.f90:51
 HEMISPHERE_INSOLATION_WEIGHTED_MU = 2.0/3.0
+# The face file, its reader, the H2 Lyman-Werner line depth and the
+# transmission of each beam are defined once, in wind_face_response.py, for
+# this adapter and for the closure.
 
 
 def climate_quadrature(n):
@@ -225,11 +237,13 @@ def face_geometry(name, xi_wind=None, zenith_deg=48.0, n_climate_angles=4):
 
     Returns a dict: photochem_zenith_deg, photochem_diurnal_fac (None: leave
     Photochem's own), climate_zenith_u (None: clima's own quadrature),
-    climate_photon_scale (None: 1), and the beams of each model: `*_mu`
-    (direction cosines) and `*_beam` (fraction of the beam, so that the
-    energy per unit horizontal area is sum(beam mu) F), with the totals
-    `*_energy_factor`.
+    climate_photon_scale (None: 1), and, for the transmission through the
+    wind and the X-ray deposit, the beams of each model: `*_mu` (direction
+    cosines) and `*_beam` (fraction of the beam, so that the energy per unit
+    horizontal area is sum(beam mu) F), with the totals `*_energy_factor`.
     """
+    if xi_wind is not None and (not np.isfinite(xi_wind) or not 0.0 < xi_wind <= 1.0):
+        sch.refuse('the wind\'s dayside dilution must be finite and in (0, 1]')
     mu_q, w_q = climate_quadrature(n_climate_angles)
     if name == 'per_model':
         mu_p = np.cos(np.radians(zenith_deg))
@@ -248,7 +262,8 @@ def face_geometry(name, xi_wind=None, zenith_deg=48.0, n_climate_angles=4):
         raise ValueError('face geometry must be one of %s' % (FACE_GEOMETRIES,))
     if xi_wind is None:
         sch.refuse('--face-geometry wind needs the wind\'s dayside dilution:'
-                   ' give --wind-dilution')
+                   ' give --wind-face-optical-depth (its header states it) or'
+                   ' --wind-dilution')
     xi = float(xi_wind)
     if abs(xi - 1.0) < 1e-9:
         # the substellar ray: Photochem at mu = 1 with no diurnal factor;
@@ -279,7 +294,831 @@ def face_geometry(name, xi_wind=None, zenith_deg=48.0, n_climate_angles=4):
                ' three conventions dayside_dilution() returns' % xi)
 
 
-# The face geometry every run uses (face_geometry), set by main().
+def wind_face_transmission(wl, face, mu, beam, line_depth=None):
+    """Fraction of the stellar flux at each sample wl [nm] that crosses the
+    wind and reaches the column, for a model taking the beam at the
+    direction cosines `mu` with beam fractions `beam`, energy-weighted over
+    them: sum_i beam_i mu_i t_i / sum_i beam_i mu_i, with t_i the
+    transmission of beam i (wind_face_response.beam_transmission: the face
+    continuum at the beam's slant and the H2 Lyman-Werner lines of
+    `line_depth`, (nu, tau) or None)."""
+    mu = np.atleast_1d(np.asarray(mu, dtype=float))
+    beam = np.atleast_1d(np.asarray(beam, dtype=float))
+    if np.any(mu <= 0.0) or np.any(beam < 0.0) or np.sum(beam*mu) <= 0.0:
+        raise ValueError('direction cosines must be positive and the beam'
+                         ' non-negative')
+    t = wfr.beam_transmission(wl, face, mu, line_depth)
+    return np.sum((beam*mu)[:, None]*t, axis=0)/np.sum(beam*mu)
+
+
+def band_power(wl, F, lo, hi):
+    """Integral of F [erg cm^-2 s^-1 nm^-1] over lo <= wl < hi, as the sum
+    over the samples' cells."""
+    edges = sample_cells(wl)
+    m = (wl >= lo) & (wl < hi)
+    return float(np.sum(F[m]*np.diff(edges)[m]))
+
+
+# THE TRANSMITTED X-RAYS AND EUV AS A HEATING OF THE COLUMN (design rev3
+# F3, scratch_wind_face_coupling_20261117/DESIGN_rev3.txt).  The climate
+# model's bins start at its first wavelength edge (clima, MEASURED:
+# rad.sol.wavl[0] = 100.000 nm), so what the wind transmits below that edge
+# is absorbed in the column and is in neither the climate nor the column
+# energy balance.  The deposition takes the whole spectrum below that edge:
+# the spectrum cell holding the edge is split there, the part below
+# deposited, the part above left to clima (no gap, no overlap).
+#
+# Every absorber s of the column with a Photochem cross-section file
+# (photochem_clima_data xsections/<s>.h5, tables read, never edited) splits
+# its absorbed photons into three channels by the file's own datasets:
+#   photoionisation    one ion s+ and one photoelectron of E - I_s
+#                      (I_s: the absorber's own first ionization energy,
+#                      IONIZATION_ENERGY_EV); I_s is booked as ionization
+#                      energy, the photoelectron energy is divided by the
+#                      Spencer-Fano record (below) into direct heat,
+#                      secondary ionization and the rest (excitation and
+#                      chemical energy).  Only photons above the threshold
+#                      ionize: a spectrum cell straddling hc/I_s is split
+#                      there, its part above the threshold ionizes (with
+#                      the photoelectron energy of that part), and the
+#                      tabulated ionisation of the part below it, and of
+#                      any cell wholly below it (0.1 nm table rows that
+#                      straddle the threshold; CH4 rows to 120 nm), creates
+#                      no ion: no modelled reservoir supplies the deficit,
+#                      so that absorption is booked as unassigned and
+#                      counted (`ionisation_below_threshold_*`);
+#   photodissociation  the photon energy is booked as dissociation energy
+#                      (bond, internal excitation and fragment kinetic
+#                      energy, not separated: the tables do not resolve
+#                      them), not as heat;
+#   unassigned         photoabsorption - ionisation - dissociation:
+#                      bound-bound absorption followed by re-emission,
+#                      fluorescence or predissociation not in the
+#                      dissociation table (the H Lyman-series lines above
+#                      91.2 nm, the H2 Lyman and Werner bands at 84.9-99.9
+#                      nm, the N2 bands); recorded, never heat.
+# Where ionisation + dissociation exceed the absorption (independently
+# interpolated tables of one source; MEASURED in the 0.3.4 tables: at most
+# 1.06e-5 of the absorption, CH4) both are scaled down together to the
+# absorption (their ratio kept) and the scaling is recorded; an excess above
+# BRANCH_EXCESS_REFUSE refuses.  A channel cross section where the
+# absorption is zero refuses.
+# Heat share of the photoelectron: the Spencer-Fano deposition record of
+# electron_degradation_spencer_fano.py at the column's own composition (He,
+# H2, H at the match; electron fraction XRAY_COLUMN_ELECTRON_FRACTION),
+# counted as: Coulomb, elastic recoil, thermalized electrons and
+# dissociation-fragment kinetic energy (`f_heat` of that tool), plus the H2
+# rotational excitation and the H2 vibrational excitation, both
+# collisionally relaxed at the column's densities (MEASURED: He + H2
+# de-excite H2(v = 1) at 240 K and 1 microbar at 1.6e-4 s^-1, Jozwiak et al.
+# 2024 as h2_vibrational_relaxation.f90 tabulates them, against 5.6e-6
+# s^-1, the largest radiative rate of the ladder: 0.97, rising with depth;
+# rotational decay is slower still).  The gas of that record holds H, He,
+# H2 and electrons; trace molecules are not electron targets.
+# NOT INCLUDED AS HEAT: the ionization energy (primary and secondary), the
+# electronic excitation, the dissociation and the unassigned energy; the
+# part of them the ion chemistry and the excitation transfer return as heat
+# (design rev4 model B) is not computed here; the ledger keeps each apart.
+# Table coverage of the deposition samples (design rev6 F3: a missing table
+# is not a physical zero and refuses), for every absorber present:
+#  - inside the table: the table;
+#  - within one table spacing beyond either end: the end row held (the row
+#    stands for its own bin; N2 ends at 99.9 nm, the climate edge is
+#    100.000001 nm), the absorbed energy recorded;
+#  - beyond the short (X-ray) end, a molecule of H, C, N, O atoms: the
+#    independent-atom approximation (atomic_photoionization_verner.py:
+#    every shell of every atom, Verner et al. 1996 / Verner & Yakovlev 1995
+#    as phfit2.f evaluates them), all of it photoionization of the shell
+#    that absorbs (inner shells included, each with its own threshold);
+#    the binding of a shell above the absorber's first ionization energy
+#    is booked as its own ledger term, inner_shell_vacancy (inner-shell
+#    vacancy or excited ion state: its Auger and fluorescence relaxation is
+#    not followed); CH4 below 5.7 nm is the case;
+#  - beyond the long end, a free atom (He, H, C, N, O): up to its
+#    ionization threshold the atomic continuum of the same fits (N ends at
+#    84.9 nm against its 85.31 nm threshold, O at 91.0 against 91.04);
+#    beyond the threshold the ground-state continuum is zero (lines not in
+#    the table are stated as not included);
+#  - anything else refuses, naming the absorber and the range.
+# Samples of the response above the climate edge (Photochem's range) take
+# the table with zero outside it, as Photochem itself does.
+XRAY_COLUMN_ELECTRON_FRACTION = 1.0e-8   # estimate: X-ray ion pairs against
+                                         # H3+ dissociative recombination
+XRAY_SF_ENERGY_STEP = 0.2                # eV (MEASURED: f_heat 0.0458 vs
+                                         # 0.0468 at 0.1 eV, 1.2 keV)
+BRANCH_EXCESS_RECORD = 1.0e-5            # excess above it is flagged
+BRANCH_EXCESS_REFUSE = 1.0e-4            # excess above it refuses
+LEDGER_CLOSURE_TOL = 1.0e-10             # relative, of the absorbed energy
+# The ledger categories [erg cm^-3 s^-1 by depth; erg cm^-2 s^-1 in the
+# column], in the order of the records; they sum to `absorbed`.
+LEDGER_KEYS = ('ionization_primary', 'inner_shell_vacancy', 'direct_heat',
+               'photoelectron_secondary_ionization',
+               'photoelectron_excitation_other', 'dissociation',
+               'unassigned')
+# First ionization energies [eV] of the molecules: NIST Chemistry WebBook
+# evaluated values (Lias): H2O 12.621, CH4 12.61, NH3 10.070, CO 14.014
+# (read 2026-11-17 for design rev4), CO2 13.777, N2 15.581, HCN 13.60, C2H2
+# 11.400 (read 2026-11-17).  He, H, H2: the degradation tool's NIST values.
+# Free atoms: NIST ASD ground-state ionization energies, C 11.2603,
+# N 14.5341, O 13.6181 eV.  C2H4 10.5138 eV (NIST Chemistry WebBook
+# evaluated, read 2026-11-18).
+IONIZATION_ENERGY_EV = dict(H2O=12.621, CH4=12.61, NH3=10.070, CO=14.014,
+                            CO2=13.777, N2=15.581, HCN=13.60, C2H2=11.400,
+                            C=11.2603, N=14.5341, O=13.6181, C2H4=10.5138)
+HC_EV_NM = 1239.841984
+# the range above an inner-shell threshold whose molecular near-edge
+# resonances the independent-atom approximation does not represent [eV]
+NEAR_EDGE_EV = 30.0
+
+
+def photoelectron_heat_share(x_He, x_H2, x_H, T_e, E_max,
+                             x_e=XRAY_COLUMN_ELECTRON_FRACTION,
+                             dE=XRAY_SF_ENERGY_STEP):
+    """eta(E0) [function of the primary electron energy E0, eV]: the share
+    of E0 that heats the column gas (see the block above), from one
+    Spencer-Fano solve up to E_max; eta.ionization_share(E0) is the share of
+    E0 spent on ionization potential energy (the E_ion_* keys of the
+    record)."""
+    import electron_degradation_spencer_fano as sf
+    ntot = 1.0e13                         # the shares do not depend on it
+    gas = sf.Gas(n_HI=x_H*ntot, n_HeI=x_He*ntot, n_H2=x_H2*ntot,
+                 n_e=x_e*ntot, T_e=float(T_e), T_rot=float(T_e))
+    sol = sf.solve(gas, sf.Options(dE=dE, E_max=float(E_max)))
+    keys = ('heat_coulomb', 'heat_recoil', 'heat_thermalized',
+            'heat_fragments', 'E_rot_H2', 'E_vib_H2')
+    ion_keys = ('E_ion_HI', 'E_ion_HeI', 'E_ion_He23S', 'E_ion_H2',
+                'E_ion_H2_diss', 'E_ion_HI_by_He_photons')
+    E = sol.E
+    pos = E > 0.0
+
+    def share_of(ks):
+        Y = sum(sol.Y[:, sf.IDX[k]] for k in ks)
+        return np.where(pos, Y/np.where(pos, E, 1.0), 0.0)
+    share = share_of(keys)
+    ion_share = share_of(ion_keys)
+
+    def eta(E0):
+        return np.interp(E0, E[1:], share[1:])
+
+    def ionization_share(E0):
+        return np.interp(E0, E[1:], ion_share[1:])
+    eta.ionization_share = ionization_share
+    eta.record = sol
+    return eta
+
+
+def _ionization_energy_eV(sp):
+    """The first ionization energy [eV] of an absorber of the column."""
+    import electron_degradation_spencer_fano as sf
+    table = dict(IONIZATION_ENERGY_EV, He=sf.I_HE, H=sf.I_H, H2=sf.I_H2)
+    if sp not in table:
+        sch.refuse('no ionization energy is stated for the absorber %s'
+                   ' (IONIZATION_ENERGY_EV)' % sp)
+    return table[sp]
+
+
+def channel_cross_sections(species, data_dir=None):
+    """Photochem's own cross sections of a species [cm^2] on its table
+    wavelengths [nm] (photochem_clima_data xsections/<sp>.h5, datasets
+    "photoabsorption", "photoionisation", "photodissociation"; the British
+    spelling is the files' own identifier): a dict, or None when the
+    species has no file."""
+    import h5py
+    if data_dir is None:
+        import photochem_clima_data
+        data_dir = os.path.join(os.path.dirname(
+            photochem_clima_data.__file__), 'data')
+    path = os.path.join(data_dir, 'xsections', species + '.h5')
+    if not os.path.exists(path):
+        return None
+    with h5py.File(path, 'r') as h:
+        for k in ('wavelengths', 'photoabsorption', 'photoionisation',
+                  'photodissociation'):
+            if k not in h or not hasattr(h[k], 'shape'):
+                sch.refuse('%s holds no dataset %s' % (path, k))
+        return dict(wl=np.array(h['wavelengths'], dtype=float),
+                    absorption=np.array(h['photoabsorption'], dtype=float),
+                    ionisation=np.array(h['photoionisation'], dtype=float),
+                    dissociation=np.array(h['photodissociation'],
+                                          dtype=float),
+                    path=path, sha=sch.sha256_file(path))
+
+
+# The absorbers of the deposition: wind_face_response.py states them, with
+# the response rows they owe (REQUIRED_RESPONSE_NAMES).
+XRAY_COLUMN_ABSORBERS = wfr.DEPOSITION_ABSORBERS
+# Absorbers whose tabulated ionisation is an atomic continuum: no absorption
+# longward of the ionization threshold.  He: I = 24.587389 eV (NIST ASD),
+# 50.4259 nm; the 0.3.4 He table (Huebner 2015) has its last row at
+# 51.75 nm (7.47e-18 cm^2), so linear interpolation from the 47.44 nm row
+# puts absorption at 50.43-51.75 nm that ground-state He does not have (its
+# resonance lines are not in the table and are stated as not included).
+# H: I = 13.598434 eV (NIST ASD), 91.1753 nm; only the ionisation of the
+# 91.2 nm row's cell beyond it is cut; the Lyman-series absorption above
+# the edge is bound-bound and stays (unassigned).  The ionisation of the
+# MOLECULES beyond their first ionization energy (CH4 98.3-120 nm, H2O
+# 98.2-99.0, HCN 91.2-92.6, C2H2 108.8-109.8, N2 79.6-79.9, CO 88.5, CO2
+# 90.0, H2 80.4, NH3 123.2-124.1 nm) lies in rows of real molecular
+# absorption (bands; 0.1 nm rows straddling the threshold): not cut, it
+# creates no ion and is unassigned.  The shells of the independent-atom
+# approximation are atomic continua and are cut the same way.  The tables
+# are not edited; Photochem uses the He table as it is.
+ATOMIC_CONTINUUM_ABSORBERS = ('He', 'H', 'C', 'N', 'O')
+# the response-row and photon-rate name of each channel of the tables
+CHANNEL_ROW_PREFIX = dict(ionisation='photoionization',
+                          dissociation='photodissociation',
+                          unassigned='unassigned')
+
+
+def _table_extended(tab, hold_max):
+    """The table with each end row held over one table spacing beyond its
+    end where that spacing is not wider than `hold_max` (the spectrum's
+    cell: the row then stands for a bin no wider than a cell), as
+    (wl, a, i, d)."""
+    w = tab['wl']
+    k = ('absorption', 'ionisation', 'dissociation')
+    vals = [tab[c] for c in k]
+    if w.size < 2:
+        return [w] + vals
+    s0, s1 = w[1] - w[0], w[-1] - w[-2]
+    pre = s0 <= hold_max*(1.0 + 1e-9)
+    post = s1 <= hold_max*(1.0 + 1e-9)
+    out = [np.concatenate([[w[0] - s0] if pre else [], w,
+                           [w[-1] + s1] if post else []])]
+    for v in vals:
+        out.append(np.concatenate([[v[0]] if pre else [], v,
+                                   [v[-1]] if post else []]))
+    return out
+
+
+def _part_above_threshold(lo, hi, lam_th, top):
+    """(width of [lo, min(hi, top)] above the threshold, i.e. at wavelengths
+    below lam_th, its midpoint) of each cell; width 0 where none."""
+    up = np.minimum(np.minimum(hi, top), lam_th)
+    width = np.clip(up - lo, 0.0, None)
+    return width, np.where(width > 0.0, 0.5*(lo + up), 0.0)
+
+
+# THE SPARSE X-RAY ROWS OF THE MOLECULAR TABLES.  Below a few nm the 0.3.4
+# molecular tables (Huebner 2015 parts) hold a few rows several nm apart,
+# and linear interpolation between them crosses the C, N, O K edges and the
+# power-law fall of the continuum: MEASURED against the independent Henke
+# et al. 1993 atomic sums at 1-20 nm, table / Henke 0.05-5 (N2 0.05 at
+# 3 nm, CO 0.11 at 4 nm, H2O 0.32 at 2 nm, H2 4.95 at 2 nm), while the
+# Verner independent-atom sum agrees with Henke to 0.94-1.10 (1.2 in the
+# C L region at 5-6 nm) (scratch_wind_face_adapter_20261117/
+# iaa_tables_comparison.txt).  So below XRAY_TABLE_LIMIT a molecule takes the
+# independent-atom cross section in place of its table (the table is not
+# edited).  The limit of each molecule, from its own table: the largest
+# tabulated wavelength not above min(lambda_dense, lambda_100eV), where
+# lambda_dense is where the table becomes dense (every row spacing from
+# there to 100 nm at most XRAY_DENSE_SPACING_NM, so no interpolation across
+# an atomic edge) and lambda_100eV = hc/100 eV = 12.40 nm (above 100 eV the
+# molecular structure of the continuum is small away from the edges;
+# measured here as Verner/Henke 0.94-1.10 and table/Henke 0.92-1.06 where
+# the tables are dense).  Free atoms keep their tables.
+XRAY_DENSE_SPACING_NM = 0.11
+XRAY_IAA_MIN_EV = 100.0
+
+
+def xray_table_limit_nm(sp, tab):
+    """The wavelength [nm] below which a molecule takes the independent-atom
+    cross section in place of its table (block above); None for a free atom
+    or a table dense from its start."""
+    if sp in ATOMIC_CONTINUUM_ABSORBERS:
+        return None
+    w = np.asarray(tab['wl'], dtype=float)
+    gaps = np.where((np.diff(w) > XRAY_DENSE_SPACING_NM) & (w[1:] < 100.0))[0]
+    lam_dense = w[gaps[-1] + 1] if gaps.size else w[0]
+    cap = min(lam_dense, HC_EV_NM/XRAY_IAA_MIN_EV)
+    rows = w[w <= cap*(1.0 + 1e-12)]
+    if rows.size == 0 or rows[-1] <= w[0]:
+        return None
+    return float(rows[-1])
+
+
+def absorber_channels(sp, tab, lam, lo, hi, edge, hold_max=None, I_s=None,
+                      atoms=None, missing='refuse'):
+    """The channel cross sections of one absorber on the spectral intervals
+    lo..hi [nm] (midpoints lam; the deposition takes them below `edge`),
+    after the coverage rule and the branch-excess rule (block above).
+    The intervals are those of subinterval_cells: none straddles a
+    threshold, so each lies wholly above or below every shell's threshold.
+    `hold_max`: the spectrum's cell width (the end-row hold); `I_s`: the
+    first ionization energy (default IONIZATION_ENERGY_EV; for a surveyed
+    species without one, its tabulated ionisation is counted as
+    absorption only); `atoms`: the formula for the independent-atom sum
+    (default atomic_photoionization_verner.MOLECULE_ATOMS); `missing`:
+    'refuse' (deposition absorbers) or 'mark' (surveyed species: an
+    interval without table or independent-atom coverage gets zero here and
+    is marked in `missing`, for the survey's sum-rule bound).
+
+    Returns a dict: absorption, dissociation [cm^2]; `ion_parts`, one per
+    ionizing shell, each with its threshold I [eV], and for the deposited
+    part (`dep`) and the whole cell (`full`) the ionizing cross section
+    [cm^2] (the tabulated one times the share of the cell above the
+    threshold) and the midpoint wavelength of that share [nm];
+    `unassigned_dep`, `unassigned_full` [cm^2] (absorption - ionizing -
+    dissociation, the tabulated ionisation below the threshold included);
+    the masks and records of the coverage, the excess and the
+    below-threshold ionisation."""
+    import atomic_photoionization_verner as apv
+    if hold_max is None:
+        hold_max = float(np.max(hi - lo))
+    w_ext, a_ext, i_ext, d_ext = _table_extended(tab, hold_max)
+    a = np.interp(lam, w_ext, a_ext, left=0.0, right=0.0)
+    i = np.interp(lam, w_ext, i_ext, left=0.0, right=0.0)
+    d = np.interp(lam, w_ext, d_ext, left=0.0, right=0.0)
+    t0, t1 = float(tab['wl'][0]), float(tab['wl'][-1])
+    dep = lo < edge
+    held = dep & (((lam < t0) & (lam >= w_ext[0])) |
+                  ((lam > t1) & (lam <= w_ext[-1])))
+    short = dep & (lam < w_ext[0])
+    long_ = dep & (lam > w_ext[-1])
+    if I_s is None:
+        I_s = (_ionization_energy_eV(sp) if missing == 'refuse' or
+               sp in IONIZATION_ENERGY_EV or sp in ATOMIC_CONTINUUM_ABSORBERS
+               else np.inf)
+    atoms = apv.MOLECULE_ATOMS.get(sp) if atoms is None else atoms
+    formula = apv.molecule_shells(sp, np.array([1.0e3]), atoms) is not None
+    iaa = np.zeros_like(lam, dtype=bool)
+    gap = np.zeros_like(lam, dtype=bool)
+    if np.any(long_):
+        if sp in ATOMIC_CONTINUUM_ABSORBERS:
+            # a free atom: up to its threshold the atomic continuum of the
+            # Verner fits fills the gap (N ends at 84.9 nm against 85.31,
+            # O at 91.0 against 91.04); beyond it the continuum is zero and
+            # its lines are not in the table (stated as not included)
+            iaa |= long_ & (lo < HC_EV_NM/I_s)
+        else:
+            gap |= long_
+    if np.any(short):
+        # the independent-atom sum where it holds (above XRAY_IAA_MIN_EV)
+        ok = short & (lam < HC_EV_NM/XRAY_IAA_MIN_EV) & formula
+        iaa |= ok
+        gap |= short & ~ok
+    if np.any(gap):
+        if missing == 'refuse':
+            sch.refuse('%s: no photoabsorption table and no independent-atom'
+                       ' coverage at %.3f-%.3f nm of the deposition (table'
+                       ' %.3f-%.3f nm); a missing table is not a zero'
+                       % (sp, lo[gap].min(), hi[gap].max(), t0, t1))
+        # a surveyed species ('mark'): no absorption here from this
+        # function; the survey adds, for the marked intervals, the
+        # sum-rule bound on the species' integrated absorption
+        # (sum_rule_absorption_bound in absorbed_energy_by_species)
+        a = np.where(gap, 0.0, a)
+        i = np.where(gap, 0.0, i)
+        d = np.where(gap, 0.0, d)
+    lam_x = xray_table_limit_nm(sp, tab) if formula else None
+    if lam_x is not None:
+        iaa = iaa | (dep & (lam < lam_x))
+    if np.any(iaa) and not formula:
+        sch.refuse('%s: no independent-atom formula for %.3f-%.3f nm'
+                   % (sp, lam[iaa].min(), lam[iaa].max()))
+    if np.any(a < 0.0) or np.any(i < 0.0) or np.any(d < 0.0) or \
+            not np.all(np.isfinite(a + i + d)):
+        sch.refuse('%s: a negative or non-finite cross section' % sp)
+    bad = (a <= 0.0) & (i + d > 0.0)
+    if missing == 'refuse' and np.any(bad):
+        sch.refuse('%s: a channel cross section without absorption at %.3f'
+                   ' nm' % (sp, lam[bad][0]))
+    pos = a > 0.0
+    excess = np.where(pos, (i + d - a)/np.where(pos, a, 1.0), 0.0)
+    # a surveyed species ('mark') contributes its absorption only: its
+    # branch split is not used, and its excess is not refused (CH3OH in the
+    # 0.3.4 table: 2.2e-4 at 63.4-63.8 nm)
+    if missing == 'refuse' and np.any(excess > BRANCH_EXCESS_REFUSE):
+        k = int(np.argmax(excess))
+        sch.refuse('%s: ionisation + dissociation exceed the absorption by'
+                   ' %.3e of it at %.3f nm (limit %.0e)'
+                   % (sp, excess[k], lam[k], BRANCH_EXCESS_REFUSE))
+    scaled = excess > 0.0
+    scale = np.where(scaled, a/np.where(scaled, i + d, 1.0), 1.0)
+    i, d = i*scale, d*scale
+    u = np.maximum(a - i - d, 0.0)
+    # ionizing shells: the table's first ionization, and in the
+    # independent-atom samples every shell of every atom
+    # (label, threshold, cross section, continuum of an atom: its part
+    # longward of the threshold is an interpolation tail and is cut)
+    shells = [('%s (table)' % sp, I_s, np.where(iaa, 0.0, i),
+               sp in ATOMIC_CONTINUUM_ABSORBERS)]
+    if np.any(iaa):
+        E_iaa = HC_EV_NM/lam[iaa]
+        a_iaa = np.zeros(int(iaa.sum()))
+        for label, th, sig in apv.molecule_shells(sp, E_iaa, atoms):
+            full = np.zeros_like(lam)
+            full[iaa] = sig
+            shells.append((label, th, full, True))
+            a_iaa += sig
+        a = np.where(iaa, 0.0, a)
+        a[iaa] = a_iaa
+        d = np.where(iaa, 0.0, d)
+        u = np.where(iaa, 0.0, u)
+        excess = np.where(iaa, 0.0, excess)
+        scaled = scaled & ~iaa
+    wdep = np.clip(np.minimum(hi, edge) - lo, 0.0, None)
+    wfull = hi - lo
+    parts = []
+    below_dep = np.zeros_like(lam)
+    below_full = np.zeros_like(lam)
+    cut = np.zeros_like(lam)
+    for label, th, sig, atomic in shells:
+        lam_th = HC_EV_NM/th
+        wd, md = _part_above_threshold(lo, hi, lam_th, edge)
+        wf, mf = _part_above_threshold(lo, hi, lam_th, np.inf)
+        fd = np.where(wdep > 0.0, wd/np.where(wdep > 0.0, wdep, 1.0), 0.0)
+        ff = wf/wfull
+        parts.append(dict(label=label, I=th, sig_dep=sig*fd, lam_dep=md,
+                          sig_full=sig*ff, lam_full=mf))
+        if atomic:
+            # an atomic continuum has no absorption longward of its
+            # threshold: the tail is removed from the absorption
+            cut += sig*np.where(wdep > 0.0, 1.0 - fd, 1.0 - ff)
+        else:
+            below_dep += sig*(1.0 - fd)
+            below_full += sig*(1.0 - ff)
+    a = np.maximum(a - cut, 0.0)
+    # independent-atom samples within NEAR_EDGE_EV above an inner-shell
+    # threshold (above 100 eV), where molecular near-edge structure is not
+    # represented
+    E_s = HC_EV_NM/lam
+    near = np.zeros_like(lam, dtype=bool)
+    for pt in parts[1:]:
+        if pt['I'] > 100.0:
+            near |= iaa & (E_s >= pt['I']) & (E_s < pt['I'] + NEAR_EDGE_EV)
+    return dict(absorption=a, dissociation=d, ion_parts=parts, near_edge=near,
+                unassigned_dep=u + below_dep, unassigned_full=u + below_full,
+                ionisation_below_threshold=below_dep,
+                continuum_tail_cut=cut,
+                excess=np.maximum(excess, 0.0), scaled=scaled,
+                table_range=(t0, t1), iaa=iaa, held=held, xray_limit_nm=lam_x,
+                missing=gap,
+                ionisation=sum(pt['sig_dep'] for pt in parts))
+
+
+def subinterval_cells(wl, edge, thresholds_eV):
+    """The spectral intervals of the deposition: the cells of the samples
+    below the face file's end, each split at the climate edge and at every
+    threshold wavelength hc/I (thresholds_eV) inside it, so that no interval
+    straddles a threshold or the edge and every interval is attenuated with
+    its own optical depth (a cell-averaged opacity in the Beer law would
+    give 1 - exp(-f tau) for a fraction f of a cell that absorbs, where the
+    split gives f (1 - exp(-tau))).  Returns (parent sample index into the
+    attenuated samples, lo, hi) [nm]."""
+    wl = np.asarray(wl, dtype=float)
+    edges = sample_cells(wl)
+    resp = np.where(wl < WIND_FACE_TAU_LAMBDA_MAX_NM)[0]
+    cuts = sorted(set([float(edge)] + [HC_EV_NM/float(I) for I in thresholds_eV
+                                       if np.isfinite(I) and I > 0.0]))
+    cuts = np.array(cuts)
+    par, lo, hi = [], [], []
+    for k, j in enumerate(resp):
+        a, b = edges[j], edges[j + 1]
+        inner = cuts[(cuts > a) & (cuts < b)]
+        pts = np.concatenate([[a], inner, [b]])
+        par.extend([k]*(pts.size - 1))
+        lo.extend(pts[:-1])
+        hi.extend(pts[1:])
+    return np.array(par, dtype=int), np.array(lo), np.array(hi)
+
+
+def deposition_thresholds(species, atoms_of=None):
+    """Threshold energies [eV] that split the spectral cells: each
+    species' first ionization energy (where stated) and every shell of the
+    atoms of its formula."""
+    import atomic_photoionization_verner as apv
+    out = []
+    for sp in species:
+        if sp in IONIZATION_ENERGY_EV or sp in ('He', 'H', 'H2'):
+            out.append(_ionization_energy_eV(sp))
+        atoms = (atoms_of or {}).get(sp) or apv.MOLECULE_ATOMS.get(sp)
+        if atoms:
+            out.extend(apv.shell_thresholds(atoms))
+    return out
+
+
+def xray_deposit_in_column(z, n_tot, mix, wl, F_top, mu, beam, eta,
+                           xs=None, data_dir=None, deposit_edge_nm=100.0, spectral_events=False):
+    """Energy the column absorbs from the transmitted flux below
+    `deposit_edge_nm` (the climate model's first wavelength edge), split by
+    channel (block above), on the chemistry's own levels, and the response
+    of the frozen column to the face flux.
+
+    z [cm] ascending cell centres (top cell last, its face the matching
+    face), n_tot [cm^-3], mix {species: mixing ratio}, wl [nm] the
+    spectrum's samples, F_top [erg cm^-2 s^-1 nm^-1] the flux at the face
+    normal to each beam ([B, L], or [L] for every beam), `mu`/`beam` the
+    beams' direction cosines and fractions.  Each level holds the cell of
+    width np.gradient(z) about it (the top cell's upper face the matching
+    face); each cell absorbs what crosses its upper face minus what leaves
+    its lower face (energy-conserving at any optical depth of a cell).
+    `xs` {species: dict of channel_cross_sections} replaces the files.
+
+    Returns (q_abs, q_heat) [erg cm^-3 s^-1] and a record: incident,
+    absorbed, heat, heat_share, by_absorber (absorbed energy), the ledger
+    (LEDGER_KEYS, by depth `ledger_depth` and integrated `ledger`, with its
+    closure), the column's absorbed photon rates of every channel
+    [photons cm^-2 s^-1] (`photon_rates`, deposition band;
+    `photon_rates_response`, below 120.1 nm), the rate coefficients of
+    every channel at the column top [s^-1] (`top_rates`, below 120.1 nm),
+    the branch-excess and coverage records, the boundary cell, and the
+    response weights on the samples below the face file's end (`response`:
+    wl; the deposited-heat row [B, L] in nm, so that it times the face flux
+    summed over beams and samples is the column's deposited direct heat
+    [erg cm^-2 s^-1]; the column-top rows {name: [B, L]} = beam x sigma_X
+    lambda/(h c) x cell width [cm^2 erg^-1 nm], so that a row times the
+    face flux is the photolysis or photoionization rate coefficient J_X at
+    the column top [s^-1], design rev3 R1)."""
+    z = np.asarray(z, dtype=float)
+    n_tot = np.asarray(n_tot, dtype=float)
+    wl = np.asarray(wl, dtype=float)
+    mu = np.atleast_1d(np.asarray(mu, dtype=float))
+    beam = np.atleast_1d(np.asarray(beam, dtype=float))
+    if not np.isfinite(deposit_edge_nm):
+        sch.refuse('the deposition edge is not finite')
+    edges = sample_cells(wl)
+    # The deposition takes exactly the spectrum below the edge, the climate
+    # model (inter2 over its bins from that edge up) exactly the spectrum
+    # above it: the cell holding the edge is split there, so the two meet
+    # without gap or overlap.  A spectrum wholly on one side of the edge
+    # leaves the other side empty.
+    if deposit_edge_nm > WIND_FACE_TAU_LAMBDA_MAX_NM:
+        sch.refuse('the deposition edge %.4f nm lies above the face file\'s'
+                   ' end %.1f nm' % (deposit_edge_nm,
+                                     WIND_FACE_TAU_LAMBDA_MAX_NM))
+    # the samples of the response: those the face file attenuates
+    resp = wl < WIND_FACE_TAU_LAMBDA_MAX_NM
+    lam_p = wl[resp]
+    hold_max = float(np.max(np.diff(edges)[resp]))
+    k_edge = int(np.clip(np.searchsorted(edges, deposit_edge_nm,
+                                         side='right') - 1, 0, wl.size - 1))
+    boundary = dict(edge_nm=float(deposit_edge_nm),
+                    sample_nm=float(wl[k_edge]),
+                    cell_nm=(float(edges[k_edge]), float(edges[k_edge + 1])),
+                    deposited_nm=float(np.clip(
+                        deposit_edge_nm - edges[k_edge], 0.0,
+                        edges[k_edge + 1] - edges[k_edge])))
+    F_p = np.asarray(F_top, dtype=float)
+    F_p = np.broadcast_to(F_p if F_p.ndim == 2 else F_p[None, :],
+                          (mu.size, wl.size))[:, resp]
+    w = np.gradient(z)
+    present = []
+    for sp in XRAY_COLUMN_ABSORBERS:
+        if sp not in mix:
+            continue
+        tab = xs.get(sp) if xs is not None else \
+            channel_cross_sections(sp, data_dir)
+        if tab is None:
+            continue
+        if not isinstance(tab, dict):
+            sch.refuse('the cross sections of %s are not a channel table'
+                       ' (channel_cross_sections)' % sp)
+        present.append((sp, tab))
+    # the spectral intervals (subinterval_cells): every quantity below is
+    # on them; the response weights are summed back onto the samples
+    par, lo, hi = subinterval_cells(
+        wl, deposit_edge_nm, deposition_thresholds([sp for sp, _ in present]))
+    lam = 0.5*(lo + hi)
+    dlam_full = hi - lo
+    dlam_dep = np.clip(np.minimum(hi, deposit_edge_nm) - lo, 0.0, None)
+    F = F_p[:, par]
+    E = HC_EV_NM/lam
+    photons_per_erg = lam/(HC_ERG_NM)
+    absorbers = []
+    for sp, tab in present:
+        ch = absorber_channels(sp, tab, lam, lo, hi, deposit_edge_nm,
+                               hold_max=hold_max)
+        n = np.asarray(mix[sp], dtype=float)*n_tot
+        # the column of each level's cell (width w, the depth weights of
+        # every integral here) and the column above the cell's upper face,
+        # from the matching face (the top cell's upper face) down
+        col = n*w
+        N_up = np.concatenate([np.cumsum(col[::-1])[::-1][1:], [0.0]])
+        I_s = _ionization_energy_eV(sp)
+        fsi = getattr(eta, 'ionization_share', None)
+        a = ch['absorption']
+        pos = a > 0.0
+
+        def over_a(x):
+            return np.where(pos, x/np.where(pos, a, 1.0), 0.0)
+        # energy shares of the absorbed energy in the deposited part of each
+        # cell (sum 1 where a > 0): each ionizing shell's part above its
+        # threshold, at the photon energy of that part (>= its threshold)
+        share = {k: np.zeros_like(lam) for k in LEDGER_KEYS}
+        for pt in ch['ion_parts']:
+            fk = over_a(pt['sig_dep'])
+            on = fk > 0.0
+            Ek = np.where(on, HC_EV_NM/np.where(on, pt['lam_dep'], 1.0), 1.0)
+            Epe = np.where(on, np.maximum(Ek - pt['I'], 0.0), 0.0)
+            heat = eta(Epe)
+            sec = fsi(Epe) if fsi is not None else np.zeros_like(Epe)
+            # the binding of the ionized shell up to the absorber's first
+            # ionization energy, and above it (inner-shell vacancy or
+            # excited ion state; its relaxation is not followed)
+            share['ionization_primary'] += fk*min(pt['I'], I_s)/Ek
+            share['inner_shell_vacancy'] += fk*max(pt['I'] - I_s, 0.0)/Ek
+            share['direct_heat'] += fk*Epe/Ek*heat
+            share['photoelectron_secondary_ionization'] += fk*Epe/Ek*sec
+            share['photoelectron_excitation_other'] += \
+                fk*Epe/Ek*(1.0 - heat - sec)
+        share['dissociation'] = over_a(ch['dissociation'])
+        share['unassigned'] = over_a(ch['unassigned_dep'])
+        f = dict(dissociation=share['dissociation'],
+                 unassigned=share['unassigned'],
+                 unassigned_full=over_a(ch['unassigned_full']),
+                 below_threshold=over_a(ch['ionisation_below_threshold']))
+        absorbers.append(dict(sp=sp, ch=ch, n=n, col=col, N_up=N_up, f=f,
+                              share=share,
+                              I=I_s, sha=tab.get('sha')))
+    if not absorbers:
+        sch.refuse('the column carries no absorber with a Photochem'
+                   ' cross-section table')
+    # Each cell absorbs exactly what crosses its upper face minus what
+    # leaves its lower face, exp(-tau_up/mu) (1 - exp(-dtau/mu)), shared
+    # among the absorbers by their opacity in the cell: energy is conserved
+    # however thick a cell is (a cell-centre attenuation times the cell's
+    # opacity is not, once dtau/mu ~ 1).
+    tau_up = sum(ab['ch']['absorption'][None, :]*ab['N_up'][:, None]
+                 for ab in absorbers)                            # (nz, nl)
+    dtau = sum(ab['ch']['absorption'][None, :]*ab['col'][:, None]
+               for ab in absorbers)
+    thick = dtau > 0.0
+    q_abs = np.zeros(z.size)
+    ledger_depth = {k: np.zeros(z.size) for k in LEDGER_KEYS}
+    event_spectra = {}
+    by_sp = {}
+    rates = {}
+    rates_resp = {}
+    top_rates = {}
+    W_heat = np.zeros((mu.size, lam.size))
+    W_photon = {}
+    excess_energy = {}
+    below_energy = {}
+    coverage_energy = {}
+    for b, (m, bf) in enumerate(zip(mu, beam)):
+        # the energy each cell absorbs per unit horizontal area and unit
+        # face flux density of the beam, all absorbers together
+        cell = bf*m*np.exp(-tau_up/m) * \
+            -np.expm1(-dtau/m)
+        per_opacity = np.where(thick, cell/np.where(thick, dtau, 1.0), 0.0)
+        for ab in absorbers:
+            sp = ab['sp']
+            # absorbed in the cell by this absorber per unit face flux
+            # density, per unit horizontal area (Gc) and per unit volume (G)
+            Gc = per_opacity*ab['col'][:, None]*ab['ch']['absorption'][None, :]
+            G = Gc/w[:, None]
+            Gw = np.sum(Gc, axis=0)                  # column, per unit flux
+            dep = G*(F[b]*dlam_dep)[None, :]          # erg cm^-3 s^-1 / bin
+            q = dep.sum(axis=1)
+            q_abs += q
+            by_sp[sp] = by_sp.get(sp, 0.0) + float(np.sum(q*w))
+            for k in LEDGER_KEYS:
+                ledger_depth[k] += (dep*ab['share'][k][None, :]).sum(axis=1)
+            W_heat[b] += Gw*ab['share']['direct_heat']*dlam_dep
+            pos = ab['ch']['absorption'] > 0.0
+            xr = np.where(pos, ab['ch']['excess'], 0.0)
+            excess_energy[sp] = excess_energy.get(sp, 0.0) + float(
+                np.sum(Gw*F[b]*dlam_dep*xr))
+            below_energy[sp] = below_energy.get(sp, 0.0) + float(
+                np.sum(Gw*F[b]*dlam_dep*ab['f']['below_threshold']))
+            for key, sel in (('iaa', ab['ch']['iaa']),
+                             ('held', ab['ch']['held']),
+                             ('near_edge', ab['ch']['near_edge'])):
+                coverage_energy[(sp, key)] = coverage_energy.get(
+                    (sp, key), 0.0) + float(np.sum((Gw*F[b]*dlam_dep)[sel]))
+            # photons of each channel: absorbed in the column (deposited
+            # part `rates`, whole cells `rates_resp`) and the rate
+            # coefficient at the column top (the matching face: the beam's
+            # photons crossing the face, no column attenuation) with its
+            # response row
+            a_ = ab['ch']['absorption']
+            pos_ = a_ > 0.0
+            terms = {}
+            for part_index, pt in enumerate(ab['ch']['ion_parts']):
+                if spectral_events:
+                    key = (sp, 'ionization', part_index, float(pt['I']))
+                    fraction = pt['sig_dep'] / np.where(pos_, a_, 1.0)
+                    value = dep * (fraction * pt['lam_dep'] / HC_ERG_NM)
+                    if key in event_spectra:
+                        event_spectra[key] += value
+                    else:
+                        event_spectra[key] = value
+                t = terms.setdefault('ionisation', [0.0, 0.0, 0.0])
+                fd = np.where(pos_, pt['sig_dep']/np.where(pos_, a_, 1.0),
+                              0.0)
+                ff = np.where(pos_, pt['sig_full']/np.where(pos_, a_, 1.0),
+                              0.0)
+                t[0] = t[0] + fd*pt['lam_dep']/HC_ERG_NM*dlam_dep
+                t[1] = t[1] + ff*pt['lam_full']/HC_ERG_NM*dlam_full
+                t[2] = t[2] + pt['sig_full']*pt['lam_full']/HC_ERG_NM \
+                    * dlam_full
+            terms['dissociation'] = [
+                ab['f']['dissociation']*photons_per_erg*dlam_dep,
+                ab['f']['dissociation']*photons_per_erg*dlam_full,
+                ab['ch']['dissociation']*photons_per_erg*dlam_full]
+            terms['unassigned'] = [
+                ab['f']['unassigned']*photons_per_erg*dlam_dep,
+                ab['f']['unassigned_full']*photons_per_erg*dlam_full, None]
+            for c, (wd, wf, wtop) in terms.items():
+                name = '%s:%s' % (CHANNEL_ROW_PREFIX[c], sp)
+                if spectral_events and c != 'ionisation':
+                    key = (sp, c, 0, 0.0)
+                    value = G * (wd * F[b])
+                    if key in event_spectra:
+                        event_spectra[key] += value
+                    else:
+                        event_spectra[key] = value
+                rates[name] = rates.get(name, 0.0) + float(
+                    np.sum(Gw*wd*F[b]))
+                rates_resp[name] = rates_resp.get(name, 0.0) + float(
+                    np.sum(Gw*wf*F[b]))
+                if wtop is None:
+                    continue
+                top_rates[name] = top_rates.get(name, 0.0) + float(
+                    bf*np.sum(wtop*F[b]))
+                row = W_photon.setdefault(name, np.zeros((mu.size,
+                                                          lam.size)))
+                row[b] += bf*wtop
+    q_heat = ledger_depth['direct_heat']
+    incident = float(np.sum(beam*mu*np.sum(F*dlam_dep[None, :], axis=1)))
+    absorbed = float(np.sum(q_abs*w))
+    ledger = {k: float(np.sum(v*w)) for k, v in ledger_depth.items()}
+    total = sum(ledger.values())
+    closure = (total - absorbed)/absorbed if absorbed > 0.0 else \
+        (0.0 if total == 0.0 else np.inf)
+    if not abs(closure) <= LEDGER_CLOSURE_TOL:
+        sch.refuse('the deposition ledger does not close: sum of the'
+                   ' channels %.12e against the absorbed %.12e erg/cm2/s'
+                   % (total, absorbed))
+    coverage = {}
+
+    def n_samples(mask):
+        """the number of spectrum samples (cells) a set of intervals
+        touches"""
+        return int(np.unique(par[mask]).size)
+    for ab in absorbers:
+        t0, t1 = ab['ch']['table_range']
+        e = np.sum(beam[:, None]*mu[:, None]*F*dlam_dep[None, :], axis=0)
+        sp = ab['sp']
+        dep_b = dlam_dep > 0.0
+        coverage[sp] = dict(
+            table_nm=(t0, t1),
+            independent_atom_samples=n_samples(ab['ch']['iaa'] & dep_b),
+            independent_atom_incident=float(np.sum(e[ab['ch']['iaa']])),
+            independent_atom_absorbed=coverage_energy.get((sp, 'iaa'), 0.0),
+            independent_atom_near_edge_absorbed=coverage_energy.get(
+                (sp, 'near_edge'), 0.0),
+            end_row_held_samples=n_samples(ab['ch']['held'] & dep_b),
+            end_row_held_absorbed=coverage_energy.get((sp, 'held'), 0.0),
+            ionisation_below_threshold_samples=n_samples(
+                (ab['ch']['ionisation_below_threshold'] > 0.0) & dep_b),
+            ionisation_below_threshold_absorbed=below_energy.get(sp, 0.0),
+            continuum_tail_cut_samples=n_samples(
+                (ab['ch']['continuum_tail_cut'] > 0.0) & dep_b),
+            max_excess=float(np.max(ab['ch']['excess'])),
+            n_scaled=n_samples(ab['ch']['scaled'] & (dlam_dep > 0.0)),
+            excess_flagged=bool(np.any(ab['ch']['excess'][dlam_dep > 0.0]
+                                       > BRANCH_EXCESS_RECORD)),
+            scaled_energy=excess_energy.get(ab['sp'], 0.0),
+            I_eV=ab['I'], table_sha=ab['sha'])
+    # rows whose weights are all zero are not response rows (no flux of
+    # that channel can reach the column through these samples)
+    W_photon = {k: v for k, v in W_photon.items() if np.any(v > 0.0)}
+
+    def onto_samples(Wsub):
+        """response weights of the intervals summed onto their samples"""
+        Wp = np.zeros((mu.size, lam_p.size))
+        for b in range(mu.size):
+            np.add.at(Wp[b], par, Wsub[b])
+        return Wp
+    W_heat = onto_samples(W_heat)
+    W_photon = {k: onto_samples(v) for k, v in W_photon.items()}
+    dep_band = dlam_dep > 0.0
+    rec = dict(incident=incident, absorbed=absorbed,
+               heat=ledger['direct_heat'], by_absorber=by_sp,
+               band_nm=((float(lo[dep_band][0]), float(min(
+                   deposit_edge_nm, hi[dep_band][-1])))
+                        if np.any(dep_band) else (np.nan, np.nan)),
+               ledger=ledger, ledger_depth=ledger_depth,
+               ledger_closure=float(closure), photon_rates=rates,
+               photon_rates_response=rates_resp, top_rates=top_rates,
+               coverage=coverage,
+               boundary=boundary,
+               response=dict(wl=lam_p, mu=mu, beam=beam, energy_flux=F_p,
+                             heat=W_heat, photon=W_photon))
+    rec['heat_share'] = rec['heat']/rec['absorbed'] if rec['absorbed'] > 0 \
+        else 0.0
+    if spectral_events:
+        rec['native_events'] = (lo, hi, event_spectra)
+    return q_abs, q_heat, rec
+
+
+# What main() hands the column energy balance: the face file, the stellar
+# flux at the planet and the geometry (filled only when
+# --wind-face-optical-depth is given; empty, nothing changes), and the
+# geometry every run uses (face_geometry).
+FACE_RADIATION = {}
 FACE_GEOMETRY = {}
 # The eddy heat transport of the reference column and of the column energy
 # balance (--eddy-heat-transport): 'kzz', the K_zz(p [bar]) the chemistry is
@@ -295,10 +1134,41 @@ EDDY_HEAT = {}
 CLIMATE_ZENITH_ANGLES = 4
 
 
-def write_face_radiation_record(args, geometry, xi_wind):
-    """`wind_face_radiation.txt` beside the profile: the face convention by
-    which the column models take the stellar beam (its solution_id carries
-    the geometry, so the record and the profile name one solution)."""
+def wind_face_attenuation_note(wl, F0, t_pc, t_cl, geometry, face):
+    """One sentence for the log and the profile notes: the power the wind's
+    face file removes from what each column model takes, by band, per unit
+    horizontal area of the model (its own energy factor)."""
+    bands = (('X-ray 0.9-10 nm', 0.0, 10.0), ('EUV 10-91.2 nm', 10.0, 91.2),
+             ('91.2-100 nm', 91.2, 100.0), ('100-120.1 nm', 100.0, 120.1))
+    parts = []
+    for name, lo, hi in bands:
+        e0 = band_power(wl, F0, lo, hi)
+        ep = band_power(wl, F0*t_pc, lo, hi)
+        ec = band_power(wl, F0*t_cl, lo, hi)
+        parts.append('%s %.4g -> Photochem %.4g, climate %.4g'
+                     % (name, e0, ep, ec))
+    return ('wind face file %s (producer %s, sha256 %s, xi_w %.3g, %d H2'
+            ' layers): stellar band powers at normal incidence [erg cm^-2'
+            ' s^-1] before and after the wind, %s; face geometry %s,'
+            ' horizontal energy factors Photochem %.4f, climate %.4f'
+            % (os.path.basename(face['path']),
+               face['producer'].split()[0].rstrip(':'),
+               face['sha'][:16], face['dilution'], len(face['layers']),
+               '; '.join(parts), geometry['name'],
+               geometry['photochem_energy_factor'],
+               geometry['climate_energy_factor']))
+
+
+def write_face_radiation_record(args, geometry, xi_wind, face, face_note,
+                                column_heat):
+    """`wind_face_radiation.txt` beside the profile: the face convention,
+    the wind's face file and what it removed, the attenuation statement of
+    the profile header, and the deposition of the transmitted X-ray/EUV in
+    the column: its energy ledger integrated (header lines) and by depth on
+    the chemistry levels (the data rows), the channel photon rates, the
+    branch-excess and table-coverage records, the 100 nm boundary cell and
+    the self-consistency of the response record."""
+    _strict_heat_gate(args, column_heat)
     path = os.path.join(args.run_dir, 'wind_face_radiation.txt')
     g = geometry
     with open(path, 'w') as f:
@@ -317,7 +1187,598 @@ def write_face_radiation_record(args, geometry, xi_wind):
                    'own (1)' if g['climate_photon_scale'] is None else
                    '%.6f' % g['climate_photon_scale'],
                    g['climate_energy_factor']))
+        if face is not None:
+            f.write('# wind_face_optical_depth %s sha256 %s producer %s\n'
+                    % (os.path.abspath(face['path']), face['sha'],
+                       face['producer']))
+            f.write('# %s\n' % face_note)
+        f.write('# stellar_flux_attenuation %s\n'
+                % wfr.attenuation_statement(face))
+        xr = (column_heat or {}).get('xray') or {}
+        if ((column_heat or {}).get('native_thermal_rates') is not None
+                and 'heat_share' not in xr):
+            f.write('# direct photoelectron heat: unavailable; no direct'
+                    ' deposition spectrum was evaluated\n')
+        if xr.get('applied') or 'heat_share' in xr:
+            f.write('# direct photoelectron heat: %s; response heat row is'
+                    ' direct deposition only, excluding native ion-driver/D2'
+                    ' heat and H3+ infrared cooling\n'
+                    % ('applied to the thermal equation' if xr.get('applied')
+                       else 'diagnostic, replaced by the native source'))
+            f.write('# xray_column_incident_flux_cgs %.10E\n' % xr['incident'])
+            f.write('# xray_column_absorbed_flux_cgs %.10E\n' % xr['absorbed'])
+            f.write('# xray_column_heat_flux_cgs %.10E\n' % xr['heat'])
+            f.write('# xray_heat_share %.6f (Spencer-Fano at 1 keV %.6f, x_e'
+                    ' %.1e, T_e %.2f K)\n' % (xr['heat_share'], xr['eta_1keV'],
+                                             xr['x_e'], xr['T_e']))
+            f.write('# xray_half_heat_above_bar %.6E\n' % xr['p_half_heat_bar'])
+            f.write('# xray_absorbed_by %s\n' % ' '.join(
+                '%s %.6E' % kv for kv in sorted(xr['by_absorber'].items())))
+        if xr.get('ledger') is not None:
+            bd = xr['boundary']
+            f.write('# deposition_band_nm %.6f %.6f (below the climate'
+                    ' model\'s first edge; the cell %.4f-%.4f nm of the %.4f'
+                    ' nm sample split at %.6f nm, %.4f nm of it deposited)\n'
+                    % (xr['band_nm'][0], xr['band_nm'][1], bd['cell_nm'][0],
+                       bd['cell_nm'][1], bd['sample_nm'], bd['edge_nm'],
+                       bd['deposited_nm']))
+            f.write('# ledger_absorbed_cgs %.10E\n' % xr['absorbed'])
+            for k in LEDGER_KEYS:
+                f.write('# ledger_%s_cgs %.10E\n' % (k, xr['ledger'][k]))
+            f.write('# ledger_closure %.3E (sum of the channels over the'
+                    ' absorbed, minus 1; tolerance %.0E)\n'
+                    % (xr['ledger_closure'], LEDGER_CLOSURE_TOL))
+            for name, v in sorted(xr['photon_rates'].items()):
+                if v > 0.0:
+                    f.write('# photon_rate_deposition_band %s %.10E'
+                            ' photons/cm2/s\n' % (name, v))
+            for name, v in sorted((xr.get('top_rates_photochem_beams')
+                                   or {}).items()):
+                f.write('# rate_coefficient_at_column_top %s %.10E s^-1'
+                        ' (Photochem\'s beams, samples below 120.1 nm)\n'
+                        % (name, v))
+            for sp, c in sorted(xr['coverage'].items()):
+                f.write('# absorber %s I_eV %.6f table_nm %.4f-%.4f'
+                        ' independent_atom_samples %d incident_cgs %.4E'
+                        ' absorbed_cgs %.4E (within %.0f eV above an inner'
+                        '-shell edge %.4E) end_row_held_samples %d'
+                        ' absorbed_cgs %.4E ionisation_below_threshold'
+                        '_samples %d absorbed_cgs %.4E'
+                        ' continuum_tail_cut_samples %d'
+                        ' branch_excess_max %.3E scaled_samples %d'
+                        ' flagged_above_%.0E %s scaled_energy_cgs %.4E'
+                        ' table_sha256 %s\n'
+                        % (sp, c['I_eV'], c['table_nm'][0], c['table_nm'][1],
+                           c['independent_atom_samples'],
+                           c['independent_atom_incident'],
+                           c['independent_atom_absorbed'], NEAR_EDGE_EV,
+                           c['independent_atom_near_edge_absorbed'],
+                           c['end_row_held_samples'],
+                           c['end_row_held_absorbed'],
+                           c['ionisation_below_threshold_samples'],
+                           c['ionisation_below_threshold_absorbed'],
+                           c['continuum_tail_cut_samples'],
+                           c['max_excess'], c['n_scaled'],
+                           BRANCH_EXCESS_RECORD,
+                           'T' if c['excess_flagged'] else 'F',
+                           c['scaled_energy'], c['table_sha']))
+            sv = xr.get('absorber_survey') or {}
+            if sv:
+                exc = [v for v in sv.values() if not v['included']]
+                f.write('# absorber_survey_excluded_total_share %.4E (upper'
+                        ' bound: data part %.4E plus sum-rule part %.4E;'
+                        ' limit %.0E on this sum)\n'
+                        % (xr['absorber_survey_excluded_share'],
+                           sum(v['known_share'] for v in exc),
+                           sum(v['bound_share'] for v in exc),
+                           ABSORBER_SHARE_LIMIT))
+                atol, neg = xr.get('absorber_survey_negatives', (0.0, {}))
+                f.write('# absorber_survey_negative_levels_set_to_zero (within'
+                        ' the solver tolerance %.1E in mixing ratio): %s\n'
+                        % (atol, ' '.join('%s %d' % kv for kv in
+                                          sorted(neg.items())) or 'none'))
+                dc = xr['absorber_survey_decomposition']
+                f.write('# absorber_survey_against_deposition largest'
+                        ' relative share difference of the deposition'
+                        ' absorbers: same intervals %.3E, survey intervals'
+                        ' (quadrature) %.3E, with every species'
+                        ' (competition) %.3E (He %.3E)\n'
+                        % (dc['identity'], dc['quadrature'],
+                           dc['competition'], dc['competition_He']))
+            for sp, v in sorted(sv.items(), key=lambda kv: -kv[1]['share']):
+                f.write('# absorber_survey %-8s share %.4E (known %.4E,'
+                        ' sum-rule bound %.4E) column_above_'
+                        '1-1/e_cm2 %.4E %s%s%s\n'
+                        % (sp, v['share'], v['known_share'], v['bound_share'],
+                           v['column'],
+                           'deposition absorber' if v['included']
+                           else 'not included',
+                           '' if v['has_table'] else ' no table',
+                           '' if v['bounded'] is None else
+                           ' sum_rule_bound_nm %.3f-%.3f' % v['bounded']))
+            rs = xr.get('response_check')
+            if rs is not None:
+                f.write('# response_record %s: rows %d, beams %d, samples %d;'
+                        ' the weights applied to the consumed flux reproduce'
+                        ' the column\'s own values to %.3E (largest relative'
+                        ' difference)\n'
+                        % (wfr.RESPONSE_RECORD_NAME, rs['rows'], rs['beams'],
+                           rs['samples'], rs['max_rel']))
+            if xr.get('heat_interpolated_over_deposited') is not None:
+                f.write('# heat_on_column_balance_nodes: the deposited direct'
+                        ' heat, placed with the shape of its heating per unit'
+                        ' mass (the interpolation alone gave %.6f of it)\n'
+                        % xr['heat_interpolated_over_deposited'])
+            f.write('# ledger by depth on the chemistry levels [erg cm^-3'
+                    ' s^-1]\n')
+            f.write('# columns: p[bar] z[cm] absorbed %s\n'
+                    % ' '.join(LEDGER_KEYS))
+            L = xr['ledger_depth']
+            for i in range(xr['p_bar'].size):
+                f.write('%25.17E %25.17E %25.17E %s\n'
+                        % (xr['p_bar'][i], xr['z'][i], xr['q_abs'][i],
+                           ' '.join('%25.17E' % L[k][i] for k in LEDGER_KEYS)))
+        if (column_heat or {}).get('native_thermal_rates') is not None:
+            from lower_column.thermal_records import write_native_rates
+            write_native_rates(f, *column_heat['native_thermal_rates'])
+            if 'final_evaluation' in column_heat:
+                from lower_column.thermal_records import write_column_summaries
+                write_column_summaries(f, column_heat['final_evaluation'])
     print('wrote %s' % path)
+
+
+# THE ABSORBER SET.  Every gas species of the mechanism with a nonzero
+# column is surveyed on the consumed column at every deposition
+# (absorbed_energy_by_species): its share of the energy the column absorbs
+# below the climate edge, on split spectral intervals.
+#  - Where a cross section is known (the deposition absorbers as the
+#    deposition takes them; other species where their table or the
+#    independent-atom sum within its validity covers an interval, by the
+#    same rules) all species absorb together (cell-exact Beer-Lambert).
+#  - Where a species outside the deposition absorbers has no known cross
+#    section (outside its table's range, or no table at all), its absorbed
+#    energy is bounded by the Thomas-Reiche-Kuhn sum rule:
+#        E_x <= sum_b beam_b sum_j N_x(j) N_e (pi e^2/(m_e c))
+#                 max over the uncovered intervals of
+#                 F_nu,b exp(-tau_known,b(j)/mu_b),
+#    N_x(j) its column in level cell j, N_e its electron count, F_nu the face
+#    energy flux per unit frequency of beam b (the largest within each
+#    interval) and tau_known the optical depth above cell j of the known
+#    cross sections only.  Assumptions: the sum rule (the oscillator
+#    strengths of ALL bound-bound and bound-free transitions of the species
+#    sum to N_e, so integral sigma d nu = N_e pi e^2/(m_e c)); the absorbed
+#    energy in a cell is at most n sigma dz times the energy flux reaching it
+#    (1 - exp(-tau) <= tau, valid at any optical depth: no thin-limit
+#    condition is needed), and the flux reaching it is at most the face flux
+#    attenuated by the known absorbers (any further absorber only lowers
+#    it); no oscillator strength of the covered ranges is subtracted.
+#    A species without a composition of H, He, C, N, O atoms refuses.
+#  - The share of a species is (its absorbed energy, known part plus bound)
+#    over the absorbed total of the known cross sections; the known part is
+#    itself computed without the uncovered opacity (less competition): an
+#    upper bound too.
+# The gate bounds the SUM of these shares over every species outside
+# DEPOSITION_ABSORBERS: above ABSORBER_SHARE_LIMIT it refuses.  The limit
+# is 1 percent of the absorbed energy: the
+# omitted energy so bounded (at most 0.45 percent at He/H 1000, MEASURED,
+# almost all of it the sum-rule part of N2H2, N2H4 and C2H3OH) is far below
+# the other uncertainties of the deposition (the photoelectron heating
+# efficiency, the cross sections: the molecular X-ray table rows differ
+# from the atomic sums by factors 0.05-5, the independent-atom sum by about
+# 10-30 percent near the C L region).  Every run records the bound of each
+# species and the total, data part and sum-rule part separately.
+ABSORBER_SHARE_LIMIT = 1.0e-2
+ATOMIC_ELECTRONS = dict(H=1, He=2, C=6, N=7, O=8)
+# pi e^2/(m_e c) [cm^2 Hz] (CODATA 2018: e 4.80320471e-10 esu, m_e
+# 9.1093837015e-28 g, c 2.99792458e10 cm/s)
+PI_E2_OVER_MC = np.pi*4.80320471e-10**2/(9.1093837015e-28*2.99792458e10)
+C_CM_S = 2.99792458e10
+
+
+def absorption_on_intervals(z, n_tot, cols_sig, lam, dl, F, mu, beam):
+    """{species: absorbed energy}, the absorbed energy at and above each
+    level, and the optical depth above each level cell [B][nz, nl], every
+    species absorbing together (cell-exact Beer-Lambert as
+    xray_deposit_in_column); cols_sig {species: (cell column [cm^-2] on the
+    levels, cross section [cm^2] on the intervals)}."""
+    up = {sp: np.concatenate([np.cumsum(c[::-1])[::-1][1:], [0.0]])
+          for sp, (c, _) in cols_sig.items()}
+    tau_up = sum(sg[None, :]*up[sp][:, None] for sp, (_, sg) in
+                 cols_sig.items())
+    dtau = sum(sg[None, :]*c[:, None] for sp, (c, sg) in cols_sig.items())
+    thick = dtau > 0.0
+    absorbed = {sp: 0.0 for sp in cols_sig}
+    by_level = np.zeros(np.asarray(z).size)
+    for b, (m, bf) in enumerate(zip(np.atleast_1d(mu), np.atleast_1d(beam))):
+        cell = bf*m*np.exp(-tau_up/m)*-np.expm1(-dtau/m)
+        per = np.where(thick, cell/np.where(thick, dtau, 1.0), 0.0) \
+            * (F[b]*dl)[None, :]
+        for sp, (c, sg) in cols_sig.items():
+            e = per*sg[None, :]*c[:, None]
+            absorbed[sp] += float(e.sum())
+            by_level += e.sum(axis=1)
+    return absorbed, np.cumsum(by_level[::-1])[::-1], tau_up
+
+
+def survey_mixing_ratio(sp, x, nz, atol=0.0):
+    """The mixing ratio of a surveyed species as a float array on the nz
+    levels; refuses one of another shape, with a non-finite value, or with
+    a value below -atol (a NaN or negative array is not a zero column).
+    `atol`: the chemistry solver's absolute tolerance in mixing ratio
+    (Photochem pc.var.atol, default 1e-23): a steady solution may carry
+    values down to -atol, zero within that tolerance; they are set to zero
+    and counted (returned second)."""
+    try:
+        a = np.asarray(x, dtype=float)
+    except (TypeError, ValueError):
+        sch.refuse('absorber survey: %s has a non-numeric mixing ratio' % sp)
+    if a.shape != (nz,):
+        sch.refuse('absorber survey: %s has a mixing ratio of shape %s, not'
+                   ' (%d,)' % (sp, a.shape, nz))
+    if not np.all(np.isfinite(a)):
+        sch.refuse('absorber survey: %s has a non-finite mixing ratio' % sp)
+    if not (atol >= 0.0 and np.isfinite(atol)):
+        sch.refuse('absorber survey: invalid solver tolerance %r' % atol)
+    if np.any(a < -atol):
+        sch.refuse('absorber survey: %s has a negative mixing ratio %.3e'
+                   ' (below the solver tolerance -%.1e)'
+                   % (sp, float(a.min()), atol))
+    neg = int(np.sum(a < 0.0))
+    return np.maximum(a, 0.0), neg
+
+
+def survey_species(sol, counts, particles, nz, data_dir=None, atol=0.0,
+                   negatives=None):
+    """(mixes, tables) of the survey from the Photochem solution `sol`:
+    every gas species (in `counts`, not a particle) with a valid mixing
+    ratio on the nz levels (survey_mixing_ratio with the solver tolerance
+    `atol`; checked before anything is skipped) and a nonzero column; its
+    table where it has one.  `negatives` (a dict) receives the number of
+    levels set from [-atol, 0) to zero, by species."""
+    tables, mixes = {}, {}
+    for sp in counts:
+        if sp in particles or sp not in sol:
+            continue
+        x, neg = survey_mixing_ratio(sp, sol[sp], nz, atol)
+        if neg and negatives is not None:
+            negatives[sp] = neg
+        if not np.any(x > 0.0):
+            continue                      # a valid zero column
+        mixes[sp] = x
+        tab = channel_cross_sections(sp, data_dir)
+        if tab is not None:
+            tables[sp] = tab
+    return mixes, tables
+
+
+def sum_rule_absorption_bound(col, n_e, gap, F_nu, tau_up, mu, beam):
+    """Upper bound [erg cm^-2 s^-1] on the energy a species absorbs on the
+    intervals `gap` (block above): col [cm^-2] its cell columns, n_e its
+    electron count, F_nu [B, nl] the face energy flux per unit frequency
+    (the largest within each interval), tau_up [nz, nl] the known optical
+    depth above each cell (normal to the face)."""
+    if not np.any(gap):
+        return 0.0
+    out = 0.0
+    for b, (m, bf) in enumerate(zip(np.atleast_1d(mu), np.atleast_1d(beam))):
+        reach = F_nu[b][None, gap]*np.exp(-np.minimum(tau_up[:, gap]/m,
+                                                         700.0))
+        out += bf*float(np.sum(col*reach.max(axis=1)))
+    return out*n_e*PI_E2_OVER_MC
+
+
+def absorbed_energy_by_species(z, n_tot, mixes, tables, formulas, wl, F, mu,
+                               beam, edge, included, grid_species=None):
+    """{species: dict(share (known part plus the sum-rule bound),
+    known_share, bound_share, column above the level where 1 - 1/e of the
+    energy is absorbed [cm^-2], bounded (lo, hi) nm of the uncovered
+    intervals or None, has_table, included)} for every species of `mixes`
+    (block above).  `tables` {species: table} for those that have one,
+    `formulas` {species: {element: count}}, `included` the deposition
+    absorbers; `grid_species` the species whose thresholds split the
+    intervals (default every species of `mixes`)."""
+    z = np.asarray(z, dtype=float)
+    n_tot = np.asarray(n_tot, dtype=float)
+    if z.ndim != 1 or z.size < 2 or not np.all(np.isfinite(z)) or \
+            np.any(np.diff(z) <= 0.0):
+        sch.refuse('absorber survey: the levels are not finite and ascending')
+    if n_tot.shape != z.shape or not np.all(np.isfinite(n_tot)) or \
+            np.any(n_tot < 0.0):
+        sch.refuse('absorber survey: the densities are not finite,'
+                   ' non-negative and on the levels')
+    for sp, x in mixes.items():
+        survey_mixing_ratio(sp, x, z.size)        # zero tolerance here
+    Fa = np.asarray(F, dtype=float)
+    if not np.all(np.isfinite(Fa)) or np.any(Fa < 0.0):
+        sch.refuse('absorber survey: a negative or non-finite flux')
+    w = np.gradient(z)
+    wl = np.asarray(wl, dtype=float)
+    edges = sample_cells(wl)
+    resp = wl < WIND_FACE_TAU_LAMBDA_MAX_NM
+    hold_max = float(np.max(np.diff(edges)[resp]))
+    for sp in mixes:
+        f = formulas.get(sp)
+        if not f or any(a not in ATOMIC_ELECTRONS for a in f):
+            sch.refuse('the surveyed species %s has no composition of H, He,'
+                       ' C, N, O atoms: no electron count for its bound' % sp)
+        if sp in included and sp not in tables:
+            sch.refuse('the deposition absorber %s has no table' % sp)
+    grid = list(mixes) if grid_species is None else list(grid_species)
+    par, lo, hi = subinterval_cells(wl, edge,
+                                    deposition_thresholds(grid, formulas))
+    lam = 0.5*(lo + hi)
+    dl = np.clip(np.minimum(hi, edge) - lo, 0.0, None)
+    F = np.atleast_2d(np.asarray(F, dtype=float))[:, resp][:, par]
+    # energy flux per unit frequency, the largest within each interval
+    # (flat in wavelength: F_nu = F_lambda lambda^2/c, largest at hi)
+    F_nu = F*1.0e7*(hi*1.0e-7)**2/C_CM_S
+    sig, gap = {}, {}
+    for sp in mixes:
+        if sp in tables:
+            ch = absorber_channels(
+                sp, tables[sp], lam, lo, hi, edge, hold_max=hold_max,
+                atoms=formulas[sp],
+                missing='refuse' if sp in included else 'mark')
+            sig[sp] = ch['absorption']
+            gap[sp] = ch['missing'] & (dl > 0.0)
+        else:
+            sig[sp] = np.zeros_like(lam)
+            gap[sp] = dl > 0.0
+    cols_sig = {sp: (np.asarray(mixes[sp], dtype=float)*n_tot*w, sig[sp])
+                for sp in sig}
+    absorbed, cum, tau_up = absorption_on_intervals(z, n_tot, cols_sig, lam,
+                                                    dl, F, mu, beam)
+    total = sum(absorbed.values())
+    # With no incident photons anywhere in the deposition band, every
+    # species absorbs exactly zero, including in gaps in its opacity data.
+    # A positive incident flux with no known absorption still has no
+    # denominator for the excluded-species bound and must refuse.
+    dark = not np.any(F[:, dl > 0.0])
+    if not (np.isfinite(total) and (total > 0.0 or (dark and total == 0.0))):
+        sch.refuse('the absorber survey absorbs no finite positive energy'
+                   ' (%r)' % total)
+    j1 = int(np.argmin(np.abs(cum - (1.0 - np.exp(-1.0))*total)))
+    out = {}
+    for sp in sig:
+        n_e = sum(ATOMIC_ELECTRONS[a]*k for a, k in formulas[sp].items())
+        g = gap[sp]
+        bound = sum_rule_absorption_bound(cols_sig[sp][0], n_e, g, F_nu,
+                                          tau_up, mu, beam)
+        if not (np.isfinite(bound) and bound >= 0.0):
+            sch.refuse('%s: no finite sum-rule bound' % sp)
+        out[sp] = dict(known_share=0.0 if dark else absorbed[sp]/total,
+                       bound_share=0.0 if dark else bound/total,
+                       share=0.0 if dark else (absorbed[sp] + bound)/total,
+                       column=0.0 if dark else float(np.sum(cols_sig[sp][0][j1:])),
+                       bounded=((float(lo[g].min()), float(hi[g].max()))
+                                if np.any(g) else None),
+                       has_table=sp in tables, included=sp in included)
+    return out
+
+
+def excluded_absorber_share(survey):
+    """The summed share of the surveyed species outside the deposition
+    absorbers (an upper bound where sigma_ub was used); refuses invalid
+    survey entries (a share not finite or negative, an inclusion flag not a
+    bool) and a sum above ABSORBER_SHARE_LIMIT (or not finite)."""
+    for sp, v in survey.items():
+        sh = v.get('share')
+        if not isinstance(v.get('included'), (bool, np.bool_)):
+            sch.refuse('absorber survey: %s has no boolean inclusion flag'
+                       % sp)
+        # a real number only: no bool, no string (numeric or not), no None
+        ok = (isinstance(sh, (int, float, np.integer, np.floating))
+              and not isinstance(sh, (bool, np.bool_))
+              and np.isfinite(sh) and sh >= 0.0)
+        if not ok:
+            sch.refuse('absorber survey: %s has an invalid share %r' % (sp, sh))
+    excluded = float(sum(float(v['share']) for v in survey.values()
+                         if not v['included']))
+    if not excluded <= ABSORBER_SHARE_LIMIT:
+        top = sorted((sp for sp, v in survey.items() if not v['included']),
+                     key=lambda sp: -survey[sp]['share'])[:8]
+        sch.refuse('the species outside the deposition absorbers take %.3e'
+                   ' of the absorbed X-ray/EUV energy together (limit %.0e);'
+                   ' largest: %s' % (excluded, ABSORBER_SHARE_LIMIT, ', '.join(
+                       '%s %.3e' % (sp, survey[sp]['share']) for sp in top)))
+    return excluded
+
+
+def column_response_record(r_cl, r_pc):
+    """The arrays of wind_face_response.npz (wind_face_response.py) from the
+    deposition records of the climate beams (r_cl: the deposited-heat row)
+    and of Photochem's beams (r_pc: the photon-number rows), with the check
+    that the weights applied to the consumed flux reproduce the column's own
+    deposited heat and channel photon rates (refused above 1e-10)."""
+    a, b = r_cl['response'], r_pc['response']
+    if a['wl'].shape != b['wl'].shape or np.any(a['wl'] != b['wl']):
+        sch.refuse('the two beam sets of the response have different'
+                   ' samples')
+    Bc, Bp, L = a['mu'].size, b['mu'].size, a['wl'].size
+    names = list(wfr.REQUIRED_RESPONSE_NAMES[1:])
+    missing = [nm for nm in names if nm not in b['photon']]
+    if missing:
+        sch.refuse('the consumed column gives no response in the required'
+                   ' channel(s) %s (absorber absent from the mechanism or'
+                   ' zero cross section below 120.1 nm): the closure\'s'
+                   ' radiation residual needs every row of'
+                   ' REQUIRED_RESPONSE_NAMES' % ', '.join(missing))
+    extra = sorted(set(b['photon']) - set(names))
+    if extra:
+        sch.refuse('response rows outside REQUIRED_RESPONSE_NAMES: %s'
+                   % ', '.join(extra))
+    W = np.zeros((1 + len(names), Bc + Bp, L))
+    W[0, :Bc] = a['heat']
+    for k, nm in enumerate(names):
+        W[1 + k, Bc:] = b['photon'][nm]
+    F = np.concatenate([a['energy_flux'], b['energy_flux']], axis=0)
+    own = np.array([r_cl['heat']] + [r_pc['top_rates'][nm]
+                                     for nm in names])
+    got = wfr.response_values(W, F)
+    rel = np.abs(got - own)/np.where(own != 0.0, np.abs(own), 1.0)
+    if not np.all(rel <= 1.0e-10):
+        sch.refuse('the response weights do not reproduce the column\'s own'
+                   ' values (largest relative difference %.3e)'
+                   % float(np.max(rel)))
+    units = (['erg cm^-2 s^-1: direct heat deposited in the column below'
+              ' the climate model\'s first edge (row x flux: weights in nm)']
+             + ['s^-1: rate coefficient of this channel at the column top'
+                ' (the matching face) below 120.1 nm (weights in cm^2'
+                ' erg^-1 nm)'] * len(names))
+    rec = dict(wavelength_nm=a['wl'],
+               beam_mu=np.concatenate([a['mu'], b['mu']]),
+               beam_weights=np.concatenate([a['beam'], b['beam']]),
+               beam_model=np.array(['climate']*Bc + ['photochem']*Bp),
+               consumed_energy_flux=F,
+               response_names=np.array(wfr.REQUIRED_RESPONSE_NAMES),
+               response_units=np.array(units),
+               response_weights=W, response_consumed_value=own,
+               required_channels=np.array(wfr.REQUIRED_RESPONSE_NAMES))
+    return rec, dict(rows=W.shape[0], beams=Bc + Bp, samples=L,
+                     max_rel=float(np.max(rel)))
+
+
+def xray_heating_of_column(pc, args):
+    """The transmitted X-ray/EUV heating as a `chemical_heating` of
+    conducted_heat_column_balance (per node, in the units of A w D: shell
+    area times column mass times the heating per unit mass), and its record
+    (ledger, channel photon rates, the response record's arrays in
+    FACE_RADIATION['response']); (None, record) when no radiative column is active. A
+    face-free conducted column uses the original unattenuated spectrum."""
+    rec = dict(heat=0.0, absorbed=0.0, incident=0.0, applied=False)
+    if not FACE_RADIATION or FACE_RADIATION.get('climate') is None:
+        return None, rec
+    geo = FACE_RADIATION['geometry']
+    # the photochemical grid only, the levels pc.var.z describes
+    sol = pc.return_atmosphere(include_deep_atmosphere=False)
+    counts = species_element_counts(pc)
+    p_dyn = np.asarray(pc.wrk.pressure_hydro, dtype=float)
+    z = np.asarray(pc.var.z, dtype=float)
+    n_tot = np.asarray(pc.wrk.density, dtype=float)
+    mix = {sp: np.asarray(sol[sp], dtype=float) for sp in XRAY_COLUMN_ABSORBERS
+           if sp in sol and sp in counts}
+    top = {sp: float(v[-1]) for sp, v in mix.items()}
+    T_top = float(np.asarray(sol['temperature'], dtype=float)[-1])
+    wl, F0, face = FACE_RADIATION['wl'], FACE_RADIATION['F0'], \
+        FACE_RADIATION['face']
+    edge = FACE_RADIATION['climate'].get('shortwave_first_edge_nm')
+    if edge is None:
+        sch.refuse('the climate solution does not state its first'
+                   ' wavelength edge; the deposition cannot be partitioned'
+                   ' against it')
+    E_max = HC_EV_NM/wl.min() + 1.0
+    # This direct-deposition diagnostic also supplies the response heat row.
+    # Recompute its electron heat share from the current column, including
+    # temperature-only changes; it is not the native ion-driver/D2 heat.
+    eta = photoelectron_heat_share(top.get('He', 0.0), top.get('H2', 0.0),
+                                   top.get('H', 0.0), T_top, E_max)
+    # each beam crosses the wind at its own slant (continuum and H2 lines,
+    # the one definition of wind_face_response.py); the climate model's
+    # beams carry the deposition, Photochem's the photolysis and
+    # photoionization rows of the response
+    F_cl = (wfr.transmitted_energy_flux(face, wl, F0, geo['climate_mu']) if face is not None
+            else np.broadcast_to(F0, (len(geo['climate_mu']), len(wl))))
+    q_abs, q_heat, r = xray_deposit_in_column(
+        z, n_tot, mix, wl, F_cl, geo['climate_mu'], geo['climate_beam'], eta,
+        data_dir=args.data_dir, deposit_edge_nm=edge,
+        spectral_events=getattr(args, "capture_native_events", False))
+    # the absorber survey (block above column_response_record)
+    nparticles = int(pc.dat.np)
+    particles = set(list(pc.dat.species_names)[:nparticles])
+    negatives = {}
+    mixes, tables = survey_species(sol, counts, particles, z.size,
+                                   args.data_dir, float(pc.var.atol),
+                                   negatives)
+    r['absorber_survey_negatives'] = (float(pc.var.atol), negatives)
+    inc = set(XRAY_COLUMN_ABSORBERS)
+    survey_args = (z, n_tot, mixes, tables, counts, wl, F_cl,
+                   geo['climate_mu'], geo['climate_beam'], edge, inc)
+    survey = absorbed_energy_by_species(*survey_args)
+    r['absorber_survey'] = survey
+    # the survey's agreement with the deposition, decomposed: the deposition
+    # absorbers alone on the deposition's intervals (identity), on the
+    # survey's intervals (quadrature), and with every species (competition)
+    dep_share = {sp: (r['by_absorber'][sp]/r['absorbed'] if r['absorbed'] else 0.0)
+                 for sp in r['by_absorber'] if sp in mixes}
+    only = {sp: mixes[sp] for sp in dep_share}
+    only_tab = {sp: tables[sp] for sp in dep_share}
+    same = absorbed_energy_by_species(
+        z, n_tot, only, only_tab, counts, wl, F_cl, geo['climate_mu'],
+        geo['climate_beam'], edge, inc, grid_species=list(dep_share))
+    quad = absorbed_energy_by_species(
+        z, n_tot, only, only_tab, counts, wl, F_cl, geo['climate_mu'],
+        geo['climate_beam'], edge, inc, grid_species=list(mixes))
+
+    def max_rel(a, b):
+        return max(abs(a[sp]['share']/b[sp] - 1.0) if b[sp] > 0.0 else 0.0
+                   for sp in b)
+    r['absorber_survey_decomposition'] = dict(
+        identity=max_rel(same, dep_share),
+        quadrature=max((abs(quad[sp]['share']/same[sp]['share'] - 1.0)
+                        for sp in same if same[sp]['share'] > 0.0), default=0.0),
+        competition=max((abs(survey[sp]['share']/quad[sp]['share'] - 1.0)
+                         for sp in quad if quad[sp]['share'] > 0.0), default=0.0),
+        competition_He=survey['He']['share']/quad['He']['share'] - 1.0
+        if 'He' in quad and quad['He']['share'] > 0.0 else 0.0)
+    print('  absorber survey against the deposition: same intervals %.3e,'
+          ' survey intervals (quadrature) %.3e, with every species'
+          ' (competition) %.3e (He %.3e)'
+          % tuple(r['absorber_survey_decomposition'][k] for k in (
+              'identity', 'quadrature', 'competition', 'competition_He')),
+          flush=True)
+    try:
+        r['absorber_survey_excluded_share'] = excluded_absorber_share(survey)
+    except SystemExit:
+        for sp, v in sorted(survey.items(), key=lambda kv: -kv[1]['share']):
+            print('  absorber survey %-8s share %.4E (known %.4E, sum-rule'
+                  ' bound %.4E)%s%s' % (
+                sp, v['share'], v['known_share'], v['bound_share'],
+                '' if v['included'] else ' excluded',
+                '' if v['bounded'] is None else ' bounded %.2f-%.2f nm'
+                % v['bounded']), flush=True)
+        raise
+    if face is not None:
+        F_pc = wfr.transmitted_energy_flux(face, wl, F0, geo['photochem_mu'])
+        _, _, r_pc = xray_deposit_in_column(
+            z, n_tot, mix, wl, F_pc, geo['photochem_mu'], geo['photochem_beam'],
+            eta, data_dir=args.data_dir, deposit_edge_nm=edge)
+        response, check = column_response_record(r, r_pc)
+        FACE_RADIATION['response'] = response
+        r['response_check'] = check
+        r['photon_rates_photochem_beams'] = r_pc['photon_rates_response']
+        r['top_rates_photochem_beams'] = r_pc['top_rates']
+    del r['response']
+    rho = n_tot*np.asarray(pc.wrk.mubar, dtype=float)*sch.MAMU
+    per_mass = q_heat/rho
+    lnp_asc = np.log(p_dyn)[::-1]
+    pm_asc = per_mass[::-1]
+    cum = np.cumsum((q_heat*np.gradient(z))[::-1])
+    p_half = float(np.interp(0.5*cum[-1], cum, p_dyn[::-1]))/sch.BAR if cum[-1] else 0.0
+    r.update(applied=True, p_half_heat_bar=p_half,
+             eta_1keV=float(eta(1000.0)), T_e=T_top,
+             x_e=XRAY_COLUMN_ELECTRON_FRACTION, p_bar=p_dyn/sch.BAR, z=z,
+             q_abs=q_abs)
+
+    def heating(d):
+        # the shape: the heating per unit mass of the chemistry levels on
+        # the balance's nodes; the amount: the deposited direct heat per
+        # unit face area, exactly (the interpolation onto the nodes alone
+        # changes the column total, MEASURED +1.7 per cent on the He/H 1000
+        # replay), as the recombination heat above is placed
+        h = np.interp(np.log(d['p_bar']*sch.BAR), lnp_asc, pm_asc,
+                      left=0.0, right=pm_asc[-1])
+        H = d['geom'].area*d['geom'].w*h
+        H[0] = 0.0
+        if r['heat'] == 0.0:
+            return np.zeros_like(H)
+        tot = np.sum(H)
+        if not tot > 0.0:
+            sch.refuse('the column energy balance has no node where the'
+                       ' transmitted X-ray/EUV heat is deposited')
+        r['heat_interpolated_over_deposited'] = float(
+            tot/d['geom'].area[-1]/r['heat'])
+        return H*d['geom'].area[-1]*r['heat']/tot
+    return heating, r
 
 
 def mechanism_files(args, wdir):
@@ -333,7 +1794,7 @@ def mechanism_files(args, wdir):
         zahnle_rx_and_thermo_files(atoms_names=atoms, rxns_filename=rx,
                                    thermo_filename=th,
                                    remove_reaction_particles=True)
-    return rx, th, None
+    return rx, th, args.data_dir
 
 
 def model_top_radius(pc):
@@ -381,8 +1842,11 @@ def hydrogen_carrier_split(pc, counts):
 CARRIER_SHARE_TOL = 0.01
 # Re-impositions of the measured split allowed before the adapter refuses.
 CARRIER_ROUNDS = 8
-# The carrier decision of the most recent imposition (set by
-# impose_elemental_escape_flux).
+# The most recent imposition (set by impose_elemental_escape_flux): the
+# carrier decision ('split', 'H_atomic_share_used'), the stated mass fluxes
+# and atomic share it was made with ('phi_H_gs', 'phi_He_gs', 'phi_H2_gs',
+# 'f_atomic'), and 'r_top', the radius at imposition or the radius at which
+# verify_coupled_escape_flux last verified the placed BCs (None for a closed top).
 LAST_IMPOSITION = {}
 # The atomic share a carrier round imposes (key 'H'): the share of the
 # CONVERGED top.  None measures it on the composition the imposition sees;
@@ -392,7 +1856,7 @@ CARRIER_SHARE_STATED = {'H': None}
 
 
 def impose_elemental_escape_flux(pc, counts, phi_H_gs, phi_He_gs,
-                                 phi_H2_gs=None):
+                                 phi_H2_gs=None, atomic_share=None):
     """Impose the elemental escape fluxes as a flux upper boundary condition.
 
     Phi_El [g/s, outward positive] is the mass of El nuclei leaving the top
@@ -436,8 +1900,20 @@ def impose_elemental_escape_flux(pc, counts, phi_H_gs, phi_He_gs,
     the converged top and, where they differ by more than
     CARRIER_SHARE_TOL, re-imposes the measured split and re-solves.
 
-    A zero flux sets no boundary condition at all, so the closed-top
-    solution is reproduced bit for bit.
+    A zero elemental rate without a stated carrier split leaves its existing
+    upper BCs in place. The unforced template starts closed. A stated H2 rate
+    sets both H and H2 explicitly, including signed counterflow at zero net
+    hydrogen loss.
+
+    THE AREA IS THAT OF THE TOP FACE AS IT STANDS NOW.  The stated fluxes
+    are mass loss rates [g/s] through the face, and the flux densities are
+    those rates over 4 pi r_top^2 of the current grid.  Any later change of
+    the grid moves r_top. In steady_state_with_top_face_at_match the
+    condition is re-imposed at the new radius. Thermal placements rescale
+    the flux densities by the ratio of face areas in _moving_grid.py.
+    Before publication verify_coupled_escape_flux measures the BCs on the
+    actual final grid and records its radius. `atomic_share` preserves the
+    measured H/H2 split when the grid is updated.
     """
     r_top = model_top_radius(pc)
     area = 4.0*np.pi*r_top*r_top
@@ -459,9 +1935,13 @@ def impose_elemental_escape_flux(pc, counts, phi_H_gs, phi_He_gs,
     elif phi_H_gs != 0.0:
         LAST_IMPOSITION['split'] = 'column'
         phi_H = phi_H_gs/(sch.ATOMIC_WEIGHT['H']*sch.MAMU)/area
-        f_atomic = (hydrogen_carrier_split(pc, counts)
-                    if CARRIER_SHARE_STATED.get('H') is None
-                    else CARRIER_SHARE_STATED['H'])
+        if atomic_share is not None:
+            f_atomic = atomic_share
+        elif CARRIER_SHARE_STATED.get('H') is None:
+            f_atomic = hydrogen_carrier_split(pc, counts)
+        else:
+            f_atomic = CARRIER_SHARE_STATED['H']
+        LAST_IMPOSITION['f_atomic'] = f_atomic
         if f_atomic > CARRIER_SHARE_TOL:
             pc.set_upper_bc('H', bc_type='flux', flux=phi_H*f_atomic)
             pc.set_upper_bc('H2', bc_type='flux',
@@ -469,6 +1949,8 @@ def impose_elemental_escape_flux(pc, counts, phi_H_gs, phi_He_gs,
             how = ('split H/H2 by the measured nuclei share, atomic %.4f'
                    % f_atomic)
         else:
+            # A preceding carrier round may have imposed a nonzero atomic flux.
+            pc.set_upper_bc('H', bc_type='flux', flux=0.0)
             pc.set_upper_bc('H2', bc_type='flux', flux=phi_H/2.0)
             how = ('all on H2 (dominant carrier; atomic H carries %.3e of '
                    'the hydrogen nuclei at the top)' % f_atomic)
@@ -486,7 +1968,137 @@ def impose_elemental_escape_flux(pc, counts, phi_H_gs, phi_He_gs,
         imposed['He'] = phi_He
         print('  imposed elemental He escape: %.6e g/s -> %.6e nuclei/cm^2/s'
               % (phi_He_gs, phi_He))
+    LAST_IMPOSITION.update(phi_H_gs=phi_H_gs, phi_He_gs=phi_He_gs,
+                           phi_H2_gs=phi_H2_gs,
+                           r_top=(r_top if imposed else None))
+    if phi_H2_gs is not None or phi_H_gs == 0.0:
+        LAST_IMPOSITION['f_atomic'] = None
     return imposed, r_top
+
+
+def impose_escape_flux_at_current_top(pc, counts):
+    """Re-impose the escape fluxes of the most recent imposition with the
+    top-face radius of the current grid, the same stated mass fluxes and the
+    same hydrogen split (impose_elemental_escape_flux)."""
+    return impose_elemental_escape_flux(
+        pc, counts, LAST_IMPOSITION['phi_H_gs'], LAST_IMPOSITION['phi_He_gs'],
+        LAST_IMPOSITION['phi_H2_gs'],
+        atomic_share=LAST_IMPOSITION.get('f_atomic'))
+
+
+def require_flux_imposed_at_final_top(imposed, r_top):
+    """Refuse unless the escape flux was last imposed at the final top-face
+    radius r_top [cm].
+
+    The imposed numbers are flux densities: the stated mass fluxes over
+    4 pi r^2 of the face they were imposed at.  The accepted state carries
+    the stated mass fluxes only if that face is the final one, which
+    steady_state_with_top_face_at_match guarantees for every state it
+    accepts; this checks it on the state that is written.  No condition was
+    imposed when `imposed` is empty, and nothing is checked then."""
+    if not imposed:
+        return
+    r_bc = LAST_IMPOSITION.get('r_top')
+    if r_bc != r_top:
+        sch.refuse('the escape flux was last imposed at a top-face radius of'
+                   ' %r cm, but the final top face stands at %r cm, so the'
+                   ' state does not carry the stated mass fluxes'
+                   % (r_bc, r_top))
+
+
+def verify_coupled_escape_flux(pc, counts, imposed, requested, measured):
+    """Check signed carrier and elemental rates at the actual final radius.
+
+    BC readbacks use 1e-12 relative precision plus rounding for H cancellation.
+    For an open element gas_fluxes must agree to 1e-8 times max(1 g/s, gross).
+    For a closed element its finite diagnostic measures the top-cell residual.
+    Each H/He carrier without an imposed flux must retain a closed BC. Update
+    the radius only after all checks pass.
+    """
+    from lower_column.atmospheric_boundaries import imposed_boundaries
+    from lower_column.neutral_ion_forcing import FLUX_BC, VELOCITY_BC
+
+    r_top = model_top_radius(pc)
+    if not math.isfinite(r_top) or r_top <= 0.0:
+        sch.refuse('invalid radius of the final coupled escape boundary')
+    phi_h, phi_he, phi_h2 = requested
+    expected = {}
+    if phi_h2 is not None:
+        expected.update(H=phi_h-phi_h2, H2=phi_h2)
+    elif phi_h != 0.0:
+        share = LAST_IMPOSITION.get('H_atomic_share_used', math.nan)
+        if not math.isfinite(share) or not 0.0 <= share <= 1.0:
+            sch.refuse('invalid atomic-hydrogen share of the coupled escape boundary')
+        expected['H2'] = phi_h*(1.0-share)
+        if share != 0.0:
+            expected['H'] = phi_h*share
+    if phi_he != 0.0:
+        expected['He'] = phi_he
+
+    area = 4.0*math.pi*r_top*r_top
+    mh = sch.ATOMIC_WEIGHT['H']*sch.MAMU
+    mass = {'H': mh, 'H2': 2.0*mh, 'He': sch.ATOMIC_WEIGHT['He']*sch.MAMU}
+    try:
+        bc = imposed_boundaries(pc)
+    except ValueError as exc:
+        sch.refuse('invalid coupled upper boundary readback: '+str(exc))
+    names = list(pc.dat.species_names[:pc.dat.nq])
+    if set(expected).difference(names):
+        sch.refuse('the final coupled escape boundary lacks an imposed carrier')
+    realized = {'H': 0.0, 'H2': 0.0, 'He': 0.0}
+    hydrogen_gross = abs(expected.get('H', 0.0)) + abs(expected.get('H2', 0.0))
+    h_roundoff = 64.0*np.finfo(float).eps*hydrogen_gross
+    for i, sp in enumerate(names):
+        if sp not in expected and not any(counts.get(sp, {}).get(el, 0) for el in ('H', 'He')):
+            continue
+        kind = bc['upper_type'][i]
+        if sp not in expected:
+            if not ((kind == VELOCITY_BC and bc['upper_veff'][i] == 0.0) or
+                    (kind == FLUX_BC and bc['upper_flux'][i] == 0.0)):
+                sch.refuse('unexpected escape carrier at the final coupled boundary: '+sp)
+            continue
+        if kind != FLUX_BC:
+            sch.refuse('the final coupled escape boundary requires FluxBC for '+sp)
+        value = bc['upper_flux'][i]*area*mass[sp]
+        if not math.isclose(value, expected[sp], rel_tol=1.e-12,
+                            abs_tol=h_roundoff if sp == 'H' else 0.0):
+            sch.refuse('signed integrated escape differs at the final coupled boundary for '+sp)
+        realized[sp] = value
+
+    for el, stated, actual, gross in (
+            ('H', phi_h, math.fsum((realized['H'], realized['H2'])), hydrogen_gross),
+            ('He', phi_he, realized['He'], abs(phi_he))):
+        if not math.isclose(actual, stated, rel_tol=1.e-12,
+                            abs_tol=64.0*np.finfo(float).eps*gross):
+            sch.refuse('integrated elemental escape differs at the final coupled boundary for '+el)
+        # gas_fluxes reconstructs escape by subtracting native top-cell
+        # transport terms. Use the gross scale when the signed carriers cancel.
+        # With no imposed carrier flux, gas_fluxes returns the finite-volume
+        # steady-state residual times dz. The BC readbacks above establish
+        # closure; a zero net H flux with opposing carriers still has gross > 0.
+        if not math.isfinite(measured[el]) or (gross > 0.0 and not math.isclose(
+                measured[el], stated, rel_tol=0.0, abs_tol=1.e-8*max(1.0, gross))):
+            sch.refuse('measured elemental escape differs at the final coupled boundary for '+el)
+
+    LAST_IMPOSITION['r_top'] = r_top if imposed else None
+
+
+def escape_flux_state(pc, counts):
+    """One log line: the top-face radius now, the radius the boundary
+    condition was imposed with, and the stated and carried H, He and H2
+    mass fluxes [g/s] of the current solution."""
+    measured, r_now = measured_elemental_escape_flux(pc, counts)
+    _, top = pc.gas_fluxes()
+    h2 = (float(top.get('H2', 0.0))*2.0*4.0*np.pi*r_now*r_now
+          * sch.ATOMIC_WEIGHT['H']*sch.MAMU)
+    r_bc = LAST_IMPOSITION.get('r_top')
+    return ('r_top %.9e cm, imposed at %s; H stated %.9e carried %.9e, He'
+            ' stated %.9e carried %.9e, H2 stated %s carried %.9e g/s'
+            % (r_now, 'none' if r_bc is None else '%.9e cm' % r_bc,
+               LAST_IMPOSITION.get('phi_H_gs', 0.0), measured['H'],
+               LAST_IMPOSITION.get('phi_He_gs', 0.0), measured['He'],
+               'none' if LAST_IMPOSITION.get('phi_H2_gs') is None
+               else '%.9e' % LAST_IMPOSITION['phi_H2_gs'], h2))
 
 
 def measured_elemental_escape_flux(pc, counts, elements=('H', 'He')):
@@ -821,19 +2433,38 @@ def steady_state_with_top_face_at_match(pc, p_face_dyn, blocks,
     the single stall retry of `steady_state_with_stall_retry`; `solve` names
     the solve the passes follow, for the record of a retry.
 
+    THE ESCAPE FLUX FOLLOWS THE FACE.  The flux densities of the escape
+    boundary condition are the stated mass fluxes over the area of the face
+    they were imposed at (impose_elemental_escape_flux).  The face moves
+    here, and it can also have moved before these passes, in the solve
+    that ran with the TOA-pressure maintenance on.  Every pass therefore
+    compares the current top radius with the radius of the last
+    imposition, re-imposes the condition at the current radius where they
+    differ, and re-converges; a state is accepted only with the face at the
+    match AND the condition imposed at the radius it stands at, so that the
+    mass flux it carries is the stated one to the convergence of the
+    chemistry.
+
     FAILURE IS A REFUSAL: a column whose top will not settle at the match is
     not the column the matching surface needs.
     """
     from photochem import PhotoException
 
+    # Everything that can raise before the passes runs before the
+    # maintenance is disabled, so the finally below is the one place that
+    # restores it.
+    counts = species_element_counts(pc)
     maintenance = pc.var.toa_pressure_maintenance
     maintenance_enabled = bool(maintenance.enabled)
-    maintenance.enabled = False
     moves = []
+    maintenance.enabled = False
     try:
         for attempt in range(1, passes + 1):
             p_face, H = top_face_pressure(pc)
             off = float(np.log(p_face/p_face_dyn))
+            r_bc = LAST_IMPOSITION.get('r_top')
+            print('  escape flux at pass %d: %s'
+                  % (attempt, escape_flux_state(pc, counts)), flush=True)
             print('  top face pass %d: face %.6e dyn/cm2 (%+.3e in ln p from'
                   ' the match), top centre %.6e dyn/cm2 (gas pressure'
                   ' %.6e), TOA target %.6e dyn/cm2, maintenance off'
@@ -841,19 +2472,24 @@ def steady_state_with_top_face_at_match(pc, p_face_dyn, blocks,
                      float(pc.wrk.pressure[-1]),
                      float(maintenance.target_pressure)),
                   flush=True)
-            if abs(off) <= tol:
+            at_face = abs(off) <= tol
+            if at_face and (r_bc is None or r_bc == model_top_radius(pc)):
                 return p_face, attempt
-            step = H*off
-            if len(moves) >= 1 and moves[-1]*step < 0.0:
-                step *= 0.5
-            moves.append(step)
-            try:
-                pc.update_vertical_grid(
-                    TOA_alt=float(pc.var.top_atmos) + step)
-            except PhotoException as exc:
-                sch.refuse('the top face could not be moved to the matching '
-                           'level: %s' % exc)
-            maintenance.target_pressure = float(pc.wrk.pressure_hydro[-1])
+            if not at_face:
+                step = H*off
+                if len(moves) >= 1 and moves[-1]*step < 0.0:
+                    step *= 0.5
+                moves.append(step)
+                try:
+                    pc.update_vertical_grid(
+                        TOA_alt=float(pc.var.top_atmos) + step)
+                except PhotoException as exc:
+                    sch.refuse('the top face could not be moved to the '
+                               'matching level: %s' % exc)
+                maintenance.target_pressure = float(
+                    pc.wrk.pressure_hydro[-1])
+            if r_bc is not None and r_bc != model_top_radius(pc):
+                impose_escape_flux_at_current_top(pc, counts)
             give_up, reached = steady_state_with_stall_retry(
                 pc, blocks, 'top face %d after %s' % (attempt, solve))
             if give_up or not reached:
@@ -873,6 +2509,19 @@ def steady_state_with_top_face_at_match(pc, p_face_dyn, blocks,
         maintenance.enabled = maintenance_enabled
 
 
+def chemistry_temperature_pressures(args, column, res=None):
+    """Temperature knots in bar from the stored reference and conducted-heat grids."""
+    from lower_column.thermal_fixed_point import temperature_pressure_nodes
+    reference = np.asarray(column[0], dtype=float) / sch.BAR
+    match = args.p_match
+    cutoff = np.log(match) + 1.e-9
+    grids = [np.array([match]), reference[np.log(reference) > cutoff]]
+    if res is not None:
+        thermal = np.asarray(res['domain']['p_bar'])
+        grids.append(thermal[(np.log(thermal) > cutoff) & (thermal < reference[0])])
+    return temperature_pressure_nodes(*grids)[::-1]
+
+
 def chemistry_temperature_profile(args, column, res=None):
     """(P [dyn/cm^2], T [K], K_zz [cm^2/s]) deep to shallow, ending at the
     matching level, for `set_chemistry_temperature`: the reference column
@@ -880,20 +2529,10 @@ def chemistry_temperature_profile(args, column, res=None):
     solution `res` (`temperature_rise_at`) and its nodes added, so that the
     warmed layer under the match is on the profile the chemistry reads."""
     P, T, K = column
-    pm = args.p_match*sch.BAR
+    Pq = chemistry_temperature_pressures(args, column, res) * sch.BAR
+    x = np.log(Pq)
     lnP = np.log(np.asarray(P, dtype=float))
-    x = lnP[lnP > np.log(pm) + 1.0e-9]
-    if res is not None:
-        xd = np.log(res['domain']['p_bar']*sch.BAR)
-        x = np.concatenate([x, xd[(xd > np.log(pm) + 1.0e-9) &
-                                  (xd < lnP[0])]])
-    x = np.unique(np.concatenate([x, [np.log(pm)]]))
-    x = x[np.concatenate([[True], np.diff(x) > 1.0e-9])][::-1]
     Tq = np.interp(x, lnP[::-1], np.asarray(T, dtype=float)[::-1])
-    Pq = np.exp(x)
-    if np.any(np.diff(Pq) >= 0.0):
-        keep = np.concatenate([[True], np.diff(Pq) < 0.0])
-        x, Pq, Tq = x[keep], Pq[keep], Tq[keep]
     if res is not None:
         Tq = Tq + temperature_rise_at(res, Pq)
     Kq = sch.eddy_diffusion_coefficient(Pq/sch.BAR, args)
@@ -984,7 +2623,10 @@ def column_with_inserted_levels(P, T, Kzz, p_match_bar):
     T_all = np.interp(x_all, lnP[::-1], T[::-1])
     K_all = (np.interp(x_all, lnP[::-1], Kzz[::-1]) if Kzz is not None
              else None)
-    return np.exp(x_all), T_all, K_all
+    # Checkpoint identity includes the physical pressure grid. Scalar libm exp
+    # gives each log-pressure node the same rounding on both launch paths.
+    pressures = np.fromiter(map(math.exp, x_all), dtype=np.float64, count=x_all.size)
+    return pressures, T_all, K_all
 
 
 def temperature_rise_at(res, p_dyn):
@@ -1093,7 +2735,7 @@ def recombination_heating_of_inflowing_atoms(pc, args):
 
 
 def conducted_heat_column_state(pc, args, counts, emission, T_reference,
-                                p_floor_bar):
+                                p_floor_bar, native_heating=None):
     """Solve the column's temperature under the conducted flux with the
     composition the chemistry currently holds.  T_reference(p_dyn) is the
     climate temperature: the reference state, never the warmed one."""
@@ -1154,6 +2796,18 @@ def conducted_heat_column_state(pc, args, counts, emission, T_reference,
                              reference_radiative_flux=EDDY_HEAT.get(
                                  'radiative_flux'))
     chem, chem_rec = recombination_heating_of_inflowing_atoms(pc, args)
+    xray, xray_rec = xray_heating_of_column(pc, args)
+    if native_heating is not None:
+        # The direct deposition ledger still supplies the radiation response.
+        # Only the exact signed source enters the thermal equation here.
+        xray_rec['applied'] = False
+        xray = native_heating
+    if xray is not None:
+        # both are heatings held at fixed pressure: their sum is the one
+        # `chemical_heating` the balance takes
+        recomb = chem
+        chem = (xray if recomb is None
+                else (lambda d: recomb(d) + xray(d)))
     if args.column_band_transfer == 'thin':
         res = col.solve(args.conducted_heat_flux,
                         treatment=args.column_energy_treatment,
@@ -1170,6 +2824,12 @@ def conducted_heat_column_state(pc, args, counts, emission, T_reference,
                         exchange_shift_max_K=args.column_exchange_shift_max,
                         chemical_heating=chem)
     res['recombination'] = chem_rec
+    res['xray'] = xray_rec
+    if native_heating is not None:
+        from lower_column.thermal_coupling import verify_thermal_balance
+        res['thermal_balance'] = verify_thermal_balance(chb, col, res, chem)
+        res['native_thermal_rates'] = (np.array(pc.wrk.pressure_hydro)/sch.BAR,
+                                       native_heating.heating)
     return res
 
 
@@ -1294,6 +2954,22 @@ def column_heat_note(args, res):
     chem = (' plus %.4g erg/cm2/s recombination heat of the inflowing'
             ' atomic H' % rec['F_chem']) if rec.get('F_chem', 0.0) > 0.0 \
         else ''
+    xr = res.get('xray') or {}
+    if res.get('native_thermal_rates') is not None:
+        chem += ' with ion heating, neutral chemical heating and H3+ infrared cooling'
+        if 'heat_share' not in xr:
+            chem += ' (no direct deposition spectrum was evaluated)'
+        else:
+            chem += (' (direct photoelectron heat is diagnostic, replaced'
+                 ' by the native source; response heat row contains direct'
+                 ' deposition only, excluding native ion-driver/D2 heat and'
+                 ' H3+ infrared cooling)')
+    elif xr.get('applied'):
+        chem += (' plus %.4g erg/cm2/s heat of the %.4g erg/cm2/s of'
+                 ' photoionizing radiation the wind transmits (absorbed'
+                 ' %.4g, half the heat above %.3e bar)'
+                 % (xr['heat'], xr['incident'], xr['absorbed'],
+                    xr['p_half_heat_bar']))
     head = ('Column energy balance below p_match under the conducted heat'
             ' flux %.4g erg/cm2/s' % args.conducted_heat_flux) + chem
     if args.eddy_heat_transport == 'on':
@@ -1313,6 +2989,7 @@ def write_column_heat_record(args, res):
     """`conducted_heat_column.txt` beside the profile: the column solution
     on its own nodes, with the band shares, the optical depths and the
     energy budget in the header."""
+    _strict_heat_gate(args, res)
     d = res['domain']
     path = os.path.join(args.run_dir, 'conducted_heat_column.txt')
     q = res['q']
@@ -1362,6 +3039,33 @@ def write_column_heat_record(args, res):
                     ' deposited with the shape of %s; column rate x D0 over'
                     ' it %.4f\n' % (rec['F_chem'], rec['phi_in'],
                                     rec['reaction'], rec['rate_ratio']))
+        xr = res.get('xray') or {}
+        if (res.get('native_thermal_rates') is not None
+                and 'heat_share' not in xr):
+            f.write('# direct photoelectron heat: unavailable; no direct'
+                    ' deposition spectrum was evaluated\n')
+        if xr.get('applied') or 'heat_share' in xr:
+            f.write('# direct photoelectron heat: %s; response heat row is'
+                    ' direct deposition only, excluding native ion-driver/D2'
+                    ' heat and H3+ infrared cooling\n'
+                    % ('applied to the thermal equation' if xr.get('applied')
+                       else 'diagnostic, replaced by the native source'))
+            f.write('# photoionizing radiation the wind transmits (wind face'
+                    ' file): incident %.6E, absorbed %.6E, heat %.6E'
+                    ' erg/cm2/s (heat share %.4f; Spencer-Fano share at 1 keV'
+                    ' %.4f, x_e %.1e, T_e %.1f K); half the heat above %.4E'
+                    ' bar\n' % (xr['incident'], xr['absorbed'], xr['heat'],
+                                 xr['heat_share'], xr['eta_1keV'], xr['x_e'],
+                                 xr['T_e'], xr['p_half_heat_bar']))
+        if xr.get('ledger') is not None:
+            # the energy ledger of the deposition (by depth in
+            # wind_face_radiation.txt)
+            f.write('# deposition ledger [erg/cm2/s] below %.6f nm: absorbed'
+                    ' %.10E %s; closure %.3E\n'
+                    % (xr['band_nm'][1], xr['absorbed'],
+                       ' '.join('%s %.10E' % (k, xr['ledger'][k])
+                                for k in LEDGER_KEYS),
+                       xr['ledger_closure']))
         f.write('# eddy_heat_transport %s\n' % args.eddy_heat_transport)
         fl = res.get('face_fluxes_below_match')
         if fl is not None:
@@ -1406,6 +3110,12 @@ def write_column_heat_record(args, res):
             f.write('%25.17E %25.17E %25.17E %25.17E %25.17E\n'
                     % (d['p_bar'][i], d['T0'][i], res['T'][i], res['dT'][i],
                        q_nodes[i]))
+        if (res or {}).get('native_thermal_rates') is not None:
+            from lower_column.thermal_records import write_native_rates
+            write_native_rates(f, *res['native_thermal_rates'])
+            if 'final_evaluation' in res:
+                from lower_column.thermal_records import write_column_summaries
+                write_column_summaries(f, res['final_evaluation'])
     print('wrote %s' % path)
 
 
@@ -1464,7 +3174,10 @@ def profile_with_column_temperature(cols, res, args):
     p_bar = cols['p']
     mu = cols['rho']/(cols['n_tot']*sch.MAMU)
     T_ref_cols = res['T_reference_fn'](p_bar*sch.BAR)
-    T = T_ref_cols + temperature_rise_at(res, p_bar*sch.BAR)
+    if 'chemistry_temperature_at_pressure' in res:
+        T = res['chemistry_temperature_at_pressure'](p_bar)
+    else:
+        T = T_ref_cols + temperature_rise_at(res, p_bar*sch.BAR)
     cols['T'] = T
     cols['n_tot'] = p_bar*sch.BAR/(sch.KB*T)
     cols['rho'] = cols['n_tot']*mu*sch.MAMU
@@ -1502,7 +3215,8 @@ def cold_trap_note(p_bar, ratios_gas, ratios_all, p_match, sol,
     return note + '.'
 
 
-def main():
+def parse_adapter_args(argv=None):
+    """Parse the ordinary adapter arguments without scientific execution."""
     ap = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1573,7 +3287,23 @@ def main():
     ap.add_argument('--wind-dilution', type=float, default=None,
                     help='the wind\'s dayside dilution xi_w (1, 0.5 or'
                          ' 0.25; EXHALE_setup.out "Dayside dilution") for'
-                         ' --face-geometry wind')
+                         ' --face-geometry wind without a face file; with'
+                         ' --wind-face-optical-depth the file states it')
+    ap.add_argument('--wind-face-optical-depth', default=None,
+                    help='the wind\'s radial optical depth at the matching'
+                         ' face below 120.1 nm (a file whose first line is'
+                         ' "# EXHALE wind_face_optical_depth 1"; format in'
+                         ' read_wind_face_optical_depth). Given, the'
+                         ' spectrum Photochem and the climate model take is'
+                         ' attenuated by it at each model\'s own slant, and'
+                         ' the X-rays and EUV it transmits below the climate'
+                         ' model\'s first wavelength edge are deposited in'
+                         ' the column by channel, their direct heat in the'
+                         ' column energy balance (with --climate and'
+                         ' --conducted-heat-flux; ledger in'
+                         ' wind_face_radiation.txt, response record'
+                         ' wind_face_response.npz). Absent (default), the'
+                         ' spectrum is the star\'s')
     ap.add_argument('--toa', type=float, default=None,
                     help='REFUSED: the model top is the matching level'
                          ' (its top face at --p-match). Kept only to say so')
@@ -1651,7 +3381,7 @@ def main():
                     default=TOP_PRESSURE_PASSES,
                     help='largest number of re-pinned solves of the model top'
                          ' (default %d); the agreement they must reach,'
-                         ' TOP_PRESSURE_TOL, is not changed by it. A grid whose'
+                         ' TOP_FACE_TOL (1e-3 in ln p), is not changed by it. A grid whose'
                          ' top converges by alternating passes needs more of'
                          ' them' % TOP_PRESSURE_PASSES)
     ap.add_argument('--column-energy-tolerance', type=float,
@@ -1686,8 +3416,18 @@ def main():
     ap.add_argument('--workdir', default=None,
                     help='where the mechanism and flux files are written'
                          ' (default <run_dir>/photochem_work)')
-    args = ap.parse_args()
+    return ap.parse_args(argv)
 
+
+def main(observe_state=None, exact_pair_iteration=None, *, args=None, resolved_input_check=None):
+    """Run the adapter, optionally validating resolved inputs before chemistry."""
+    args = parse_adapter_args() if args is None else args
+
+    if args.wind_dilution is not None and (not np.isfinite(args.wind_dilution)
+                                         or not 0.0 < args.wind_dilution <= 1.0):
+        sch.refuse('--wind-dilution must be finite and in (0, 1]')
+    if args.wind_face_optical_depth and not getattr(args,'_trial_fingerprint',None):
+        sch.refuse('An attenuated lower boundary requires the closure trial and its evaluated wind')
     if args.p_match <= 0.0:
         sch.refuse('--p-match must be positive')
     # The model top is the matching level: above it the wind alone
@@ -1705,10 +3445,16 @@ def main():
     wdir = args.workdir or os.path.join(args.run_dir, 'photochem_work')
     os.makedirs(wdir, exist_ok=True)
     flux_file = os.path.join(wdir, 'flux_photochem.txt')
+    face = (read_wind_face_optical_depth(args.wind_face_optical_depth)
+            if args.wind_face_optical_depth else None)
     if args.face_geometry == 'wind' and args.zenith is not None:
         sch.refuse('--zenith with --face-geometry wind: the convention sets'
                    ' Photochem\'s zenith angle')
-    xi_wind = args.wind_dilution
+    if face is not None and args.wind_dilution is not None and \
+            abs(args.wind_dilution - face['dilution']) > 1e-9:
+        sch.refuse('--wind-dilution %.6g differs from the face file\'s %.6g'
+                   % (args.wind_dilution, face['dilution']))
+    xi_wind = face['dilution'] if face is not None else args.wind_dilution
     geometry = face_geometry(args.face_geometry, xi_wind,
                              48.0 if args.zenith is None else args.zenith,
                              CLIMATE_ZENITH_ANGLES)
@@ -1716,7 +3462,28 @@ def main():
     FACE_GEOMETRY.update(geometry)
     args.zenith = geometry['photochem_zenith_deg']
     climate_flux_file = flux_file
-    dilution = write_flux_file(args, flux_file)
+    face_note = ''
+    FACE_RADIATION.clear()
+    wl, F0, dilution = stellar_flux_at_planet(args)
+    if face is None:
+        write_flux_table(flux_file, wl, F0)
+        if args.climate and args.conducted_heat_flux != 0.0:
+            FACE_RADIATION.update(face=None, geometry=geometry, wl=wl, F0=F0, climate=None)
+    else:
+        means = {}
+        for model in ('photochem','climate'):
+            mu = geometry[model+'_mu']
+            flux = wfr.transmitted_energy_flux(face,wl,F0,mu)
+            means[model] = np.average(flux, axis=0, weights=np.asarray(mu)*geometry[model+'_beam'])
+        climate_flux_file = os.path.join(wdir, 'flux_climate.txt')
+        write_flux_table(flux_file,wl,means['photochem'])
+        write_flux_table(climate_flux_file,wl,means['climate'])
+        t_pc, t_cl = [np.divide(means[m], F0, out=np.ones_like(F0), where=F0>0)
+                      for m in ('photochem','climate')]
+        FACE_RADIATION.update(face=face, geometry=geometry, wl=wl, F0=F0, climate=None)
+        face_note = wind_face_attenuation_note(wl, F0, t_pc, t_cl, geometry,
+                                               face)
+        print('  ' + face_note, flush=True)
     mech, thermo, data_dir = mechanism_files(args, wdir)
     abundances = parse_abundances(args.abundances)
 
@@ -1764,11 +3531,13 @@ def main():
             EDDY_HEAT['radiative_flux'] = rcc.net_flux_function(
                 st['P_edges'], st['F_edges'])
             EDDY_HEAT['levels_dyn'] = np.asarray(st['P_dyn'], dtype=float)
+        if FACE_RADIATION:
+            FACE_RADIATION['climate'] = climate
         print('  ' + rcc.summary(climate))
         sys.stdout.flush()
         column = (climate['P_dyn'], climate['T'], None)
 
-    conducted = args.conducted_heat_flux != 0.0
+    conducted = args.conducted_heat_flux != 0.0 or face is not None
     if conducted:
         # The reference column the conducted heat is added to, on levels
         # fine enough below the match for the chemistry to see the response.
@@ -1778,15 +3547,33 @@ def main():
             P0, T0c, K0 = column
         column = column_with_inserted_levels(P0, T0c, K0, args.p_match)
 
+    if resolved_input_check is not None:
+        resolved_input_check(args, mech, thermo, data_dir, column, climate)
+
     pc, reached, truncation, toa, imposed, r_top_imposed = \
         photochemical_steady_state(args, wdir, flux_file, mech, thermo,
                                    data_dir, abundances, column=column)
 
+    if observe_state is not None:
+        observe_state('initial', pc, args, mech, thermo, None, None)
+
+    def thermal_solution(atmosphere):
+        if face is not None:
+            if exact_pair_iteration is not None:
+                return exact_pair_iteration(atmosphere, args, column, p_floor)
+            from lower_column.chemical_state import runtime as live_runtime
+            from lower_column.column_thermal_equilibrium import run_coupled_column
+            import conducted_heat_column_balance as thermal_column
+            runtime = live_runtime(atmosphere, args, mech, thermo, data_dir, flux_file, climate)
+            args._strict_thermal_required = True
+            return run_coupled_column(atmosphere, args, column, p_floor,
+                thermal_column.LTEBandEmission(), adapter=sys.modules[__name__], runtime=runtime)
+        return atmosphere, conducted_heat_iteration(atmosphere, args, column, p_floor)
+
     column_heat = None
     if conducted:
         p_floor = climate['P_trop_bar'] if climate is not None else None
-        column_heat = conducted_heat_iteration(pc, args, column, p_floor)
-        write_column_heat_record(args, column_heat)
+        pc, column_heat = thermal_solution(pc)
 
     # The hydrogen carrier split of the escape boundary condition, made
     # self-consistent: the split is decided on the composition the
@@ -1818,9 +3605,16 @@ def main():
                   % (carrier_rounds, f_now, used, CARRIER_SHARE_STATED['H']),
                   flush=True)
             if conducted:
-                column_heat = conducted_heat_iteration(pc, args, column,
-                                                       p_floor)
-                write_column_heat_record(args, column_heat)
+                if face is not None:
+                    # This carrier split changes the physical upper boundary.
+                    # Recreate the reference column so its actual native BCs
+                    # receive the new split before the matched thermal solve.
+                    from lower_column.neutral_ion_forcing import release_forcing
+                    release_forcing(pc)
+                    pc, reached, truncation, toa, imposed, r_top_imposed = \
+                        photochemical_steady_state(args, wdir, flux_file, mech, thermo,
+                                                   data_dir, abundances, column=column)
+                pc, column_heat = thermal_solution(pc)
             else:
                 ref = column if column is not None else \
                     read_tp_file(args.tp_file, args.p_unit)
@@ -1862,16 +3656,13 @@ def main():
             flux_note += ('; the measured carrier split was re-imposed in %d'
                           ' round(s), atomic share of the boundary condition'
                           ' %.4e' % (carrier_rounds, used))
-    if imposed and abs(r_top/r_top_imposed - 1.0) > 5.0e-3:
-        # The imposed number is a flux DENSITY; the grid the solver settles
-        # on need not be the grid it started from, so the mass flux the
-        # boundary condition represents moves with the top radius.  Say so
-        # rather than let the driver read the difference as a residual.
-        flux_note += ('; the model top moved from %.6e to %.6e cm while '
-                      'solving, so the imposed mass flux moved with its '
-                      'area' % (r_top_imposed, r_top))
-        print('  NOTE: model top moved %.6e -> %.6e cm'
-              % (r_top_imposed, r_top))
+    if face is not None and column_heat is not None:
+        verify_coupled_escape_flux(pc, counts, imposed,
+            (args.trial_flux_H, args.trial_flux_He, args.trial_flux_H2), measured)
+    else:
+        require_flux_imposed_at_final_top(imposed, r_top)
+    if column_heat is not None:
+        write_column_heat_record(args, column_heat)
     nparticles = int(pc.dat.np)
     particles = set(list(pc.dat.species_names)[:nparticles])
 
@@ -1955,10 +3746,12 @@ def main():
     if args.trial_flux_H2 is not None:
         fp.update(trial_flux_H2=args.trial_flux_H2)
     # Only off the defaults, so that a run without them keeps its
-    # solution_id: the face convention names a different stellar energy
-    # per unit area.
+    # solution_id: the face convention and the wind's face file name a
+    # different spectrum and a different column heating.
     if args.face_geometry != 'per_model':
         fp.update(face_geometry=args.face_geometry, wind_dilution=xi_wind)
+    if face is not None:
+        fp.update(wind_face_optical_depth_sha=face['sha'])
     if args.kzz_power is not None:
         # Only when it is in use: a fingerprint entry that is always present
         # would move the solution_id of every constant-K_zz run.
@@ -1994,6 +3787,11 @@ def main():
         version = 'photochem %s' % photochem.__version__
     except Exception:
         version = 'photochem (version unknown)'
+    if face is not None:
+        _strict_heat_gate(args,column_heat)
+        proof = column_heat['strict_proof']
+        fp.update(trial_fingerprint=args._trial_fingerprint, final_state_sha256=proof['state_hash'],
+                  held_sha256=proof['held_hash'],fresh_sha256=proof['fresh_hash'])
     fp['source_version'] = version
 
     notes = 'F_H and F_He columns are the STATED trial fluxes; the header ' \
@@ -2008,12 +3806,13 @@ def main():
     notes += ' ' + truncation
     if column_heat is not None:
         notes += ' ' + column_heat_note(args, column_heat)
-    if args.face_geometry != 'per_model':
+    if face is not None or args.face_geometry != 'per_model':
         # The notes line is cut at the 1000 characters the EXHALE reader
         # holds (lower_profile_schema.write_profile), and the schema writes
-        # only the header keys it knows: the record of the face geometry
+        # only the header keys it knows: the record of the face radiation
         # goes to its own file beside the profile.
-        write_face_radiation_record(args, geometry, xi_wind)
+        write_face_radiation_record(args, geometry, xi_wind, face, face_note,
+                                    column_heat)
     p_face, _ = top_face_pressure(pc)
     notes += (' Model top: the top face at %.6e bar (%+.2e in ln p from the'
               ' matching level), the state at the match continued from the'
@@ -2034,6 +3833,11 @@ def main():
         measured_flux_H=measured['H'], measured_flux_He=measured['He'],
         iteration=args.iteration, reached_steady_state=bool(reached),
         notes=notes.strip())
+    # what the column's stellar spectrum was attenuated by (user-approved
+    # key; written with and without a face file)
+    if observe_state is not None:
+        observe_state('final', pc, args, mech, thermo, header['solution_id'], column_heat)
+    header['stellar_flux_attenuation'] = wfr.attenuation_statement(face)
     if steady_state_retries(pc):
         # the passes that reached their steady state only on the single
         # retry from the stalled state (steady_state_with_stall_retry)
@@ -2071,6 +3875,35 @@ def main():
             if el != 'H'}
     sch.write_handoff(args, cols, header, order, element_input=want,
                element_measured=deepest)
+    if FACE_RADIATION.get('response') is not None:
+        # the response of the consumed column to the face flux, for the
+        # closure's radiation residual (wind_face_response.py)
+        resp = dict(FACE_RADIATION['response'],
+                    format_version=wfr.RESPONSE_RECORD_FORMAT,
+                    consumed_face_sha256=face['sha'],
+                    lower_profile_solution_id=header['solution_id'],
+                    stellar_spectrum_sha256=sch.sha256_file(
+                        args.stellar_flux),
+                    incident_energy_flux=FACE_RADIATION['F0'][
+                        FACE_RADIATION['wl'] < WIND_FACE_TAU_LAMBDA_MAX_NM])
+        print('wrote %s' % wfr.write_response_record(args.run_dir, resp))
+
+    return column_heat,header['solution_id']
+
+
+def _strict_heat_gate(args, record):
+    if (getattr(args, '_strict_thermal_required', False)
+            or isinstance(record, dict) and ('strict_proof' in record
+                or record.get('schema') == 'work-guess-v1' or record.get('mode') == 'work')):
+        from lower_column.thermal_records import require_publishable_heat
+        proof = require_publishable_heat(record)
+        confirmation = record.get('outer_confirmation', {})
+        if (confirmation.get('independent') is not True or confirmation.get('state_hash') != proof['state_hash']
+                or not 0 <= confirmation.get('residual_K', np.inf) <= 1.
+                or not 0 <= confirmation.get('shell_power_difference', np.inf) <= .05
+                or not abs(confirmation.get('thermal_energy_residual', np.inf)) <= 1e-6):
+            from lower_column.thermal_fixed_point import FatalEvaluationError
+            raise FatalEvaluationError('Independent strict thermal confirmation is required')
 
 
 if __name__ == '__main__':

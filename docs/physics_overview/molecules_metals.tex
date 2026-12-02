@@ -766,8 +766,9 @@ the column (\texttt{heat\_conducted\_into\_lower\_atmosphere},
 \texttt{EXHALE\_resolved.out} (\texttt{base\_conductive\_flux\_cgs},
 \texttt{base\_conduction\_T\_bath\_K}, \texttt{base\_conduction\_T\_cell1\_K};
 \texttt{base\_conduction\_state unmeasured} before a state has been
-certified). With the closure key \texttt{energy\_coupling} (default false)
-the coupling becomes two-way in energy as well as in the elemental fluxes:
+certified). With the closure key \texttt{energy\_coupling} (default: the
+value of \texttt{wind\_attenuated\_starlight}, below, so true unless that key
+is false) the coupling becomes two-way in energy as well as in the elemental fluxes:
 $F_{\rm cond}$ is a third fixed-point variable, the next chemistry solve
 takes the damped value $F^{(k+1)} = F^{(k)} + \omega_E(F_{\rm meas}^{(k)} -
 F^{(k)})$ ($\omega_E = 0.5$, \texttt{energy\_coupling\_omega}) as
@@ -871,6 +872,122 @@ H\,+\,H\,(+M)\,$\to$\,H$_2$ rate per unit mass, normalized to $F_{\rm chem}$
 \texttt{conducted\_heat\_column.txt} and the profile header,
 \texttt{recombination\_heat\_flux\_cgs}). An outflow of atoms carries no such
 term: its dissociation was charged in the wind.
+
+\paragraph{Starlight through the wind.} The column below the matching level
+receives the stellar spectrum after the wind above it has absorbed part of
+it. With the closure key \texttt{wind\_attenuated\_starlight} (default
+true; it requires \texttt{energy\_coupling} and the solved climate column,
+\texttt{-{}-climate}, and the closure refuses either omission) iteration $k$
+of the closure hands the chemistry the optical depth of wind $k-1$ (of the
+evaluated seed at $k=0$) as \texttt{-{}-wind-face-optical-depth}. Every
+equilibrium write of the \texttt{Hydro\_ioniz.txt}/\texttt{Ion\_species.txt}
+pair also writes \texttt{wind\_face\_optical\_depth.txt}
+(\texttt{wind\_face\_optical\_depth.f90}): the radial continuum optical
+depth from the outer face of the domain down to the base face,
+\begin{equation}
+\tau(\lambda) = \sum_s N_s\,\sigma_s(hc/\lambda) + N_e\sigma_{\rm T},
+\qquad N_s = \sum_{j=1}^{N} n_s(j)\,\Delta r_j,
+\label{eq:mol:windfacetau}
+\end{equation}
+with the wind's own column rule and its own cross sections (H\,{\sc i},
+He\,{\sc i} $1^1$S, He\,{\sc ii} and He\,$2^3$S of the run's opacity model,
+the H$_2$ photoabsorption continuum above its threshold, every photoionized
+metal stage the run carries, Thomson scattering on the free electrons), in
+1192 bins of 0.1\,nm centered from 0.9 to 120.0\,nm and a last bin ending at
+120.1\,nm, $\tau$ taken at the bin center. The H$_2$ Lyman and Werner lines
+are not binned: the file states the H$_2$ column in temperature layers (cells
+grouped by $\lfloor\ln T/\ln1.5\rfloor$, each with its column-weighted
+temperature), and the reader evaluates the lines layer by layer. Not
+included: the molecular ions, the oxygen carriers (the wind has no continuum
+cross section for them over these bins), the H\,{\sc i} Lyman-series lines and
+the He\,{\sc i} resonance lines $1s^2$--$1snp$, which therefore reach the
+column unattenuated in this treatment. The chemistry
+(\texttt{photochem\_to\_lower\_profile.py}) attenuates the spectrum
+Photochem and the climate column take, each at its own slant, and deposits
+the X-rays and EUV the wind transmits below the climate model's first
+wavelength edge in the column by channel.
+
+\emph{A face is valid only as the statement of the run that wrote it.} The
+writer removes the face of its previous write before writing, publishes the
+new file by renaming a complete partial file, names in its header the
+\texttt{Hydro\_ioniz.txt}/\texttt{Ion\_species.txt} pair it was computed from
+by their checksums as written, and ends with either the line
+``\texttt{(wind\_face\_optical\_depth) wrote}'' or a line beginning
+``\texttt{NO VALID FACE FILE FOR THIS STATE}'' (a nonfinite or negative
+depth, an invalid H$_2$ layer, a failed write or removal); the run continues
+in either case. A consumer (\texttt{wind\_face\_state.py}) therefore takes the
+last such statement of the log of the EXHALE process that wrote the face,
+recomputes the checksums of the pair, and refuses a face that is absent, has
+a partial file beside it, names another pair, or whose last statement is not
+``wrote''. The closure binds that log and the lower-atmosphere profile the
+wind consumed by SHA-256 in \texttt{wind\_face\_log.txt}: on the
+\texttt{march} route the log is that of the accepted final chunk, on the
+\texttt{jfnk} route that of the stationary evaluation that wrote the state
+and the face last.
+
+\emph{Radiation residual.} After wind $k$ has run on the column, the closure
+computes the spectrum it transmits at the face and compares it with the
+spectrum the column consumed, on the response weights $W$ frozen from the
+consumed column (absorption, heating and photodissociation responses of the
+column, \texttt{wind\_face\_response.npz}; \texttt{radiation\_response.py}),
+by the weighted $L_1$ difference that cannot cancel between wavelengths,
+\begin{equation}
+\epsilon_{\rm rad} = \max_W
+\frac{\sum W\,|F_{\rm new}-F_{\rm used}|}
+     {\max\left(\sum W F_{\rm used},\,\sum W F_{\rm new}\right)}
+\label{eq:mol:epsrad}
+\end{equation}
+(\texttt{transmitted\_radiation.py}; zero where both weighted fluxes vanish,
+one where one of them does), and convergence of the closure requires
+$\epsilon_{\rm rad}\le{\rm tol}$ beside the elemental, hydrogen-split,
+conducted-flux and $T_{\rm match}$ conditions above. With
+\texttt{wind\_attenuated\_starlight} false no face is passed and the column
+takes the star's spectrum.
+
+\paragraph{The thermal equilibrium of the column under the attenuated
+starlight.} With a wind face the conducted flux, the recombination heat and
+the radiation the column absorbs are balanced by
+\texttt{lower\_column/column\_thermal\_equilibrium.py}
+(\texttt{run\_coupled\_column}) in place of the alternation of the previous
+paragraphs. At a trial temperature profile $T(p)$ it solves two Photochem
+columns at identical physical inputs, a control and a forced one; in the
+forced column the source of the ion chemistry that the transmitted ionizing
+radiation drives (photoelectrons degraded by the Spencer--Fano method, the
+ion reactions of the column's driver network) is installed as a held
+tendency. The heating at each pressure is
+\begin{equation}
+q = q_{\rm ion} + \Delta R - \Delta S_{\rm UV} - q_{\rm H_3^+},
+\label{eq:mol:columnsource}
+\end{equation}
+$q_{\rm ion}$ the heat of the ion driver, $\Delta R$ and $\Delta S_{\rm UV}$
+the chemical energy released and the ultraviolet energy stored, each as
+forced minus control ($\Delta R-\Delta S_{\rm UV}$ the net neutral-chemical
+response), and $q_{\rm H_3^+}=n({\rm H_3^+})\,4\pi W(T)\,s(T,n_{\rm H_2})$ the
+optically thin H$_3^+$ infrared loss with the departure factor of
+\citet[Table~6]{Miller2013} (\texttt{h3p\_ir\_loss.py}, the definition of
+\texttt{h3p\_cooling.f90}; the LTE value is recorded as a diagnostic). It
+replaces the direct X-ray heating, whose ledger is kept only for the
+radiation response, and enters \eqref{eq:mol:columnbalance} through the
+spherical shell powers of the native layers, assigned to the thermal grid by
+column mass (\texttt{thermal\_shell\_power.py}). The balance returns $T^*(p)$,
+and the outer iteration seeks $T^*=T$: the chemistry of each trial is solved
+on a hydrostatically placed grid whose top face is at $p_{\rm match}$ (native
+temperatures within 1\,K of the trial profile and the face within $10^{-3}$
+in $\ln p$), the residual is the undamped $\max|T^*-T|$ over the union of the
+nodes, the step is damped (a full step above a residual of 2\,K, a half step
+at or below it, halved at each rejected trial down to $1/16$), and every
+thermal solve must close its energy budget to $10^{-6}$ relative. A trial at
+or below 1\,K is accepted only after an independent confirmation, a fresh
+evaluation at the undamped solution whose residual is again at most 1\,K and
+whose shell heating differs from the accepted one by at most 5 percent; at
+most 100 evaluations and 12\,h of wall time are spent, and a column that is
+not confirmed is not published. Saved chemistry pairs and trial states of an
+earlier attempt with the same physical inputs
+(\texttt{thermal\_restarts/<trial fingerprint>/}) are used only as numerical
+starting guesses: the evaluations and the confirmation are repeated. The
+column's profile, \texttt{base.inp} and heat records are published together,
+with a completion record written last, and the closure launches a wind only on
+a column whose completion record verifies.
 
 \subsection{Trace metals}
 \label{sec:mol:metals}

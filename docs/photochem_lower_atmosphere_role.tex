@@ -1,0 +1,981 @@
+%% The lower-atmosphere calculation (Photochem) and its coupling to EXHALE v1.30.
+%% Author: Kwang-Il Seon
+\documentclass[english,a4paper]{my_memo}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{url}
+\urlstyle{tt}
+\usepackage[authoryear,round]{natbib}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{babel}
+\sloppy
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\pM}{p_{\rm m}}
+\newcommand{\Tm}{T_{\rm m}}
+\newcommand{\Fc}{F_{\rm cond}}
+\newcommand{\Kzz}{K_{zz}}
+\newcommand{\tabfont}{\linespread{1.0}\fontsize{8}{9.6}\selectfont\renewcommand{\arraystretch}{1.0}}
+\begin{document}
+
+\title{The lower atmosphere in EXHALE v1.30: the role of Photochem}
+\author{Kwang-Il Seon}
+\maketitle
+
+\noindent This note explains what the lower-atmosphere calculation of EXHALE
+v1.30 computes, what it receives from the escape wind, what it hands back,
+and how the two are made consistent. It is written for a reader who knows
+atmospheric escape but not this code. Every statement about what the code does
+is taken from the source; the routines are listed in Appendix~\ref{app:where}.
+The detailed equations of the coupling are in Sect.~6.7 of
+\texttt{EXHALE\_physics\_and\_algorithms.pdf}; this note does not repeat their
+derivations. Numbers marked as \emph{example} are read from one handoff of
+the LHS~1140\,b column at a deep helium-to-hydrogen ratio He/H\,$=10^4$, an
+almost pure helium atmosphere, in
+\path{LHS1140b/models/ew_jfnk_photochem093_20261117/trial_0022/k01/}
+(\texttt{lower\_atmosphere\_profile.dat}, \texttt{conducted\_heat\_column.txt},
+\texttt{wind\_face\_radiation.txt}, \texttt{adapter.log},
+\texttt{output/EXHALE\_resolved.out}) and the trial's
+\texttt{closure\_history.txt} and \texttt{closure.log}. They illustrate the
+content of the files; they are not representative of a hydrogen-dominated
+atmosphere. The example closure ran without the wind's optical depth, the
+route the closure key \texttt{wind\_attenuated\_starlight}~$=$~false keeps
+(Sect.~\ref{sec:star}); its numbers are those of that route.
+
+% ======================================================================
+\section{Why a lower-atmosphere calculation}
+% ======================================================================
+EXHALE solves the escaping wind above a base level. Like the escape model of
+\citet[Sect.~2.5]{Koskinen2022}, whose lower boundary is at $10^{-6}$\,bar
+with temperature, radius and composition taken from their lower and middle
+atmosphere models, the EXHALE base used here is the matching level
+$\pM=1\,\mu$bar. Five properties of that level belong to the atmosphere
+below it and cannot be derived from the wind:
+\begin{enumerate}\itemsep1pt
+\item its temperature $\Tm$, which sets the base pressure scale height and the
+  base density through $n_0 = \pM/(k_B \Tm\,\hat n_{\rm bc})$, with
+  $\hat n_{\rm bc}$ the base particles per H+He nucleus;
+\item its radius $r_{\rm m}$, the radius of the wind's first face;
+\item the partition of hydrogen between H$_2$ and H, which sets the mean
+  particle mass and the composition of the gas entering the wind;
+\item the elemental ratios He/H and El/H (C, N, O, \ldots), the reservoirs
+  the wind draws from, after diffusive separation and condensation below;
+\item the eddy coefficient $\Kzz$, which places the homopause.
+\end{enumerate}
+Without a lower-atmosphere calculation these are inputs: the temperature
+and planet radius of \texttt{input.inp}, a scalar \texttt{base.inp} or the
+chemical-equilibrium fit \texttt{q\_h2\_equilibrium} for the H$_2$ fraction
+(\texttt{h2\_mixing\_ratio\_base}, \texttt{composition.f90}), elemental ratios
+from \texttt{input.inp} and \texttt{metals.inp}, and a constant
+\texttt{He\_Kzz}. The calculation described here replaces all five by the
+solution of a column that is losing to the wind what the wind carries away
+and that is heated by what the wind conducts into it.
+
+% ======================================================================
+\section{Overview and notation}
+% ======================================================================
+Figure~\ref{fig:schematic} shows the two regions. The \emph{adapter}
+\texttt{src/utils/photochem\_to\_lower\_profile.py} runs three upstream
+components of Photochem v0.9.3, cited as its authors ask
+\citep{Wogan2023,Wogan2024}, with the EXHALE corrections of
+\texttt{src/utils/photochem\_exhale.patch}, and adds an energy balance of its
+own; it writes \texttt{lower\_atmosphere\_profile.dat} and a provenance-only
+\texttt{base.inp}. EXHALE reads the profile through the input key
+\texttt{Lower atmosphere profile:}. The driver
+\texttt{src/utils/element\_flux\_closure.py} runs the adapter and the wind in
+turn until the quantities exchanged across the matching surface agree.
+
+\begin{figure}[htbp]\centering\linespread{1.0}\selectfont
+\begin{tikzpicture}[font=\small,
+  box/.style={draw, rounded corners=2pt, align=left, inner sep=5pt,
+              text width=5.6cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+\node[box, anchor=south] (wind) at (0,1.5)
+  {\textbf{Escape wind (EXHALE, Fortran)}\\[2pt]
+   $r \ge r_{\rm m}$: hydrodynamics, photoionization,
+   heating and cooling, H/He diffusion,
+   molecular carriers, conduction};
+\node[box, anchor=north] (col) at (0,0.5)
+  {\textbf{Lower column (adapter, Python)}\\[2pt]
+   clima: radiative--convective $T_0(p)$\\
+   Equilibrate: Gibbs equilibrium at $p_{\rm deep}$\\
+   Photochem: kinetics and transport, steady\\
+   column energy balance under $\Fc$\\[2pt]
+   $p_{\rm deep}\ (20\ {\rm bar}) \ge p \ge \pM$};
+\draw[very thick, dashed] (-7.2,1.0) -- (7.2,1.0);
+\node[anchor=north west, font=\footnotesize, align=left] at (3.45,0.9)
+  {matching surface\\ $p=\pM=1\,\mu$bar, $r=r_{\rm m}$\\
+   wind base face $=$ chemistry top face};
+\draw[arr] (-3.3,2.6) -- (-3.3,-0.6);
+\node[anchor=east, font=\footnotesize, align=right] at (-3.4,-0.1)
+  {$\Phi_{\rm H}$, $\Phi_{\rm He}$, $\Phi_{\rm H_2}$\\ $\Fc$, $\xi_w$};
+\draw[arr] (3.3,-0.6) -- (3.3,2.6);
+\node[anchor=west, font=\footnotesize, align=left] at (3.4,2.1)
+  {$T(p)$, $r(p)$, $\Kzz(p)$\\ $q_{\rm H_2}$, $q_{\rm H}$, $n_{\rm tot}$, $\rho$\\
+   $X_{\rm He}$, $X_{\rm El}$, $\pM$};
+\end{tikzpicture}
+\caption{The two regions and the quantities exchanged across the matching
+surface. Left arrow: what the wind passes down (Table~\ref{tab:down}).
+Right arrow: what the profile hands up (Tables~\ref{tab:cols} and
+\ref{tab:head}). By default the closure also passes the wind's optical
+depth above the face, and the column receives the starlight the wind
+transmits (Sect.~\ref{sec:star}).}
+\label{fig:schematic}
+\end{figure}
+
+Symbols used throughout: $\pM$ the matching pressure; $\Tm$, $r_{\rm m}$ the
+temperature and radius there; $q_X$ the volume mixing ratio of species $X$;
+$X_{\rm El}=n_{\rm El}/n_{\rm H}$ the El/H ratio of nuclei summed over every
+gas-phase carrier; $\Phi_{\rm El}$ [g\,s$^{-1}$] the mass flux of El nuclei
+through the matching surface, outward positive; $\Phi_{\rm H_2}$ the part of
+$\Phi_{\rm H}$ carried by H$_2$ (hydrogen-nucleus mass); $\Fc$
+[erg\,cm$^{-2}$\,s$^{-1}$] the heat the wind conducts into the column,
+positive downward; $\xi_w$ the wind's dayside dilution (1, 1/2 or 1/4,
+\texttt{dayside\_dilution} of \texttt{parameters.f90}); $T_0(p)$ the climate
+(reference) temperature; $f_{\rm H}$ the atomic share of the hydrogen nuclei
+at the match and $x_2=1-f_{\rm H}$.
+
+% ======================================================================
+\section{The three upstream components}
+% ======================================================================
+\subsection{Radiative--convective column (clima)}
+\texttt{radiative\_convective\_column.py} drives clima's
+\texttt{AdiabatClimate}: a multispecies pseudoadiabat \citep{Graham2021}
+carried upward from a deep boundary $p_{\rm deep}$ (\texttt{--climate-p-deep},
+20\,bar in the example) and joined to an isothermal stratosphere, with
+correlated-$k$ gas opacities of H$_2$O, CH$_4$, CO$_2$, CO and NH$_3$,
+collision-induced absorption, Rayleigh scattering and the MT\_CKD water
+continuum (settings file in \texttt{photochem\_work/}). Two unknowns are
+solved for (\texttt{clima\_adiabat.f90}, with \texttt{solve\_for\_T\_trop} on):
+the deep temperature $T_{\rm deep}$ such that the absorbed stellar flux equals
+the outgoing longwave flux at the top (no internal heat flux: clima's
+\texttt{surface\_heat\_flow} is zero and the adapter does not set it), and the
+stratospheric temperature, set equal to the radiative skin temperature
+$T_{\rm eq}\,2^{-1/4}$ of the absorbed stellar flux. The tropopause is where
+the adiabat meets that isotherm, and the saturation of water there is the
+cold trap. The column spans $p_{\rm deep}$ to $10^{-8}$\,bar on 60 layers by
+default; only its part below $\pM$ is used. Example: $T_{\rm deep}=343.2$\,K
+at 20\,bar, tropopause 6.656\,bar at 221.0\,K, background gas He.
+
+\subsection{Chemical equilibrium (Equilibrate)}
+Equilibrate is the Chemical Equilibrium with Applications method of
+\citet{GordonMcBride1994}: minimization of the Gibbs free energy of an
+ideal-gas mixture, with condensed species allowed, at given $(p,T)$ and
+elemental vector (\texttt{equilibrate\_cea.f90}). It is used twice.
+(i)~The climate column needs a deep composition before any chemistry has run:
+\texttt{deep\_temperature\_in\_chemical\_equilibrium} solves the fixed point
+$T_{\rm deep}=T_{\rm clima}\bigl(T_{\rm deep};x_{\rm eq}(p_{\rm deep},
+T_{\rm deep})\bigr)$ by a bracketed root, and maps the equilibrium onto the
+eight carriers clima has opacities for (H$_2$, He, H$_2$O, CH$_4$, CO$_2$, CO,
+N$_2$, NH$_3$) by the least relative change that keeps the El/H ratios to
+$10^{-6}$; more than $10^{-6}$ of the mixture outside those carriers is
+refused. (ii)~The gas-giant class initializes the photochemical column with the
+equilibrium composition along $T(p)$ (\texttt{composition\_at\_metallicity},
+\texttt{gasgiants.py}), with an elemental closure check at each level added by
+the EXHALE patch. The equilibrium composition is a starting state and a lower
+boundary value, not the answer handed to the wind.
+
+\subsection{Photochemical kinetics with transport (Photochem)}
+\label{sec:photochem}
+The adapter drives \texttt{EvoAtmosphereGasGiant}
+(\texttt{photochem/extensions/gasgiants.py}) to a steady state. The model
+integrates, for every long-lived species $i$, the one-dimensional continuity
+equation on 100 layers uniform in altitude (\texttt{photochem\_evoatmosphere\_rhs.f90}),
+\begin{equation}
+\frac{\partial n_i}{\partial t} = P_i - L_i - \frac{\partial \phi_i}{\partial z},
+\qquad
+\phi_i = -\Kzz\, n\,\frac{\partial f_i}{\partial z} + \phi_i^{\rm mol},
+\label{eq:pc}
+\end{equation}
+with $f_i=n_i/n$, $P_i$ and $L_i$ the chemical and photochemical production
+and loss, and $\phi_i^{\rm mol}$ molecular diffusion relative to the
+background, which drives each species toward its own scale height. The
+binary-diffusion parameter is the one the gas-giant class sets,
+$b_i = 3.64\times10^{-5}\,T^{0.75}\times7.3439\times10^{21}
+(2.01594/m_i)^{1/2}$\,cm$^{-1}$\,s$^{-1}$ ($m_i$ in amu;
+\texttt{custom\_binary\_diffusion\_fcn}). The network is the Zahnle set
+restricted to the atoms H, He, N, O and C (\texttt{--atoms}; example: 87
+species, 553 reactions in the generated mechanism file), with saturation
+particles such as H$_2$O cloud that apply the cold trap. Abundances are the
+Lodders (2009) vector written in the adapter (\texttt{SOLAR\_ABUNDANCES}) with
+overrides from \texttt{--abundances} (example: He$=10^4$, i.e.\ deep
+He/H$=10^4$).
+
+\emph{Temperature and $\Kzz$} are not solved by Photochem: they are given as a
+persistent $T(p)$, $\Kzz(p)$ remapped at every right-hand-side evaluation
+(\texttt{set\_chemistry\_temperature}). $T(p)$ is the climate column plus the
+rise of the column energy balance (Sect.~\ref{sec:energy}); $\Kzz$ is
+\texttt{--kzz-const} (example $10^9$\,cm$^2$\,s$^{-1}$) or the power law
+$\Kzz = K_{\rm ref}(p/p_{\rm ref})^{-\alpha}$ (\texttt{--kzz-power}).
+
+\emph{Boundary conditions.} At the bottom every gas species with an
+equilibrium abundance is held at its equilibrium partial pressure; any other
+gas takes a deposition velocity $\Kzz/H$ (Photochem's \texttt{Moses} type);
+particles have zero deposition velocity (\texttt{\_initialize\_atmosphere}).
+Because the bottom partial pressures are fixed, whatever the top loses is
+resupplied through the bottom at steady state. At the top every species has
+zero flux except H$_2$, H and He, which carry the imposed escape fluxes of
+Sect.~\ref{sec:fluxbc}. The bottom lies at the deepest estimated quench level
+times \texttt{--boa-pressure-factor}; for a column too cold to quench inside
+it the factor is 1 and the bottom is the deepest level of the climate grid.
+
+\emph{Steady state} is Photochem's own test: the largest relative change of
+any mixing ratio above $10^{-10}$ between $t/2$ and $t$ below 0.01 and its
+rate below $10^{-6}$\,s$^{-1}$, or $t\ge10^{17}$\,s. Each pass has a budget of
+100\,\texttt{--blocks} steps; a pass that stalls is integrated once more from
+its stalled state at relative tolerance $10^{-4}$ and accepted only under the
+same tests; a second stall is a refusal.
+
+\subsection{Stellar spectrum and geometry at the matching face}
+\label{sec:star}
+Photochem and clima read the stellar spectrum at the planet
+(\texttt{--stellar-flux}, diluted by $(R_*/a)^2$ unless
+\texttt{--flux-at-planet}). With \texttt{--face-geometry wind} (the default)
+both take the stellar energy per unit horizontal area that the wind takes,
+$\xi_w F$ (\texttt{face\_geometry}): for $\xi_w=1$ the substellar ray, Photochem
+at $\mu=1$ with diurnal factor 1, and clima's zenith quadrature collapsed onto
+$\mu=1$ with its fixed diurnal factor 0.5 undone by a photon scale of 2
+(example, \texttt{wind\_face\_radiation.txt}); for $\xi_w=1/2$ or $1/4$ a
+hemisphere or planet average, Photochem at the insolation-weighted
+$\mu=2/3$.
+
+\texttt{--wind-face-optical-depth} attenuates the spectrum below 120.1\,nm
+by the wind's radial continuum and H$_2$ Lyman--Werner line optical depth at
+each model's own slant. The wind writes that file
+(\texttt{wind\_face\_optical\_depth.txt}, from
+\texttt{wind\_face\_optical\_depth.f90}) beside every equilibrium state pair
+it writes: the continuum optical depth from
+its outer face down to the base face in 0.1\,nm bins from 0.85 to 120.1\,nm
+(H\,\textsc{i}, He\,\textsc{i}, He\,\textsc{ii}, He\,$2^3$S, the H$_2$
+continuum, every photoionized metal stage, Thomson scattering), and the H$_2$
+column in temperature layers, from which the reader evaluates the Lyman and
+Werner lines. The H\,\textsc{i} Lyman-series lines (Ly$\alpha$ lies above
+120.1\,nm) and the He\,\textsc{i} resonance lines are not in the file and
+reach the column unattenuated. With the closure key
+\texttt{wind\_attenuated\_starlight} (default true; it requires the energy
+coupling and the solved climate column) iteration $k$ of the closure passes
+the face of wind $k-1$, after checking that it names the saved state pair
+and the profile that wind consumed (\texttt{wind\_face\_state.py}). The
+column temperature is then solved in thermal equilibrium with the radiation
+it absorbs (Sect.~\ref{sec:energy}). With the key false no face is passed:
+the column receives the stellar spectrum as it arrives at the planet and no
+deposition heating, the route of the example. Section~\ref{sec:windabs}
+measures what that omission does.
+
+% ======================================================================
+\section{What EXHALE adds on top of Photochem}
+% ======================================================================
+\subsection{The model top is the matching surface}
+Above $\pM$ the gas is the wind's: EXHALE alone gives $T$, $r$ and the
+hydrogen partition there. The chemistry column therefore ends with its top
+\emph{face} at $\pM$, where the escape fluxes cross
+(\texttt{steady\_state\_with\_top\_face\_at\_match}). Photochem lays out its
+levels uniformly in altitude, so the altitude of the top face fixes every
+level, while the converged composition moves the pressure at fixed altitude.
+The adapter measures the face pressure, moves the face by
+$H\ln(p_{\rm face}/\pM)$ (halved after a change of sign), re-converges, and
+repeats until the face is at $\pM$ to $10^{-3}$ in $\ln p$, within
+\texttt{--top-pressure-passes} passes (example: 4 passes after each
+re-solve, final offset $1.8\times10^{-4}$). The state at the face is continued
+from the two top cell centers, linearly in $\ln p$ (logarithmically for
+mixing and element ratios), with $n_{\rm tot}=p/k_BT$ recomputed
+(\texttt{level\_at\_top\_face}).
+
+\subsection{Imposed elemental escape fluxes and the hydrogen split}
+\label{sec:fluxbc}
+The trial fluxes become a flux upper boundary condition
+(\texttt{impose\_elemental\_escape\_flux}):
+\begin{equation}
+\phi_{\rm He}=\frac{\Phi_{\rm He}}{m_{\rm He}\,4\pi r_{\rm top}^2},\qquad
+\phi_{\rm H_2}=\frac{\Phi_{\rm H_2}}{2m_{\rm H}\,4\pi r_{\rm top}^2},\qquad
+\phi_{\rm H}=\frac{\Phi_{\rm H}-\Phi_{\rm H_2}}{m_{\rm H}\,4\pi r_{\rm top}^2},
+\label{eq:split}
+\end{equation}
+in particles\,cm$^{-2}$\,s$^{-1}$, outward positive, with $r_{\rm top}$ the
+radius of Photochem's top face. $\phi_{\rm H}$ is negative where the wind's
+mixing carries atomic hydrogen down through the surface. Example:
+$\Phi_{\rm H}=6573$\,g\,s$^{-1}$, $\Phi_{\rm H_2}=1.277\times10^6$\,g\,s$^{-1}$,
+so $\phi_{\rm H_2}=+2.23\times10^{10}$ molecules and
+$\phi_{\rm H}=-4.43\times10^{10}$ atoms\,cm$^{-2}$\,s$^{-1}$: through the
+surface H$_2$ rises and atomic H sinks with fluxes about 200 times the net
+hydrogen flux. Without a wind statement of $\Phi_{\rm H_2}$ (first iteration
+seeded from a wind that does not write it), the hydrogen flux goes on H$_2$
+alone when atomic H holds at most 1 percent of the hydrogen nuclei at the top,
+and is otherwise split by the top's own share, made self-consistent in at most
+eight rounds. What the solution actually carries across its top is measured
+afterwards (\texttt{measured\_elemental\_escape\_flux}) and written to the
+header as \texttt{measured\_flux\_*}.
+
+\subsection{Conducted heat and the column energy balance}
+\label{sec:energy}
+The climate column has no conduction and no wind; the wind conducts $\Fc$
+into it. \texttt{conducted\_heat\_column\_balance.py} solves the steady energy
+balance below $\pM$ with $\Fc$ as upper boundary condition,
+\begin{equation}
+\frac{1}{r^2}\frac{\rm d}{{\rm d}z}\Bigl(r^2\kappa\frac{{\rm d}T}{{\rm d}z}\Bigr)
+ = C(T,p)-C\bigl(T_0(p),p\bigr) - Q_{\rm chem},
+\qquad \kappa\frac{{\rm d}T}{{\rm d}z}\Big|_{\pM}=\Fc,\qquad
+T(p_{\rm bot})=T_0(p_{\rm bot}),
+\label{eq:col}
+\end{equation}
+on fixed pressure nodes uniform in $s=-\ln p$, with $\kappa$ the He/H/H$_2$
+conductivity law of the wind (\texttt{viscous\_conduction.f90}, the same law on
+both sides of the surface), $C$ the net radiative cooling and $Q_{\rm chem}$
+the heatings of Sect.~\ref{sec:recomb} and, with a wind face, of the
+radiation the column absorbs (below). Only the change
+$C(T)-C(T_0)$ enters: the climate's radiative heating is held. The domain
+starts 6 scale heights deep and is deepened by 3 until the response at its
+bottom is below $10^{-3}$\,K and its bottom flux below $10^{-6}$ of the input,
+but not below the tropopause.
+
+\emph{What cools.} Band emission of CH$_4$, NH$_3$, H$_2$O, C$_2$H$_2$, CO and
+CO$_2$ from the $k$-distribution tables clima reads. With
+\texttt{--column-energy-treatment nlte} (default) a vibrational band with
+published V--T de-excitation rates for both He and H$_2$ is a two-level
+system, $e=\varepsilon\,(e_{\rm LTE}(T)-a)$,
+$\varepsilon=C_{10}/(C_{10}+A_{10})$, $C_{10}=\sum_{M={\rm He,H_2}}k_M n_M$,
+$a=e_{\rm LTE}(T_0)/2$; rotational bands and bands without such rates are in
+LTE. \texttt{lte}, \texttt{rotational} and \texttt{nlte\_partial} bracket the
+cooling. Example: H$_2$O rotational 59\,\%, H$_2$O $\nu_2$ 26\,\%, NH$_3$
+$\nu_2$ 5\,\% of the emission excess.
+
+\emph{Transfer and the exchange-validity check.} \texttt{--column-band-transfer
+thin} lets all emission escape, and flags (does not refuse) a state in which
+the column above absorbs more than 10\,\% of the upward excess of a bin
+carrying more than 1\,\% of it. \texttt{cooling\_to\_space} follows the
+absorption by the overlying column in the cooling-to-space approximation of
+\citet{Dickinson1972}, Eqs.~5, 30 and 33 as the module states them: the
+downward half is absorbed in the optically thick column below, the upward
+half escapes with the layer integral of $E_2(\tau)$ over the $g$-points, and
+the exchange of photons inside the warmed layer is neglected. That neglect is
+measured on every solution: its first-order effect on $\Tm$ is computed with
+the solution's Jacobian, and the solve is refused when it exceeds
+\texttt{--column-exchange-shift-max} (1\,K). \texttt{cooling\_to\_space\_exchange}
+solves the exchange instead. The overlying gas is the wind's, which carries no
+molecular emitter with its oxygen chemistry off, so escape starts at $\pM$.
+Example (cooling\_to\_space): neglected exchange 0.050\,K against the 1\,K
+bound.
+
+\emph{Iteration with the chemistry.} One balance holds composition,
+absorption, $r(p)$ and gravity. The adapter alternates it with a Photochem
+solve on the warmed $T(p)$ until $\Tm$ of two successive balances agrees to
+\texttt{--column-energy-tolerance} (1\,K, at most 8 alternations).
+Example: $\Fc=2.188$\,erg\,cm$^{-2}$\,s$^{-1}$; $\Tm$ = 743.32, 728.14,
+728.85\,K over three balances; rise 507.8\,K over the 221.0\,K stratosphere,
+e-folding 0.775 in $\ln p$. Under $\Fc$ the written profile carries the
+column's temperature at every level, extra levels where the rise exceeds
+$10^{-3}$\,K, $n_{\rm tot}=p/k_BT$ and $r$ re-integrated hydrostatically.
+
+\emph{Under the starlight the wind transmits.} With a wind face the
+alternation above is replaced by the thermal equilibrium of
+\texttt{lower\_column/column\_thermal\_equilibrium.py}
+(\texttt{run\_coupled\_column}). At a trial $T(p)$ it solves two Photochem
+columns with identical physical inputs, a control and one in which the ion
+chemistry driven by the transmitted ionizing radiation (photoelectrons
+degraded by the Spencer--Fano method, the ion reactions of the column's
+driver network) is installed as a held tendency. The heating is
+$q=q_{\rm ion}+\Delta R-\Delta S_{\rm UV}-q_{\rm H_3^+}$: the heat of the ion
+driver, the chemical energy released minus the ultraviolet energy stored,
+each forced minus control, and the optically thin H$_3^+$ infrared loss
+(\texttt{h3p\_ir\_loss.py}, the definition of \texttt{h3p\_cooling.f90}). It
+replaces the direct X-ray heating and enters Eq.~(\ref{eq:col}) through the
+shell powers of the chemistry layers (\texttt{thermal\_shell\_power.py}).
+The balance returns $T^*(p)$, and the outer iteration seeks $T^*=T$ with a
+damped step, until the largest $|T^*-T|$ is at most 1\,K and an independent
+re-evaluation confirms it; every thermal solve closes its energy budget to
+$10^{-6}$ relative, and a column that is not confirmed is not published.
+Sect.~6.7 of \texttt{EXHALE\_physics\_and\_algorithms.pdf} gives the
+details.
+
+\emph{Eddy heat transport} ($\rho c_p\Kzz({\rm d}T/{\rm d}z+g/c_p)$,
+\texttt{--eddy-heat-transport on}) is off by default: $\Kzz$ is used as a
+tracer-mixing coefficient that carries no heat. The adapter states the reason
+at the option: for LHS~1140\,b at $\xi_w=1$ no reference climate exists with
+that eddy cooling above $\Kzz\approx1.4\times10^6$\,cm$^2$\,s$^{-1}$, far
+below the $10^9$ the closures use.
+
+\subsection{Recombination heat of inflowing atoms}
+\label{sec:recomb}
+Atomic hydrogen entering through the surface at $\phi_{\rm in}=-\phi_{\rm H}>0$
+leaves the column as H$_2$ at steady state, so by Hess's law the column
+receives $F_{\rm chem}=\phi_{\rm in}D_0/2$, $D_0=36118.11$\,cm$^{-1}$
+(\texttt{recombination\_heating\_of\_inflowing\_atoms}). It is deposited with
+the shape of the column's own H\,+\,H\,(+M)\,$\to$\,H$_2$ rate, normalized to
+$F_{\rm chem}$. The wind does not count it, since its atoms leave the base
+cell before they recombine; an outflow of atoms has no counterpart, its
+dissociation having been charged in the wind. Example:
+$F_{\rm chem}=0.158$\,erg\,cm$^{-2}$\,s$^{-1}$, 7\,\% of $\Fc$.
+
+\subsection{Checks before a profile is written}
+A profile is written only for a steady chemistry whose top face is at $\pM$
+and whose carrier split agrees with the imposed one to 1\,\%. At the deepest
+level, where Photochem holds the equilibrium partial pressures, every El/H of
+the table must equal the input vector to $10^{-10}$ (\texttt{write\_handoff};
+example: worst departure $2.4\times10^{-14}$, O/H). The El/H columns are
+gas-phase sums; the gas and all-carrier sums at the match are both reported,
+their difference being the cold trap. A \texttt{solution\_id} (sha256 of the
+configuration, spectrum, mechanism, trial fluxes and climate answers) ties the
+profile to its \texttt{base.inp}.
+
+% ======================================================================
+\section{From the wind to the lower column}
+% ======================================================================
+Table~\ref{tab:down} lists everything the wind passes down. The planet mass,
+reference radius $r_{\rm ref}$ at $p_{\rm ref}=1$\,bar, stellar spectrum,
+abundances, $\Kzz$ and $\pM$ are shared configuration
+(\texttt{closure.json}), not results of the wind.
+
+\begin{table}[!htbp]\centering\tabfont
+\caption{Quantities passed from the wind to the lower column. The closure
+driver reads them from \texttt{EXHALE\_resolved.out} and passes their damped
+values (Sect.~\ref{sec:closure}) as adapter options.}
+\label{tab:down}
+\begin{tabularx}{\textwidth}{@{}P{.17\textwidth}P{.25\textwidth}LL@{}}
+\toprule
+Quantity & Unit, option & Source in the wind output & Where it enters the lower calculation\\
+\midrule
+$\Phi_{\rm H}$, H-nucleus flux & g\,s$^{-1}$, \texttt{--trial-flux-H} &
+ \texttt{steady\_F\_Hnuc\_median} (or \texttt{lower\_profile\_F\_Hnuc\_median}
+ on the overlap window): median over the window of the face flux of
+ component~1 times its hydrogen-nucleus share &
+ Flux upper boundary condition on H and H$_2$, Eq.~(\ref{eq:split})\\
+$\Phi_{\rm He}$ & g\,s$^{-1}$, \texttt{--trial-flux-He} &
+ \texttt{steady\_F\_He\_median}, same window &
+ Flux upper boundary condition on He\\
+$\Phi_{\rm H_2}$ & g\,s$^{-1}$ of H nuclei, \texttt{--trial-flux-H2} &
+ \texttt{base\_face\_H2\_flux\_cgs} (molecules\,cm$^{-2}$\,s$^{-1}$, advective
+ plus diffusive, at the base face) $\times\,2\times4\pi r_b^2 m_{\rm H}$,
+ $r_b=$\,\texttt{base\_face\_radius\_cm} &
+ H$_2$ and atomic-H upper fluxes, Eq.~(\ref{eq:split}); $F_{\rm chem}$
+ (Sect.~\ref{sec:recomb})\\
+$\Fc$ & erg\,cm$^{-2}$\,s$^{-1}$, \texttt{--conducted-heat-flux} &
+ \texttt{base\_conductive\_flux\_cgs} $=\kappa_{\rm face}(T_1-T_{\rm bath})/
+ (r_1-r_0)$, $T_{\rm bath}$ the profile's $T$ at the ghost center &
+ Upper boundary condition of Eq.~(\ref{eq:col})\\
+$\xi_w$ & 1, 1/2, 1/4; \texttt{--wind-dilution} &
+ \texttt{2D approximate method} of the input template; checked against
+ \texttt{dayside\_dilution} &
+ Photochem zenith angle and diurnal factor; clima zenith cosines and photon
+ scale (Sect.~\ref{sec:star})\\
+Face optical depth & file, \texttt{--wind-face-optical-depth} &
+ \texttt{wind\_face\_optical\_depth.txt} of the preceding wind, checked
+ against its state pair (\texttt{wind\_face\_state.py}) &
+ attenuation of the spectrum of Photochem and clima; ion-chain heating of
+ the column (Sects.~\ref{sec:star}, \ref{sec:energy}); passed by default\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ======================================================================
+\section{From the lower column to the wind: the handoff file}
+\label{sec:handoff}
+% ======================================================================
+The profile is a header of \texttt{\# key value} lines and a table, deep to
+shallow, in full double precision. Columns are found by name. The reader
+refuses a table that is not strictly decreasing in $p$, whose $r$ does not
+increase, that has fewer than two levels, that lacks a required column, whose
+$\pM$ lies outside the table, or whose $p_{\rm top}>\pM$; and it refuses a
+\texttt{base.inp} beside it whose \texttt{solution\_id} differs or that states
+any physics key (\texttt{read\_lower\_atmosphere\_profile},
+\texttt{validate\_table}, \texttt{read\_base\_inp}). With a profile in use,
+\texttt{He\_Kzz} is inert and reported as such.
+
+\emph{Interpolation and extrapolation rules as coded.} Values at the matching
+level are linear in $\ln p$ between the bracketing levels, and a level at
+exactly $\pM$ is returned as tabulated (\texttt{value\_at\_pressure}); the
+adapter always writes that level. Values at a radius (the temperature below
+the base, $\Kzz$ on the wind grid) are linear in $r$ between bracketing
+levels, and outside the table the nearer end value is used
+(\texttt{lap\_value\_at\_radius}, \texttt{eddy\_diffusion\_on\_grid}). No
+quantity is extrapolated. Since the adapter's top level is $\pM$, every wind
+cell lies above it and takes the top value of $\Kzz$: in the example
+$10^9$\,cm$^2$\,s$^{-1}$ in every cell (\texttt{run.log}). Below the base the
+wind reads only the temperature.
+
+\begin{table}[!htbp]\centering\tabfont
+\caption{Columns of \texttt{lower\_atmosphere\_profile.dat} and their use in
+EXHALE. Example values at $\pM$. Required columns are marked R.}
+\label{tab:cols}
+\begin{tabularx}{\textwidth}{@{}P{.12\textwidth}P{.17\textwidth}P{.15\textwidth}L@{}}
+\toprule
+Column & Meaning, unit & Example at $\pM$ & Used by EXHALE for\\
+\midrule
+\texttt{p} (R) & pressure, bar & $10^{-6}$ & interpolation coordinate; level of every
+ match value\\
+\texttt{r} (R) & radius, $R_J$ & 0.163581 & $R_0=r(\pM)$: planet radius and
+ first face of the wind grid; radius coordinate of $T$ below the base and of
+ $\Kzz$ on the grid; $r(p_{\rm top})$ is the upper edge of the overlap flux
+ window\\
+\texttt{T} (R) & temperature, K & 728.85 & $T_0=T(\pM)$: base reservoir
+ temperature and temperature unit; $T(r)$ below the base for the two ghost
+ cells, their hydrostatic pressure, and the conduction bath\\
+\texttt{n\_tot} (R) & number density, cm$^{-3}$ & $9.94\times10^{12}$ &
+ hydrogen census at the match only (H nuclei per particle); not imposed, the
+ base density being $n_0=\pM/(k_BT_0\hat n_{\rm bc})$\\
+\texttt{rho} (R) & mass density, g\,cm$^{-3}$ & $6.60\times10^{-11}$ &
+ hydrogen census only, as \texttt{n\_tot}\\
+\texttt{Kzz} (R) & eddy coefficient, cm$^2$\,s$^{-1}$ & $10^9$ &
+ $\Kzz$ of every wind cell: binary H/He element diffusion, molecular carrier
+ transport, ionization-stage transport\\
+\texttt{q\_H2} (R) & H$_2$ mixing ratio & $4.10\times10^{-5}$ &
+ marks the base H$_2$ partition as imposed (with the molecular network on);
+ ceiling check $q_{\rm H_2}\le0.5/(0.5+{\rm He/H})$; molecular seed of the
+ initial condition\\
+\texttt{q\_H} (R) & H mixing ratio & $1.79\times10^{-5}$ &
+ atomic share $f_{\rm H}=q_{\rm H}n_{\rm tot}/n_{\rm H}$; the base ghost
+ partition is $x_2=1-f_{\rm H}$ (example $f_{\rm H}=0.1793$)\\
+\texttt{X\_He} (R) & He/H nuclei & 9998.24 & reservoir He/H of the wind
+ (\texttt{HeH}): base composition, particle count, element diffusion\\
+\texttt{X\_C}, \texttt{X\_N}, \texttt{X\_O}, \ldots & El/H nuclei, gas phase &
+ $2.77\times10^{-4}$, $8.12\times10^{-5}$, $6.05\times10^{-4}$ &
+ elemental reservoirs of the metals (\texttt{set\_element\_abundance}); a
+ restart column is rescaled onto them (\texttt{load\_IC})\\
+\texttt{F\_H}, \texttt{F\_He} & trial fluxes, g\,s$^{-1}$ & 6573, $8.14\times10^7$ &
+ record only (the stated trial values at every level)\\
+\texttt{q\_H2O}, \texttt{q\_CO}, \ldots & diagnostic mixing ratios & & record only\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]\centering\tabfont
+\caption{Header fields of the profile and their use in EXHALE.
+``Reported'' means written to \texttt{EXHALE\_resolved.out} by
+\texttt{lap\_report\_provenance}, with no effect on the solution.}
+\label{tab:head}
+\begin{tabularx}{\textwidth}{@{}P{.30\textwidth}P{.21\textwidth}L@{}}
+\toprule
+Field & Example & Used by EXHALE for\\
+\midrule
+\texttt{p\_match\_bar} (required) & $10^{-6}$ & base level: $p_{\rm base}$, hence
+ $n_0=p_{\rm base}/(k_BT_0\hat n_{\rm bc})$; level of every match value; reported\\
+\texttt{p\_top\_bar} (required) & $10^{-6}$ & validity checks; $r(p_{\rm top})$ bounds
+ the overlap flux window; reported\\
+\texttt{solution\_id} (required) & sha256 & must equal the \texttt{base.inp} line;
+ reported\\
+\texttt{iteration} & 1 & reported; a nonnegative value marks the profile as
+ iterable by the closure\\
+\texttt{source\_code}, \texttt{source\_version}, \texttt{notes} & & reported
+ (\texttt{notes} cut at 1000 characters by writer and reader)\\
+\texttt{trial\_flux\_H}, \texttt{trial\_flux\_He} & 6573, $8.14\times10^7$ & reported\\
+\texttt{reached\_steady\_state} & T & reported\\
+\texttt{mechanism}, \texttt{stellar\_flux}, \texttt{p\_deep\_bar} & & read, not used\\
+\texttt{measured\_flux\_H}, \texttt{\_He}, \texttt{\_H2}; \texttt{trial\_flux\_H2} &
+ 6598, $8.18\times10^7$, $1.28\times10^6$; $1.28\times10^6$ & ignored by the
+ reader; record\\
+\texttt{recombination\_heat\_flux\_cgs} & 0.158 & ignored; record\\
+\texttt{conducted\_heat\_flux\_cgs}, \texttt{column\_T\_match\_K} & 2.188, 728.85 &
+ ignored; record\\
+\texttt{column\_energy\_treatment}, \texttt{nh3\_h2\_rate\_analog},
+ \texttt{column\_band\_transfer}, \texttt{thin\_layer\_*},
+ \texttt{steady\_state\_retry} & nlte, cd4\_bending, cooling\_to\_space & ignored;
+ record\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\emph{The hydrogen census.} The atomic share is computed from the profile's
+own density and element ratios (\texttt{apply\_lower\_atmosphere\_profile}),
+\begin{equation}
+f_{\rm H}=\frac{q_{\rm H}}{n_{\rm H}/n_{\rm tot}},\qquad
+\frac{n_{\rm H}}{n_{\rm tot}}=\frac{\rho/(n_{\rm tot}m_{\rm H})}
+{1+\sum_{\rm El}X_{\rm El}\,m_{\rm El}/m_{\rm H}},
+\end{equation}
+which counts the hydrogen of every species of the lower model; the
+non-atomic share $x_2$ is assigned first to OH and H$_2$O where the wind
+carries them, the rest to H$_2$ (\texttt{base\_reservoir\_composition\_row}).
+A census outside $[0,1]$ is refused. Example: $n_{\rm H}/n_{\rm tot}=
+1.0001\times10^{-4}$, $f_{\rm H}=0.1793$, and the wind reports
+\texttt{base\_ghost\_h2\_nuclei\_fraction} $=0.8207$.
+
+% ======================================================================
+\section{The closure iteration}
+\label{sec:closure}
+% ======================================================================
+\texttt{element\_flux\_closure.py} seeks the fixed point at which the fluxes
+the column is solved under equal the fluxes the wind returns. Each iteration
+$k$ runs the adapter with the trial values, then the wind seeded from the
+previous state (its grid rescaled to the new $R_0$ and its metal columns to
+the new reservoirs), then reads the wind's measurements. The unknowns are
+$\Phi_{\rm H}$, $\Phi_{\rm He}$, $\Phi_{\rm H_2}$ and, with
+\texttt{energy\_coupling} on (the default whenever
+\texttt{wind\_attenuated\_starlight} is), $\Fc$; with a wind face the
+spectrum transmitted by the preceding wind is a further exchanged quantity. They are updated by under-relaxed Picard
+steps,
+\begin{equation}
+\Phi^{(k+1)}=\Phi^{(k)}+\omega\bigl(F^{(k)}-\Phi^{(k)}\bigr),\qquad
+\Fc^{(k+1)}=\Fc^{(k)}+\omega_E\bigl(F_{\rm cond,meas}^{(k)}-\Fc^{(k)}\bigr),
+\end{equation}
+$\omega=0.5$ halved (floor 0.125) after any iteration whose largest elemental
+residual did not fall, $\omega_E=0.5$. The residuals are undamped,
+\begin{equation}
+\epsilon_{\rm El}=\frac{|F_{\rm El}-\Phi_{\rm El}|}{|F_{\rm El}|},\quad
+\epsilon_{\rm H_2}=\frac{|F_{\rm H_2}-\Phi_{\rm H_2}|}{\max(|F_{\rm H_2}|,|F_{\rm H}|)},\quad
+\epsilon_E=\frac{|F_{\rm cond,meas}-\Fc|}{|F_{\rm cond,meas}|},\quad
+\Delta\Tm=|\Tm^{(k)}-\Tm^{(k-1)}|.
+\end{equation}
+Converged means $\max(\epsilon_{\rm H},\epsilon_{\rm He})\le{\rm tol}$,
+$\epsilon_{\rm H_2}\le{\rm tol}$ and, with the energy coupling,
+$\epsilon_E\le{\rm tol}$ and $\Delta\Tm<\texttt{T\_match\_tol}$ (default
+tol $=0.05$, \texttt{T\_match\_tol} $=6$\,K, at most \texttt{--kmax}$\,=8$
+iterations). With a wind face convergence also requires
+$\epsilon_{\rm rad}\le{\rm tol}$, the weighted $L_1$ difference between the
+spectrum the new wind transmits and the one the column was solved under, on
+the response weights of the consumed column (\texttt{transmitted\_radiation.py},
+\texttt{radiation\_response.py}). Since $\Delta\Tm$ is undefined on the
+first iterate, an energy-coupled closure needs at least two iterations. A flux window whose
+radial spread exceeds tol stops the closure as unresolved.
+
+\emph{Where $F_{\rm El}$ is measured.} The wind writes the elemental flux face
+by face, $F_{\rm He}=4\pi r^2(\rho v X_{\rm up}+J)$ with $X$ the helium mass
+fraction and $J$ the diffusive flux, and reduces it to a median and relative
+spread over two windows (\texttt{reduce\_element\_flux\_windows}): the overlap
+window, from the first face of constant mass flux up to $r(p_{\rm top})$,
+and the steady window $r\ge r_{\rm esc}$. With the adapter's top at $\pM$
+the overlap window is empty, so the number comes from the steady window,
+where the elemental flux of a stationary state equals the flux through the
+surface. On the default marching route the window must be $r\ge2\,R_p$;
+the stationary (JFNK) route used in the example takes the steady window when
+the overlap is empty.
+
+\begin{table}[!htbp]\centering\tabfont
+\caption{The example closure (\texttt{closure\_history.txt}; tol $=0.05$,
+\texttt{T\_match\_tol} $=6$\,K; energy coupling on, no wind face). Fluxes in g\,s$^{-1}$, $\Fc$ in
+erg\,cm$^{-2}$\,s$^{-1}$. The trial values of $k=0$ came from the converged
+neighbor at a different He/H. Steady window $r\ge2\,R_p$, 191 faces, spreads
+$1.8\times10^{-6}$ (H) and $1.4\times10^{-10}$ (He).}
+\label{tab:closure}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{$k=0$} & \multicolumn{2}{c}{$k=1$} & \\
+ & trial & measured & trial & measured & $\epsilon$ ($k=0$, $k=1$)\\
+\midrule
+$\Phi_{\rm H}$     & 6560.67 & 6584.79 & 6572.73 & 6584.78 & $3.7\times10^{-3}$, $1.8\times10^{-3}$\\
+$\Phi_{\rm He}$    & $8.1018\times10^7$ & $8.1878\times10^7$ & $8.1448\times10^7$ & $8.1877\times10^7$ & $1.1\times10^{-2}$, $5.2\times10^{-3}$\\
+$\Phi_{\rm H_2}$   & $1.27404\times10^6$ & $1.27992\times10^6$ & $1.27698\times10^6$ & $1.27970\times10^6$ & $4.6\times10^{-3}$, $2.1\times10^{-3}$\\
+$\Fc$              & 2.18863 & 2.18810 & 2.18837 & 2.18814 & $2.4\times10^{-4}$, $1.0\times10^{-4}$\\
+$\Tm$ [K]          & \multicolumn{2}{c}{728.921} & \multicolumn{2}{c}{728.855} & $\Delta\Tm=0.066$\,K at $k=1$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the example every elemental residual already met tol at $k=0$; the closure
+continued only because $\Delta\Tm$ needs a second iterate, and converged at
+$k=1$ with $\dot M=10^{7.910}$\,g\,s$^{-1}$ and He/H $=9998.24$ at the match.
+
+% ======================================================================
+\section{Absorption of the stellar spectrum by the wind}
+\label{sec:windabs}
+% ======================================================================
+\emph{What is measured.} The closure steps of this section ran without a
+wind face, the route \texttt{wind\_attenuated\_starlight}~$=$~false keeps
+(Sect.~\ref{sec:star}): (i)~Photochem and clima received the stellar
+spectrum as it arrives at the planet, and (ii)~the deposition of the
+transmitted X-ray and EUV photons in the column energy balance was absent as
+well, because \texttt{xray\_heating\_of\_column} returns no heating without
+a face file. Ly$\alpha$ lies above 120.1\,nm and is not attenuated through
+the face file on either route. This section measures what the omission
+does on three accepted LHS~1140\,b steps, with face files computed for this
+section from the steps' own wind states and the direct X-ray heating of the
+adapter, not the thermal equilibrium of Sect.~\ref{sec:energy}: He/H $=10^5$
+(\texttt{ew\_jfnk\_photochem093\_20261117/trial\_0003/k01}), $10^4$
+(\texttt{trial\_0022/k01}) and 3162 (\texttt{ew\_jfnk\_shared\_column\_20261117/trial\_0005/k01}).
+
+\emph{Columns and cross sections.} Radial columns above the face, from the
+base face to the outer boundary, are integrated from
+\texttt{output/Ion\_species.txt} (loaded with \texttt{examples/exhale\_io.py};
+temperatures from \texttt{Hydro\_ioniz.txt}). He\,I dominates:
+$N_{\rm He\,I}=9.8$, 9.6 and $9.5\times10^{19}$\,cm$^{-2}$ for He/H $=10^5$,
+$10^4$, 3162; $N_{\rm H\,I}=8.3\times10^{14}$, $6.1\times10^{15}$,
+$1.4\times10^{16}$; $N_{\rm H_2}=1.3\times10^{13}$, $1.5\times10^{15}$,
+$7.7\times10^{15}$; $N_{\rm He\,II}\approx N_e\approx2\times10^{16}$;
+He\,$2^3$S $4$--$6\times10^{11}$; O\,I up to $1.7\times10^{13}$. The cross
+sections are the wind's own for its species (\texttt{cross\_sec.f90}:
+hydrogenic H\,I and He\,II, the VFKY96 He\,I ground-state fit, the He\,$2^3$S
+fit) and Photochem's photoabsorption tables (photochem\_clima\_data
+\texttt{xsections}, the adapter's \texttt{photoabsorption\_table}) for H$_2$,
+C\,I, N\,I and O\,I; Thomson scattering for electrons. The H$_2$ Lyman and
+Werner lines are computed by the adapter's own \texttt{h2\_lyman\_werner\_line\_depth}
+from the H$_2$ column split into temperature layers, Ly$\alpha$ as a Voigt
+line of $N_{\rm H\,I}$ at its column-weighted temperature
+($f=0.41641$, $A=6.2649\times10^8$\,s$^{-1}$, the values of
+\texttt{exhale\_transit\_lib.py}). The geometry is the adapter's
+$\xi_w=1$ convention, $\mu=1$ with beam 1 for both models.
+(Over 91--112\,nm Photochem's H$_2$ photoabsorption includes band absorption
+that the line term also counts; in these columns it changes the
+transmission there by at most 1.5\,\%.)
+
+\emph{Optical depth.} Below the He\,I edge at 504\,\AA\ the wind is opaque:
+$\tau=2.8$ at 50\,\AA, 21 at 100\,\AA, $\approx7\times10^2$ just below
+504\,\AA, all from He\,I in the three models; at 20\,\AA\ $\tau=0.15$ and at
+10\,\AA\ 0.016. Between 504 and 912\,\AA\ $\tau$ is $10^{-3}$--$0.2$ (H\,I and
+H$_2$), longward of 912\,\AA\ only the H$_2$ lines and Ly$\alpha$ absorb
+(Fig.~\ref{fig:windtau}). Table~\ref{tab:windbands} gives the band fluxes.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.9\textwidth]{figures/wind_face_transmission.pdf}
+\caption{Transmission $e^{-\tau}$ of the wind above the matching face at
+$\mu=1$ for the three accepted steps, on the 1\,\AA\ samples of the stellar
+spectrum (cell averages of the H$_2$ lines and Ly$\alpha$). Upper panel: the
+whole range, with the ranges that drive the column's photolysis shaded;
+lower panel: the Ly$\alpha$ cells.}
+\label{fig:windtau}
+\end{figure}
+
+\begin{table}[htbp]\centering\tabfont
+\caption{Stellar energy flux at the planet [erg\,cm$^{-2}$\,s$^{-1}$, normal
+incidence] before and after the wind, and the transmitted fraction. The
+X-ray and EUV levels differ between the steps because the EUV scale of the
+spectrum does.}
+\label{tab:windbands}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{He/H $=10^5$} & \multicolumn{2}{c}{He/H $=10^4$} &
+   \multicolumn{2}{c}{He/H $=3162$}\\
+band & before & after & before & after & before & after\\
+\midrule
+X-ray 9--100\,\AA     & 9.31 & 2.22 (0.24) & 11.04 & 2.67 (0.24) & 11.60 & 2.82 (0.24)\\
+EUV 100--504\,\AA     & 9.77 & $6\times10^{-11}$ & 11.58 & $1\times10^{-10}$ & 12.16 & $1\times10^{-10}$\\
+EUV 504--912\,\AA     & 0.174 & 0.174 (0.996) & 0.207 & 0.199 (0.965) & 0.217 & 0.192 (0.885)\\
+FUV 912--1700\,\AA    & 15.95 & 14.87 (0.932) & 15.95 & 14.62 (0.916) & 15.95 & 14.35 (0.900)\\
+\quad Ly$\alpha$ 1210--1220\,\AA & 11.97 & 10.88 (0.909) & 11.97 & 10.66 (0.891) & 11.97 & 10.47 (0.875)\\
+NUV 1700--3200\,\AA   & 46.91 & 46.91 (1.000) & 46.91 & 46.91 (1.000) & 46.91 & 46.91 (1.000)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Which wavelengths drive the column.} The photolysis rate coefficients
+at the top of the column, from Photochem's photodissociation cross sections
+and the unattenuated spectrum, come mostly from Ly$\alpha$: 86\,\% of
+$J_{\rm H_2O}$, 82\,\% of $J_{\rm CH_4}$ and 52\,\% of $J_{\rm NH_3}$
+(NH$_3$ a further 33\,\% from 1700--2500\,\AA); the bands below 504\,\AA\
+contribute less than $10^{-3}$. With the wind's transmission these rates fall
+by 8, 10 and 12\,\% (H$_2$O), 7.5, 9 and 11.5\,\% (CH$_4$) and 4.5, 5.5 and
+6.7\,\% (NH$_3$) for He/H $=10^5$, $10^4$, 3162, almost entirely through
+Ly$\alpha$. The photons the wind removes almost completely, 100--504\,\AA,
+are absorbed in the column by He (\texttt{xray\_absorbed\_by} of the face
+record) and act there as heat, not as photolysis. In energy they matter:
+with the face file the transmitted photons below 804\,\AA\ deposit
+0.455 (He/H $=10^4$) and 0.381 (He/H $=10^5$) erg\,cm$^{-2}$\,s$^{-1}$
+of heat, about 20\,\% of the conducted heat $\Fc$ (2.19 and 1.81), half of
+it above $4.7\times10^{-6}$\,bar.
+
+\emph{Measured effect on the lower column.} The adapter of the running unit
+(\texttt{photochem\_to\_lower\_profile.py} f077c82a\ldots, unchanged) was run
+on the accepted steps' own inputs, once as accepted (control; it reproduces
+the consumed profiles to $2\times10^{-11}$ and $1.5\times10^{-13}$) and once
+with a face file of the optical depths above; for He/H $=10^4$ also with the
+same face file and the spectrum multiplied by the Ly$\alpha$ transmission,
+and with a face file of zero optical depth (the deposition term of the
+unattenuated photons, no attenuation). Table~\ref{tab:windmeas} gives the changes against the control.
+\begin{table}[htbp]\centering\tabfont
+\caption{Adapter replays with the wind's optical depth against the control
+(the accepted configuration replayed). Signed changes at the match;
+$\Delta\Tm$ in K; ``heat'' is the deposited X-ray/EUV heat
+[erg\,cm$^{-2}$\,s$^{-1}$] (\texttt{wind\_face\_radiation.txt}); the last
+column is the largest relative change of the temperature column.}
+\label{tab:windmeas}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+replay & heat & $\Delta\Tm$ & $q_{\rm H_2}$ & $q_{\rm H}$ & $q_{\rm H_2O}$ &
+ $q_{\rm CH_4}$ & $q_{\rm NH_3}$ & $T$ max\\
+\midrule
+$10^4$, face file & 0.455 & $+14.6$ & $-1.2\,\%$ & $+5.3\,\%$ & $+0.7\,\%$ & $-1.3\,\%$ & $-1.6\,\%$ & 3.6\,\%\\
+$10^4$, face file + Ly$\alpha$ & 0.455 & $+12.9$ & $-1.0\,\%$ & $+4.8\,\%$ & $+1.8\,\%$ & $+2.2\,\%$ & $+0.3\,\%$ & 3.5\,\%\\
+$10^4$, $\tau=0$ face file & 2.502 & $+176.6$ & $-9.9\,\%$ & $+45\,\%$ & $+4.2\,\%$ & $-14\,\%$ & $-7.0\,\%$ & 20\,\%\\
+$10^5$, face file & 0.381 & $+46.8$ & $-24\,\%$ & $+11\,\%$ & $-1.8\,\%$ & $-28\,\%$ & $-14\,\%$ & 5.1\,\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent In every replay the elemental ratios at the match moved by less
+than $7\times10^{-4}$, $\Kzz$ not at all, the match radius by
+$4\times10^{-4}$ to $1.6\times10^{-3}$, and the carried escape rates by at
+most $1.4\times10^{-3}$ (the face-area effect of this adapter, Sect.~\ref{sec:scope});
+the conducted heat is an input and unchanged. The controls' $\Tm$ are
+728.85\,K (He/H $=10^4$) and 1167.48\,K ($10^5$).
+
+\emph{Assessment (tentative).} Measured: supplying the wind's optical depth
+moves $\Tm$ by more than the closure's 6\,K tolerance and the match-level
+H$_2$/H partition by more than the 1\,\% profile band, and the movement grows
+toward high He/H. The replays separate the two parts. The deposition of the photons
+that reach the column is the larger one: without the wind's attenuation it
+adds 2.5\,erg\,cm$^{-2}$\,s$^{-1}$ (mostly the 100--504\,\AA\ band, absorbed
+by the column's He) and raises $\Tm$ by 177\,K; the wind removes that band,
+and what remains, mostly 20--100\,\AA\ X-rays, adds 0.46\,erg\,cm$^{-2}$\,s$^{-1}$
+and 15\,K. The photolysis part, carried mainly by Ly$\alpha$, changes the
+match-level H$_2$O, CH$_4$ and NH$_3$ by 1--3\,\% and $\Tm$ by 2\,K at
+He/H $=10^4$. It therefore appears that the present runs, which have
+neither part, omit a column heating of about 20\,\% of $\Fc$ that the
+wind's own attenuation limits, and that this omission, more than the
+photolysis change, is what moves $\Tm$ beyond the closure tolerance. The
+6\,K tolerance rests on an EW sensitivity of about
+$10^{-3}$\,percent-\AA\ per kelvin stated in \texttt{element\_flux\_closure.py};
+on that basis a 15\,K change would be of order $0.015$\,percent-\AA\ in the
+He\,10830 EW, which is not computed here. The wind reads only the match-level state and
+$\Kzz$ (Sect.~\ref{sec:handoff}): $T_0$, the base density through $\Tm$, $q_{\rm H_2}$ and
+the atomic share would respond; the elemental ratios move by less than
+$10^{-4}$. For lower He/H the H\,I and H$_2$ columns grow (Table~\ref{tab:windbands}:
+the 504--912\,\AA\ and Ly$\alpha$ transmission fall from 0.996 and 0.91 at
+$10^5$ to 0.885 and 0.875 at 3162), so the photolysis part of the effect
+appears likely to grow there, while the He\,I part stays at the same level
+because $N_{\rm He\,I}$ hardly changes. These results come from single
+replays of three steps; how the wind and the closure respond was not
+computed.
+
+\emph{What the default route includes.} The wind writes the face record
+(continuum optical depth, H$_2$ layers) with every equilibrium state, and the
+closure passes it to the adapter by default (Sect.~\ref{sec:star}), with the
+column heated by the ion chemistry the transmitted radiation drives
+(Sect.~\ref{sec:energy}) rather than by the direct X-ray heating of these
+replays; the replays above were not repeated on that route. Ly$\alpha$, which
+the face file does not cover, would need its own transmission. This is a
+statement of scope.
+
+% ======================================================================
+\section{Scope and limits}
+\label{sec:scope}
+% ======================================================================
+Each item below is stated in the code at the place given, or measured in the
+example.
+{\linespread{1.25}\selectfont
+\begin{itemize}\itemsep1pt
+\item \emph{Geometry.} Both models are one-dimensional columns. With
+  $\xi_w=1$ the column is the substellar ray at normal incidence; $\xi_w=1/2$
+  and $1/4$ are hemisphere and planet averages with Photochem on one angle
+  (\texttt{face\_geometry}). Photochem's transport is plane-parallel in $z$
+  (Eq.~\ref{eq:pc}); the escape fluxes are converted with the area of its top
+  face.
+\item \emph{Radiation through the matching face.} By default the column
+  receives the spectrum the wind transmits below 120.1\,nm; the H\,\textsc{i}
+  Lyman-series lines, Ly$\alpha$ included, and the He\,\textsc{i} resonance
+  lines reach it unattenuated, and the wind's molecular ions and oxygen
+  carriers are not in the face optical depth. With
+  \texttt{wind\_attenuated\_starlight}~$=$~false the column receives the
+  unattenuated stellar spectrum and no X-ray/EUV deposition heating
+  (Sects.~\ref{sec:star} and \ref{sec:windabs}). The
+  top of the climate column has no downward infrared field, so the wind's
+  infrared emission into the column is not exchanged; the module records a
+  measured share of $3\times10^{-6}$ of the starlight for an earlier
+  LHS~1140\,b state (\texttt{solve\_radiative\_convective\_column}).
+\item \emph{Deep composition.} Chemical equilibrium \emph{at} $p_{\rm deep}$,
+  without quenching from deeper, hotter levels; valid where the N$_2$/NH$_3$
+  conversion is faster than mixing at $p_{\rm deep}$. Elements other than H,
+  He, C, N and O have no climate carrier and are left out of the climate column
+  (\texttt{radiative\_convective\_column.py} module docstring). $p_{\rm deep}$
+  is a free parameter of the climate solve.
+\item \emph{Thermodynamic data.} A column hotter than the thermodynamic data
+  admit is truncated from the top at 4000, 3000, 2500, 2000 or 1800\,K, never
+  clipped (\texttt{photochemical\_steady\_state}).
+\item \emph{Eddy mixing.} $\Kzz$ is a tracer-mixing coefficient that carries
+  no heat (Sect.~\ref{sec:energy}). The binary-diffusion parameter of
+  Sect.~\ref{sec:photochem} does not depend on the background gas, so in a
+  helium-dominated column it is the hydrogen-background expression.
+\item \emph{Column energy balance.} Composition, absorption and geometry are
+  held within one balance (moving the geometry changed $\Tm$ by
+  $-6.4\times10^{-3}$\,K in the module's measurement). Rotational bands in LTE
+  is an estimate. The measured V--T rates cover limited ranges (CH$_4$ dyad
+  with He 140--295\,K, with H$_2$ 193--296\,K) and are continued by the
+  Landau--Teller law beyond them, i.e.\ far beyond at the example's
+  $\Tm=729$\,K; the NH$_3$ $\nu_2$ + H$_2$ rate is estimated from an analog.
+  The H$_2$ conductivity law is valid 200--2000\,K. Photons emitted downward
+  are absorbed below and not followed. On the route without a wind face the
+  energy of transmitted X-ray photoelectrons that goes into ionization and
+  excitation is not included; with a face the ion chemistry it drives and
+  its heat are (Sect.~\ref{sec:energy}).
+\item \emph{Recombination heat.} Its total is exact by Hess's law; its shape
+  is the column's whole H\,+\,H\,(+M) rate, which in the example is 16.4 times
+  $F_{\rm chem}/D_0$, i.e.\ dominated by photolytic atoms; the shape is then
+  shared but not attributable to the inflowing atoms alone.
+\item \emph{Imposed flux and moving top.} The flux density is fixed with the
+  top radius at imposition; the later top-face passes move the face, so the
+  delivered mass flux differs from the trial by the area ratio, and the
+  adapter notes the change only above 0.5\,\%. Example: measured
+  6598.4\,g\,s$^{-1}$ against the trial 6572.7 (+0.39\,\%), equal to
+  $(1.169477/1.167197)^2$ from the radii in \texttt{adapter.log}. The closure
+  does not read the measured value.
+\item \emph{Closure.} A Picard iteration with tol $=0.05$ by default; the
+  measured window assumes the wind is steady between the surface and the
+  window.
+\end{itemize}\par}
+Not established from the code: the internal algorithms of Equilibrate's
+solver, clima's two-stream radiative transfer and Photochem's photolysis
+were not traced here beyond the calls and settings named above.
+
+% ======================================================================
+\section{How to run}
+% ======================================================================
+Installation of Photochem v0.9.3 with the EXHALE patch and its data
+(photochem\_clima\_data v0.3.4), and a complete adapter command, are in
+\texttt{README\_photochem.md} (sections 1--6). The profile key, the adapter
+options and the closure configuration are described in
+\texttt{README\_HOWTO.md} (``Hand off a lower-atmosphere profile'') and by
+\texttt{python3 src/utils/element\_flux\_closure.py --print-config-template}.
+Every profile records the Photochem version that wrote it in
+\texttt{\# source\_version}.
+
+% ======================================================================
+\appendix
+\section{Where in the code}
+\label{app:where}
+% ======================================================================
+{\tabfont\noindent
+\begin{tabularx}{\textwidth}{@{}P{.40\textwidth}L@{}}
+\toprule
+File: routine & What it does here\\
+\midrule
+\multicolumn{2}{@{}l}{\emph{EXHALE (Fortran, \texttt{src/modules/})}}\\
+\texttt{files\_IO/lower\_atmosphere\_profile.f90}: \texttt{read\_lower\_atmosphere\_profile}, \texttt{validate\_table}, \texttt{value\_at\_pressure}, \texttt{lap\_value\_at\_radius}, \texttt{eddy\_diffusion\_on\_grid}, \texttt{lap\_report\_provenance} & reads and checks the file; interpolation rules; $\Kzz$ of every cell; provenance\\
+\texttt{files\_IO/input\_read.f90}: \texttt{apply\_lower\_atmosphere\_profile}, \texttt{read\_base\_inp}, \texttt{set\_element\_abundance}, base-level block & $T_0$, $R_0$, $p_{\rm base}$, $q_{\rm H_2}$, He/H, El/H, $f_{\rm H}$; \texttt{solution\_id} match; $n_0$\\
+\texttt{functions/composition.f90}: \texttt{base\_h2\_nuclei\_fraction}, \texttt{base\_h2\_composition\_imposed}, \texttt{comp\_ntot\_bc} & base partition $x_2$ and particle count\\
+\texttt{states/reservoir\_composition.f90}: \texttt{base\_reservoir\_composition\_row}; \texttt{radiation/ionization\_equilibrium.f90} & base ghost composition with the imposed partition\\
+\texttt{states/base\_boundary.f90}: \texttt{base\_reservoir\_temperature\_at}, \texttt{hydrostatic\_pressure\_on\_profile}, \texttt{base\_ghost\_averages} & profile $T(r)$ below the base; ghost cells\\
+\texttt{time\_step/viscous\_conduction.f90}: \texttt{conduction\_base\_level\_T} & conduction bath temperature; $\Fc$\\
+\texttt{functions/binary\_element\_diffusion.f90}: \texttt{write\_element\_flux\_profile}, \texttt{reduce\_element\_flux\_windows} & $F_{\rm El}$ face by face and over the two windows; $\Kzz$ use\\
+\texttt{lower\_atmosphere/diffusive\_photochemistry.f90}, \texttt{functions/ionization\_stage\_transport.f90} & $\Kzz$ in carrier and ionization-stage transport\\
+\texttt{files\_IO/load\_IC.f90} & restart column rescaled onto the handoff reservoirs\\
+\texttt{init/molecular\_seed\_from\_atomic\_state.f90} & molecular seed of the initial condition\\
+\texttt{files\_IO/write\_setup\_report.f90} & writes \texttt{base\_conductive\_flux\_cgs}, \texttt{base\_face\_H2\_flux\_cgs}, flux windows\\
+\texttt{files\_IO/wind\_face\_optical\_depth.f90}: \texttt{write\_radial\_optical\_depth\_above\_face} & writes \texttt{wind\_face\_optical\_depth.txt}\\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Adapter and driver (Python, \texttt{src/utils/})}}\\
+\texttt{photochem\_to\_lower\_profile.py}: \texttt{photochemical\_steady\_state}, \texttt{steady\_state\_with\_top\_face\_at\_match}, \texttt{impose\_elemental\_escape\_flux}, \texttt{conducted\_heat\_iteration}, \texttt{recombination\_heating\_of\_inflowing\_atoms}, \texttt{face\_geometry}, \texttt{level\_at\_top\_face} & the lower calculation (Sects.~3--4)\\
+\texttt{radiative\_convective\_column.py}: \texttt{solve\_radiative\_convective\_column}, \texttt{DeepEquilibriumComposition} & climate column, deep equilibrium\\
+\texttt{conducted\_heat\_column\_balance.py}: \texttt{ColumnResponse.solve} & Eq.~(\ref{eq:col})\\
+\texttt{lower\_column/column\_thermal\_equilibrium.py}: \texttt{run\_coupled\_column} & thermal equilibrium under the wind's starlight\\
+\texttt{wind\_face\_state.py}, \texttt{transmitted\_radiation.py}, \texttt{radiation\_response.py} & face check; radiation residual $\epsilon_{\rm rad}$\\
+\texttt{lower\_profile\_schema.py}: \texttt{write\_handoff}, \texttt{hydrostatic\_radius}, \texttt{insert\_level} & file, checks, radius\\
+\texttt{element\_flux\_closure.py}: \texttt{run\_closure}, \texttt{select\_flux\_window}, \texttt{marching\_flux\_window} & the closure (Sect.~\ref{sec:closure})\\
+\texttt{photochem\_parallel.py} & runs the adapter on $N$ OpenMP threads\\
+\bottomrule
+\end{tabularx}}
+
+\begin{thebibliography}{9}
+\bibitem[Dickinson(1972)]{Dickinson1972}
+Dickinson, R.~E. 1972, J. Atmos. Sci., 29, 1531
+
+\bibitem[Gordon \& McBride(1994)]{GordonMcBride1994}
+Gordon, S., \& McBride, B.~J. 1994, Computer Program for Calculation of
+Complex Chemical Equilibrium Compositions and Applications. I. Analysis,
+NASA Reference Publication 1311
+
+\bibitem[Graham et al.(2021)]{Graham2021}
+Graham, R.~J., Lichtenberg, T., Boukrouche, R., \& Pierrehumbert, R.~T. 2021,
+PSJ, 2, 207
+
+\bibitem[Koskinen et al.(2022)]{Koskinen2022}
+Koskinen, T.~T., Lavvas, P., Huang, C., et al. 2022, ApJ, 929, 52
+
+\bibitem[Wogan et al.(2023)]{Wogan2023}
+Wogan, N.~F., Catling, D.~C., Zahnle, K.~J., \& Lupu, R. 2023, PSJ, 4, 169,
+doi:10.3847/PSJ/aced83
+
+\bibitem[Wogan et al.(2024)]{Wogan2024}
+Wogan, N.~F., Batalha, N.~E., Zahnle, K.~J., et al. 2024, ApJL, 963, L7,
+doi:10.3847/2041-8213/ad2616
+\end{thebibliography}
+
+\end{document}

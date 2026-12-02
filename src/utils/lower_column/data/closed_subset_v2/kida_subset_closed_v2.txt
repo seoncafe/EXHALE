@@ -1,0 +1,733 @@
+# KIDA 2024 subset cited by the wind-face coupling design
+# source /nfs/mocafe/kiseon/RT_Codes/ExoAtmo1D/references/kida.uva.2024/gas_reactions_kida.uva.2024.in
+# sha256 d07308172ec03284a4b6c8b5739b8a044915ea37ea8e62c22e4f231ca254c259
+# columns: line | reactants -> products | alpha beta gamma | itype | Tmin Tmax | formula | KIDA number
+## He+ + neutrals
+  1342 | H2 + He+                 -> H + He + H+                    |  8.300e-14  0.000e+00  0.000e+00 |  4 |     10    300 | 3 Kooij    | 1274
+  6219 | H2 + He+                 -> He + H2+                       |  1.700e-14  0.000e+00  0.000e+00 |  5 |     10    300 | 3 Kooij    | 5710
+  1188 | CH4 + He+                -> He + CH3 + H+                  |  4.800e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1131
+  1189 | CH4 + He+                -> H + He + H2 + CH+              |  2.400e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1132
+  1190 | CH4 + He+                -> He + H2 + CH2+                 |  9.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1133
+  1191 | CH4 + He+                -> H + He + CH3+                  |  8.500e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1134
+  6297 | CH4 + He+                -> He + CH4+                      |  5.100e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5775
+  1410 | H2O + He+                -> He + OH + H+                   |  3.330e-01  1.540e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1323
+  1411 | H2O + He+                -> H + He + OH+                   |  3.330e-01  1.540e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1324
+  6166 | H2O + He+                -> He + H2O+                      |  3.330e-01  1.540e-09  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5666
+  1122 | NH3 + He+                -> He + H2 + NH+                  |  7.990e-02  1.880e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1079
+  1123 | NH3 + He+                -> H + He + NH2+                  |  7.990e-01  1.880e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1080
+  6267 | NH3 + He+                -> He + NH3+                      |  1.210e-01  1.880e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5750
+  1335 | CO + He+                 -> He + O + C+                    |  1.000e+00  1.750e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 1269
+## He+ recombination
+  7645 | He+ + e-                 -> He + Photon                    |  4.500e-12 -6.700e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7053
+## product ions + neutrals
+  1067 | CO + H2+                 -> H + HCO+                       |  7.860e-01  2.390e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 1035
+  1068 | H2 + H2+                 -> H + H3+                        |  2.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1036
+  1081 | H2O + H2+                -> H + H3O+                       |  4.660e-01  2.070e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1046
+  1089 | CH4 + H2+                -> H + H2 + CH3+                  |  2.300e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1052
+  1090 | CH4 + H2+                -> H + CH5+                       |  1.100e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1053
+  1517 | CH4 + OH+                -> O + CH5+                       |  1.950e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1407
+  1518 | CH4 + OH+                -> CH2 + H3O+                     |  1.400e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1408
+  2346 | CO + H2O+                -> OH + HCO+                      |  1.000e+00  9.860e-10  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 2180
+  2347 | H2 + H2O+                -> H + H3O+                       |  6.100e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2181
+  2354 | H2O + H2O+               -> OH + H3O+                      |  1.000e+00  9.260e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2186
+  2365 | NH3 + H2O+               -> OH + NH4+                      |  2.900e-01  1.140e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2195
+  2366 | CH4 + H2O+               -> CH3 + H3O+                     |  1.300e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2196
+  2526 | CO + CH4+                -> CH3 + HCO+                     |  9.200e-01  7.600e-10  2.800e-01 |  4 |     10    800 | 5 ionpol2  | 2322
+  2527 | CO + CH4+                -> H + CH3CO+                     |  8.000e-02  7.600e-10  2.800e-01 |  4 |     10    800 | 5 ionpol2  | 2323
+  2528 | H2 + CH4+                -> H + CH5+                       |  3.500e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2324
+  2530 | H2O + CH4+               -> CH3 + H3O+                     |  1.000e+00  9.540e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2326
+  2538 | NH3 + CH4+               -> CH3 + NH4+                     |  4.780e-01  1.180e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2332
+  2539 | NH3 + CH4+               -> NH2 + CH5+                     |  2.170e-02  1.180e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2333
+  2540 | CH4 + CH4+               -> CH3 + CH5+                     |  1.500e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2334
+  3160 | H2 + NH3+                -> H + NH4+                       |  3.360e-14  0.000e+00 -3.570e+01 |  4 |     10     20 | 3 Kooij    | 2892
+  3161 | H2 + NH3+                -> H + NH4+                       |  2.000e-13  0.000e+00  0.000e+00 |  4 |     21    230 | 3 Kooij    | 2892
+  3162 | H2 + NH3+                -> H + NH4+                       |  1.700e-11  0.000e+00  1.044e+03 |  4 |    231    800 | 3 Kooij    | 2892
+  3167 | H2O + NH3+               -> OH + NH4+                      |  1.000e+00  9.390e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2896
+  3173 | NH3 + NH3+               -> NH2 + NH4+                     |  1.000e+00  1.160e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2901
+  3174 | CH4 + NH3+               -> CH3 + NH4+                     |  3.900e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2902
+  3237 | CH4 + H+                 -> H2 + CH3+                      |  2.300e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2956
+  3502 | CO + OH+                 -> O + HCO+                       |  1.000e+00  1.000e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 3191
+  3503 | H2 + OH+                 -> H + H2O+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3192
+  3518 | H2O + OH+                -> O + H3O+                       |  4.640e-01  9.390e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3203
+  3527 | NH3 + OH+                -> O + NH4+                       |  5.000e-01  1.160e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3211
+## H3+ and C+ neutral sinks
+  2392 | CO + H3+                 -> H2 + HCO+                      |  9.450e-01  1.990e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 2220
+  2393 | CO + H3+                 -> H2 + HOC+                      |  5.540e-02  1.990e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 2221
+  2439 | H2O + H3+                -> H2 + H3O+                      |  1.000e+00  1.730e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2254
+   660 | H2O + C+                 -> H + HCO+                       |  3.310e-01  1.030e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 649
+   661 | H2O + C+                 -> H + HOC+                       |  6.690e-01  1.030e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 650
+## HeH+ (associative channel of He(2^3S) + H, H2; user decision 2026-11-18)
+  1095 | H + HeH+                 -> He + H2+                       |  9.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1058
+  1096 | H2 + HeH+                -> He + H3+                       |  1.800e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1059
+## anions: radiative attachment (thermal electrons)
+  7187 | H + e-                   -> H-                             |  3.000e-16  1.000e+00  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6597
+## anions: associative detachment
+  7100 | C + H-                   -> CH + e-                        |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6510
+  7101 | H + H-                   -> H2 + e-                        |  1.300e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6511
+  7102 | N + H-                   -> NH + e-                        |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6512
+  7103 | O + H-                   -> OH + e-                        |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6513
+  7105 | CH + H-                  -> CH2 + e-                       |  1.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6515
+  7107 | CO + H-                  -> HCO + e-                       |  5.000e-11  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6517
+  7108 | NH + H-                  -> NH2 + e-                       |  1.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6518
+  7109 | OH + H-                  -> H2O + e-                       |  1.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6519
+  7111 | CH2 + H-                 -> CH3 + e-                       |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6521
+  7113 | NH2 + H-                 -> NH3 + e-                       |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6523
+  7114 | CH3 + H-                 -> CH4 + e-                       |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6524
+  7131 | C + OH-                  -> HCO + e-                       |  5.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6541
+  7132 | H + OH-                  -> H2O + e-                       |  1.400e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6542
+  7133 | CH + OH-                 -> H2CO + e-                      |  5.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6543
+  7134 | CH3 + OH-                -> CH3OH + e-                     |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6544
+## anions: anion-neutral (charge kept on the anion)
+   840 | H2O + H-                 -> H2 + OH-                       |  4.800e-09  0.000e+00  0.000e+00 |  4 |    300    300 | 3 Kooij    | 815
+  4734 | N2O + H-                 -> N2 + OH-                       |  1.000e-09  0.000e+00  0.000e+00 |  4 |    300    300 | 3 Kooij    | 4379
+## anions: mutual neutralization with cations of the subset
+  1313 | H3+ + H-                 -> H2 + H2                        |  2.300e-07 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1251
+  1314 | HCO+ + H-                -> CO + H2                        |  2.300e-07 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1252
+  1315 | H3O+ + H-                -> H + H2 + OH                    |  2.300e-07 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1253
+  1316 | H3O+ + H-                -> H2 + H2O                       |  2.300e-07 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1254
+  1317 | NH4+ + H-                -> H2 + NH3                       |  2.300e-07 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1255
+  1318 | NH4+ + H-                -> H + H + NH3                    |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1256
+  3903 | HCO+ + OH-               -> H + CO + OH                    |  3.760e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3548
+  3904 | H3O+ + OH-               -> H + OH + H2O                   |  3.760e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3549
+  3905 | H3+ + OH-                -> H + H2 + OH                    |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3550
+  3906 | N2H+ + OH-               -> H + N2 + OH                    |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3551
+  4023 | HCNH+ + H-               -> H + H + HCN                    |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3668
+  4027 | HCNH+ + OH-              -> H + OH + HCN                   |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3672
+  4417 | NH4+ + OH-               -> H + OH + NH3                   |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 4062
+  4433 | CH3CO+ + H-              -> H + H + H2CCO                  |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 4078
+  4437 | CH3CO+ + OH-             -> H + OH + H2CCO                 |  7.510e-08 -5.000e-01  0.000e+00 |  4 |     10    280 | 3 Kooij    | 4082
+  5798 | C+ + H-                  -> C + H                          |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5361
+  5804 | H+ + H-                  -> H + H                          |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5367
+  5807 | He+ + H-                 -> H + He                         |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5370
+  5813 | N+ + H-                  -> H + N                          |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5376
+  5819 | O+ + H-                  -> H + O                          |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5382
+  5827 | H2+ + H-                 -> H + H2                         |  2.300e-07 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5390
+  6410 | HCO+ + OH-               -> OH + HCO                       |  3.760e-08 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5875
+  6411 | He+ + OH-                -> He + OH                        |  7.510e-08 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5876
+  6412 | H+ + OH-                 -> H + OH                         |  7.510e-08 -5.000e-01  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5877
+## dissociative and radiative recombination
+  7259 | CH5+ + e-                -> H2 + CH3                       |  1.400e-08 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6669
+  7260 | CH5+ + e-                -> H + CH4                        |  1.400e-08 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6670
+  7261 | CH5+ + e-                -> H + H + CH3                    |  1.950e-07 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6671
+  7262 | CH5+ + e-                -> H + H2 + CH2                   |  4.800e-08 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6672
+  7263 | CH5+ + e-                -> CH + H2 + H2                   |  3.000e-09 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6673
+  7365 | CH+ + e-                 -> C + H                          |  7.000e-08 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6775
+  7371 | H2+ + e-                 -> H + H                          |  1.590e-08 -1.184e+00  7.125e+00 |  8 |     10   1000 | 3 Kooij    | 6781
+  7381 | OH+ + e-                 -> H + O                          |  6.300e-09 -4.800e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6791
+  7404 | CH2+ + e-                -> C + H2                         |  7.700e-08 -6.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6814
+  7405 | CH2+ + e-                -> H + CH                         |  1.600e-07 -6.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6815
+  7406 | CH2+ + e-                -> C + H + H                      |  4.000e-07 -6.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6816
+  7416 | H2O+ + e-                -> O + H2                         |  3.900e-08 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6826
+  7417 | H2O+ + e-                -> H + OH                         |  8.600e-08 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6827
+  7418 | H2O+ + e-                -> H + H + O                      |  3.050e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6828
+  7454 | NH2+ + e-                -> H + H + N                      |  2.000e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6862
+  7455 | NH2+ + e-                -> H + NH                         |  1.000e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6863
+  7641 | C+ + e-                  -> C + Photon                     |  4.400e-12 -6.100e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7049
+  7644 | H+ + e-                  -> H + Photon                     |  3.500e-12 -7.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7052
+  7677 | CH3+ + e-                -> CH3 + Photon                   |  1.100e-10 -7.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7085
+  7678 | CH3+ + e-                -> C + H + H2                     |  3.000e-07 -3.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7086
+  7679 | CH3+ + e-                -> H + H + CH                     |  1.600e-07 -3.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7087
+  7680 | CH3+ + e-                -> CH + H2                        |  1.400e-07 -3.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7088
+  7681 | CH3+ + e-                -> H + CH2                        |  4.000e-07 -3.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7089
+  7704 | H3O+ + e-                -> H + H + OH                     |  2.600e-07 -5.000e-01  0.000e+00 |  8 |     10    300 | 3 Kooij    | 7112
+  7705 | H3O+ + e-                -> H + H2O                        |  1.100e-07 -5.000e-01  0.000e+00 |  8 |     10    300 | 3 Kooij    | 7113
+  7706 | H3O+ + e-                -> H2 + OH                        |  6.000e-08 -5.000e-01  0.000e+00 |  8 |     10    300 | 3 Kooij    | 7114
+  7707 | H3O+ + e-                -> H + O + H2                     |  5.600e-09 -5.000e-01  0.000e+00 |  8 |     10    300 | 3 Kooij    | 7115
+  7729 | NH3+ + e-                -> H + H + NH                     |  1.550e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7137
+  7730 | NH3+ + e-                -> H + NH2                        |  1.550e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7138
+  7797 | CH4+ + e-                -> H + H + CH2                    |  3.000e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7199
+  7798 | CH4+ + e-                -> H + CH3                        |  3.000e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7200
+  7816 | NH4+ + e-                -> H + H + NH2                    |  3.200e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7218
+  7817 | NH4+ + e-                -> H2 + NH2                       |  1.500e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7219
+  7818 | NH4+ + e-                -> H + NH3                        |  1.050e-06 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7220
+  7374 | HeH+ + e-                -> H + He                         |  3.000e-08 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6784
+## user-approved exceptions and estimates (2026-11-17)
+# 840, 4734: 300 K value used as a constant at every T; temperature dependence unknown; rate sensitivity cases (0.5x and 2x)
+# missing mutual-neutralization pairs: ESTIMATE 7.5e-8 (T/300)^-0.5 cm^3 s^-1, A- + B+ -> A + B (Harada & Herbst 2008, ApJ 685, 272, Sect. 2, p. 273); rate sensitivity cases (0x and 2x)
+# adopted temperature range of the estimate: 100-1500 K (the column's B4 range); an estimate extended beyond its published use (cold-cloud models); rate sensitivity cases (0x and 2x), which do not bound the uncertainty of the product branching or of the temperature extrapolation
+ESTIMATE_MN | C+ + OH- -> C + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH+ + H- -> CH + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH+ + OH- -> CH + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH2+ + H- -> CH2 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH2+ + OH- -> CH2 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH3+ + H- -> CH3 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH3+ + OH- -> CH3 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH4+ + H- -> CH4 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH4+ + OH- -> CH4 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CH5+ + H- -> CH4 + H + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: protonated cation + H-, as KIDA 1318 (NH4+ + H- -> H + H + NH3); products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | CH5+ + OH- -> CH4 + H + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: protonated cation + OH-, as KIDA 4417 (NH4+ + OH- -> H + OH + NH3); products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | H2+ + OH- -> H2 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | H2O+ + H- -> H2O + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | H2O+ + OH- -> H2O + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | HOC+ + H- -> CO + H2 | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: isomer HCO+ + H-, KIDA 1314 (HCO+ + H- -> CO + H2); products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | HOC+ + OH- -> CO + H + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: isomer HCO+ + OH-, KIDA 3903 (HCO+ + OH- -> H + CO + OH); products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | HeH+ + H- -> He + H + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: HeH (unbound) as in the HeH+ + e- row KIDA 7374 (HeH+ + e- -> H + He), plus the H of H-; products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | HeH+ + OH- -> He + H + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: HeH (unbound) as in the HeH+ + e- row KIDA 7374 (HeH+ + e- -> H + He), plus the OH of OH-; products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | N+ + OH- -> N + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | N2H+ + H- -> N2 + H + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: protonated cation + H-, as KIDA 4023 (HCNH+ + H- -> H + H + HCN); N2H+ + OH- has its own KIDA row 3906 (H + N2 + OH); products are an estimate by analogy with the cited KIDA row, not a KIDA value for this pair
+ESTIMATE_MN | NH+ + H- -> NH + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | NH+ + OH- -> NH + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | NH2+ + H- -> NH2 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | NH2+ + OH- -> NH2 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | NH3+ + H- -> NH3 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | NH3+ + OH- -> NH3 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | O+ + OH- -> O + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | OH+ + H- -> OH + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | OH+ + OH- -> OH + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+## closure of the extraction (2026-11-18): every KIDA 2024 row with a charged reactant, no CR/CRP/Photon reactant, and all reactants and products in the species table
+# rule: reactants and products (Photon allowed as a product) in codex_ion_kinetics/subset_species.SPECIES after the names H2CCO -> CH2CO, CCH -> C2H; at least one charged reactant (e- included); every temperature interval of a KIDA number copied; recommendation flag not used to select
+# generator data_collection/closed_subset/build_closed_subset.py; the lines above this block are data_collection/kida_subset.txt unchanged (its sha256 44d8e495573d52b3b92bce9ec875f4242433b34ef809750cc4f60f41a6c80f7c)
+# rows 467 of the rule; 129 already above; 338 added below
+## closure: cation + neutral (ion-molecule reactions and charge transfer)
+   665 | HCO + C+                 -> CO + CH+                       |  5.000e-01  1.280e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 653
+   694 | H2CO + C+                -> CO + CH2+                      |  4.820e-01  1.290e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 677
+   695 | H2CO + C+                -> CH + HCO+                      |  2.090e-01  1.290e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 678
+   702 | NH3 + C+                 -> H + HCNH+                      |  6.330e-01  1.280e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 682
+  1060 | C + H2+                  -> H + CH+                        |  2.400e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1029
+  1061 | N + H2+                  -> H + NH+                        |  1.900e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1030
+  1062 | O + H2+                  -> H + OH+                        |  1.500e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1031
+  1064 | CH + H2+                 -> H + CH2+                       |  5.000e-01  2.590e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1033
+  1069 | N2 + H2+                 -> H + N2H+                       |  2.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1037
+  1070 | NH + H2+                 -> H + NH2+                       |  5.000e-01  2.120e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1038
+  1074 | OH + H2+                 -> H + H2O+                       |  5.000e-01  1.810e-09  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1041
+  1077 | CH2 + H2+                -> H + CH3+                       |  5.000e-01  2.580e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1043
+  1078 | CH2 + H2+                -> H + CH3+                       |  5.000e-01  2.580e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1043
+  1086 | HCO + H2+                -> CO + H3+                       |  5.000e-01  2.730e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1049
+  1088 | H2CO + H2+               -> H + H2 + HCO+                  |  5.000e-01  2.760e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1051
+  1136 | H2CCO + He+              -> He + CO + CH2+                 |  5.000e-01  2.540e-09  2.370e+00 |  4 |     10    421 | 4 ionpol1  | 1090
+  1137 | H2CCO + He+              -> He + CO + CH2+                 |  5.000e-01  2.540e-09  2.370e+00 |  4 |    422    800 | 5 ionpol2  | 1090
+  1251 | CH3OH + He+              -> He + CH3 + OH+                 |  5.000e-01  2.190e-09  3.320e+00 |  4 |     10    800 | 4 ionpol1  | 1189
+  1252 | CH3OH + He+              -> He + OH + CH3+                 |  5.000e-01  2.190e-09  3.320e+00 |  4 |     10    800 | 4 ionpol1  | 1190
+  1328 | CH + He+                 -> H + He + C+                    |  5.000e-01  1.950e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1265
+  1349 | N2 + He+                 -> He + N + N+                    |  8.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1279
+  1351 | NH + He+                 -> H + He + N+                    |  1.000e+00  1.580e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1281
+  1359 | OH + He+                 -> H + He + O+                    |  1.000e+00  1.350e-09  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1287
+  1402 | CH2 + He+                -> He + H2 + C+                   |  5.000e-01  1.930e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1317
+  1403 | CH2 + He+                -> He + H2 + C+                   |  5.000e-01  1.930e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1317
+  1404 | CH2 + He+                -> H + He + CH+                   |  5.000e-01  1.930e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1318
+  1405 | CH2 + He+                -> H + He + CH+                   |  5.000e-01  1.930e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1318
+  1416 | HCN + He+                -> H + He + N + C+                |  2.520e-01  1.980e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1327
+  1417 | HCN + He+                -> He + CH + N+                   |  6.800e-02  1.980e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1328
+  1418 | HCN + He+                -> He + N + CH+                   |  2.110e-01  1.980e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1329
+  1420 | HCO + He+                -> He + O + CH+                   |  3.330e-01  1.990e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1331
+  1422 | HCO + He+                -> CO + HeH+                      |  3.330e-01  1.990e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1333
+  1447 | N2O + He+                -> He + N2 + O+                   |  2.500e-01  2.090e-09  2.930e-01 |  4 |     10    800 | 5 ionpol2  | 1351
+  1451 | NH2 + He+                -> He + H2 + N+                   |  5.000e-01  1.750e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1355
+  1452 | NH2 + He+                -> H + He + NH+                   |  5.000e-01  1.750e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1356
+  1507 | CH3 + He+                -> He + H2 + CH+                  |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1400
+  1508 | CH3 + He+                -> H + He + CH2+                  |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1401
+  1510 | H2CO + He+               -> H + He + HCO+                  |  5.000e-01  2.010e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1403
+  1605 | O + CH2+                 -> H + HCO+                       |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1488
+  1609 | H2 + CH2+                -> H + CH3+                       |  1.200e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1492
+  1610 | NH + CH2+                -> H + HCNH+                      |  1.000e+00  1.050e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1493
+  1627 | HCO + CH2+               -> CO + CH3+                      |  5.000e-01  1.210e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1505
+  1629 | NH2 + CH2+               -> H2 + HCNH+                     |  1.000e+00  1.140e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1507
+  1634 | H2CO + CH2+              -> CH3 + HCO+                     |  8.500e-01  1.220e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1510
+  1636 | H2CO + CH2+              -> H + CH3CO+                     |  1.000e-01  1.220e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1512
+  1637 | NH3 + CH2+               -> CH + NH4+                      |  4.640e-01  1.220e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1513
+  1652 | C + H2O+                 -> OH + CH+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1528
+  1813 | CH4 + H3+                -> H2 + CH5+                      |  2.400e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1677
+  1834 | CH3OH + H3+              -> H2 + H2O + CH3+                |  4.550e-01  2.500e-09  3.320e+00 |  4 |     10    800 | 4 ionpol1  | 1696
+  1899 | C + HCO+                 -> CO + CH+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1759
+  1904 | CH + HCO+                -> CO + CH2+                      |  1.000e+00  1.140e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1764
+  1912 | NH + HCO+                -> CO + NH2+                      |  1.000e+00  8.960e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1770
+  1914 | OH + HCO+                -> CO + H2O+                      |  5.000e-01  7.420e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1772
+  1934 | CH2 + HCO+               -> CO + CH3+                      |  1.000e+00  1.110e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1787
+  1935 | CH2 + HCO+               -> CO + CH3+                      |  1.000e+00  1.110e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1787
+  1936 | H2O + HCO+               -> CO + H3O+                      |  1.000e+00  8.340e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1788
+  1939 | HCN + HCO+               -> CO + HCNH+                     |  1.000e+00  9.890e-10  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1790
+  1952 | NH2 + HCO+               -> CO + NH3+                      |  1.000e+00  9.740e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1800
+  2016 | C + CH5+                 -> CH4 + CH+                      |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1859
+  2019 | H + CH5+                 -> H2 + CH4+                      |  1.500e-10  0.000e+00  4.810e+02 |  4 |     10    280 | 3 Kooij    | 1862
+  2021 | O + CH5+                 -> CH2 + H3O+                     |  2.200e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1864
+  2027 | CH + CH5+                -> CH4 + CH2+                     |  1.000e+00  1.260e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1870
+  2028 | CO + CH5+                -> CH4 + HCO+                     |  1.000e+00  1.000e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 1871
+  2029 | NH + CH5+                -> CH4 + NH2+                     |  1.000e+00  9.980e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1872
+  2030 | OH + CH5+                -> CH4 + H2O+                     |  1.000e+00  8.320e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1873
+  2033 | CH2 + CH5+               -> CH4 + CH3+                     |  1.000e+00  1.230e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1875
+  2034 | CH2 + CH5+               -> CH4 + CH3+                     |  1.000e+00  1.230e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1875
+  2035 | H2O + CH5+               -> CH4 + H3O+                     |  1.000e+00  9.390e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1876
+  2036 | HCN + CH5+               -> CH4 + HCNH+                    |  1.000e+00  1.150e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1877
+  2039 | NH2 + CH5+               -> CH4 + NH3+                     |  1.000e+00  1.090e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1880
+  2042 | NH3 + CH5+               -> CH4 + NH4+                     |  1.000e+00  1.160e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1883
+  2345 | CH + H2O+                -> OH + CH2+                      |  5.000e-01  1.240e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2179
+  2348 | NH + H2O+                -> N + H3O+                       |  1.000e+00  9.850e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2182
+  2349 | OH + H2O+                -> O + H3O+                       |  1.000e+00  8.210e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 2183
+  2352 | CH2 + H2O+               -> OH + CH3+                      |  5.000e-01  1.210e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2185
+  2353 | CH2 + H2O+               -> OH + CH3+                      |  5.000e-01  1.210e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2185
+  2359 | HCN + H2O+               -> OH + HCNH+                     |  1.000e+00  1.130e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2189
+  2361 | HCO + H2O+               -> CO + H3O+                      |  3.330e-01  1.120e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2191
+  2363 | NH2 + H2O+               -> OH + NH3+                      |  5.000e-01  1.070e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2193
+  2376 | C + H3+                  -> H2 + CH+                       |  2.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2205
+  2382 | O + H3+                  -> H2 + OH+                       |  7.980e-10 -1.560e-01  1.410e+00 |  4 |     10    300 | 3 Kooij    | 2211
+  2383 | O + H3+                  -> H + H2O+                       |  3.420e-10 -1.560e-01  1.410e+00 |  4 |     10    300 | 3 Kooij    | 2212
+  2389 | CH + H3+                 -> H2 + CH2+                      |  1.000e+00  2.180e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2218
+  2406 | N2 + H3+                 -> H2 + N2H+                      |  1.700e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2229
+  2408 | NH + H3+                 -> H2 + NH2+                      |  1.000e+00  1.780e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2231
+  2413 | OH + H3+                 -> H2 + H2O+                      |  1.000e+00  1.520e-09  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 2235
+  2436 | CH2 + H3+                -> H2 + CH3+                      |  1.000e+00  2.170e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2252
+  2437 | CH2 + H3+                -> H2 + CH3+                      |  1.000e+00  2.170e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2252
+  2442 | HCN + H3+                -> H2 + HCNH+                     |  1.000e+00  2.250e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2256
+  2457 | NH2 + H3+                -> H2 + NH3+                      |  1.000e+00  1.970e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2267
+  2479 | CH3 + H3+                -> H2 + CH4+                      |  2.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2284
+  2488 | NH3 + H3+                -> H2 + NH4+                      |  1.000e+00  2.120e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2290
+  2495 | H2CCO + H3+              -> H2 + CH3CO+                    |  1.000e+00  2.900e-09  2.370e+00 |  4 |     10    421 | 4 ionpol1  | 2296
+  2496 | H2CCO + H3+              -> H2 + CH3CO+                    |  1.000e+00  2.900e-09  2.370e+00 |  4 |    422    800 | 5 ionpol2  | 2296
+  2524 | H + CH4+                 -> H2 + CH3+                      |  1.000e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2320
+  2525 | O + CH4+                 -> OH + CH3+                      |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2321
+  2548 | C + NH4+                 -> H2 + HCNH+                     |  1.000e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2342
+  2698 | CH3OH + C+               -> HCO + CH3+                     |  3.150e-01  1.400e-09  3.320e+00 |  4 |     10    800 | 4 ionpol1  | 2477
+  2761 | CH2 + H+                 -> H2 + CH+                       |  5.000e-01  3.530e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2538
+  2762 | CH2 + H+                 -> H2 + CH+                       |  5.000e-01  3.530e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2538
+  2765 | HCO + H+                 -> CO + H2+                       |  3.330e-01  3.790e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2541
+  2777 | NH3 + HCO+               -> CO + NH4+                      |  1.000e+00  1.030e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2549
+  2782 | H2CCO + HCO+             -> CO + CH3CO+                    |  1.000e+00  1.170e-09  2.370e+00 |  4 |     10    421 | 4 ionpol1  | 2553
+  2783 | H2CCO + HCO+             -> CO + CH3CO+                    |  1.000e+00  1.170e-09  2.370e+00 |  4 |    422    800 | 5 ionpol2  | 2553
+  2899 | CO + HOC+                -> CO + HCO+                      |  1.000e+00  8.680e-10  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 2660
+  2900 | H2 + HOC+                -> H2 + HCO+                      |  1.000e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2661
+  2901 | N2 + HOC+                -> CO + N2H+                      |  2.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2662
+  2903 | C + N2H+                 -> N2 + CH+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2664
+  2906 | CH + N2H+                -> N2 + CH2+                      |  1.000e+00  1.140e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2667
+  2907 | CO + N2H+                -> N2 + HCO+                      |  1.000e+00  8.680e-10  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 2668
+  2908 | NH + N2H+                -> N2 + NH2+                      |  1.000e+00  8.960e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2669
+  2909 | OH + N2H+                -> N2 + H2O+                      |  1.000e+00  7.420e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 2670
+  2912 | CH2 + N2H+               -> N2 + CH3+                      |  1.000e+00  1.110e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2672
+  2913 | CH2 + N2H+               -> N2 + CH3+                      |  1.000e+00  1.110e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2672
+  2915 | H2O + N2H+               -> N2 + H3O+                      |  1.000e+00  8.340e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2674
+  2916 | HCN + N2H+               -> N2 + HCNH+                     |  1.000e+00  9.890e-10  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2675
+  2919 | NH2 + N2H+               -> N2 + NH3+                      |  1.000e+00  9.740e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2678
+  2922 | NH3 + N2H+               -> N2 + NH4+                      |  1.000e+00  1.030e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2681
+  2923 | CH4 + N2H+               -> N2 + CH5+                      |  9.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2682
+  2981 | H2 + N+                  -> H + NH+                        |  4.160e-10  0.000e+00  4.190e+01 |  4 |      8    163 | 3 Kooij    | 2740
+  2991 | HCO + N+                 -> CO + NH+                       |  5.000e-01  1.210e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2748
+  2997 | H2CO + N+                -> NH + HCO+                      |  2.500e-01  1.220e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 2752
+  2998 | NH3 + N+                 -> H2 + N2H+                      |  9.020e-02  1.220e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2753
+  2999 | NH3 + N+                 -> NH + NH2+                      |  9.020e-02  1.220e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2754
+  3001 | CH4 + N+                 -> H + N + CH3+                   |  4.700e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2756
+  3002 | CH4 + N+                 -> NH + CH3+                      |  4.700e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2757
+  3003 | CH4 + N+                 -> H + H + HCNH+                  |  3.800e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2758
+  3004 | CH4 + N+                 -> H2 + HCNH+                     |  3.800e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2759
+  3013 | H2 + O+                  -> H + OH+                        |  1.600e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2767
+  3026 | HCN + O+                 -> N + HCO+                       |  3.330e-01  1.170e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2777
+  3027 | HCO + O+                 -> CO + OH+                       |  5.000e-01  1.160e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2778
+  3033 | H2CO + O+                -> OH + HCO+                      |  4.000e-01  1.170e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 2782
+  3034 | CH4 + O+                 -> OH + CH3+                      |  1.100e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2783
+  3064 | C + H3O+                 -> H2 + HCO+                      |  1.000e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2811
+  3067 | CH + H3O+                -> H2O + CH2+                     |  1.000e+00  1.230e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2814
+  3081 | CH2 + H3O+               -> H2O + CH3+                     |  1.000e+00  1.200e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2824
+  3082 | CH2 + H3O+               -> H2O + CH3+                     |  1.000e+00  1.200e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2824
+  3085 | HCN + H3O+               -> H2O + HCNH+                    |  1.000e+00  1.110e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2826
+  3092 | NH2 + H3O+               -> H2O + NH3+                     |  1.000e+00  1.060e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2831
+  3110 | NH3 + H3O+               -> H2O + NH4+                     |  1.000e+00  1.130e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 2846
+  3113 | H2CCO + H3O+             -> H2O + CH3CO+                   |  1.000e+00  1.340e-09  2.370e+00 |  4 |     10    421 | 4 ionpol1  | 2848
+  3114 | H2CCO + H3O+             -> H2O + CH3CO+                   |  1.000e+00  1.340e-09  2.370e+00 |  4 |    422    800 | 5 ionpol2  | 2848
+  3159 | CH + NH3+                -> C + NH4+                       |  1.000e+00  1.260e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2891
+  3163 | NH + NH3+                -> N + NH4+                       |  1.000e+00  9.980e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2893
+  3164 | OH + NH3+                -> O + NH4+                       |  1.000e+00  8.320e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 2894
+  3165 | CH2 + NH3+               -> NH2 + CH3+                     |  1.000e+00  1.230e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2895
+  3166 | CH2 + NH3+               -> NH2 + CH3+                     |  1.000e+00  1.230e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2895
+  3170 | HCO + NH3+               -> CO + NH4+                      |  5.000e-01  1.140e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2898
+  3171 | NH2 + NH3+               -> NH + NH4+                      |  1.000e+00  1.090e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2899
+  3172 | H2CO + NH3+              -> HCO + NH4+                     |  1.000e+00  1.140e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 2900
+  3223 | H2CO + H+                -> H2 + HCO+                      |  5.000e-01  3.840e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 2945
+  3368 | H + CH+                  -> H2 + C+                        |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3075
+  3382 | H2 + CH+                 -> H + CH2+                       |  1.200e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3087
+  3397 | H2O + CH+                -> H2 + HCO+                      |  7.140e-01  1.010e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3098
+  3399 | H2O + CH+                -> C + H3O+                       |  1.430e-01  1.010e-09  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3100
+  3406 | HCN + CH+                -> C + HCNH+                      |  8.000e-01  1.250e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 3105
+  3407 | HCO + CH+                -> CO + CH2+                      |  5.000e-01  1.250e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 3106
+  3414 | H2CO + CH+               -> CH2 + HCO+                     |  3.330e-01  1.250e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3112
+  3415 | H2CO + CH+               -> CO + CH3+                      |  3.330e-01  1.250e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3113
+  3418 | NH3 + CH+                -> C + NH4+                       |  1.500e-01  1.250e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3116
+  3422 | CH3OH + CH+              -> H2CO + CH3+                    |  5.000e-01  1.360e-09  3.320e+00 |  4 |     10    800 | 4 ionpol1  | 3120
+  3438 | C + NH+                  -> N + CH+                        |  1.600e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3133
+  3440 | O + NH+                  -> N + OH+                        |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3135
+  3446 | CH + NH+                 -> N + CH2+                       |  1.000e+00  1.290e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 3141
+  3449 | CO + NH+                 -> N + HCO+                       |  7.480e-01  1.050e-09  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 3143
+  3451 | H2 + NH+                 -> N + H3+                        |  2.250e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3145
+  3452 | H2 + NH+                 -> H + NH2+                       |  1.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3146
+  3453 | N2 + NH+                 -> N + N2H+                       |  1.500e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3147
+  3454 | NH + NH+                 -> N + NH2+                       |  1.000e+00  1.030e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 3148
+  3459 | OH + NH+                 -> N + H2O+                       |  1.000e+00  8.590e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 3152
+  3462 | CH2 + NH+                -> N + CH3+                       |  1.000e+00  1.270e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 3154
+  3463 | CH2 + NH+                -> N + CH3+                       |  1.000e+00  1.270e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 3154
+  3468 | H2O + NH+                -> OH + NH2+                      |  1.920e-01  9.710e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3159
+  3469 | H2O + NH+                -> N + H3O+                       |  4.620e-01  9.710e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3160
+  3470 | H2O + NH+                -> O + NH3+                       |  3.850e-02  9.710e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3161
+  3471 | HCN + NH+                -> N + HCNH+                      |  1.000e+00  1.190e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 3162
+  3474 | NH2 + NH+                -> N + NH3+                       |  1.000e+00  1.120e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3165
+  3475 | H2CO + NH+               -> NH2 + HCO+                     |  5.480e-01  1.190e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3166
+  3477 | NH3 + NH+                -> N + NH4+                       |  2.500e-01  1.200e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3168
+  3492 | C + OH+                  -> O + CH+                        |  1.200e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3182
+  3499 | CH + OH+                 -> O + CH2+                       |  5.000e-01  1.260e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 3189
+  3504 | N2 + OH+                 -> O + N2H+                       |  3.600e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3193
+  3505 | NH + OH+                 -> O + NH2+                       |  1.000e+00  9.980e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 3194
+  3508 | OH + OH+                 -> O + H2O+                       |  1.000e+00  8.320e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 3196
+  3515 | CH2 + OH+                -> O + CH3+                       |  5.000e-01  1.230e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 3201
+  3516 | CH2 + OH+                -> O + CH3+                       |  5.000e-01  1.230e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 3201
+  3521 | HCN + OH+                -> O + HCNH+                      |  1.000e+00  1.150e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 3205
+  3522 | HCO + OH+                -> CO + H2O+                      |  3.330e-01  1.140e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 3206
+  3525 | NH2 + OH+                -> O + NH3+                       |  5.000e-01  1.090e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3209
+  3581 | O + CH3+                 -> H2 + HOC+                      |  2.050e-10  0.000e+00  0.000e+00 |  4 |     10    800 | 3 Kooij    | 3259
+  3582 | O + CH3+                 -> H2 + HCO+                      |  2.050e-10  0.000e+00  0.000e+00 |  4 |     10    800 | 3 Kooij    | 3260
+  3596 | NH + CH3+                -> H2 + HCNH+                     |  1.000e+00  1.030e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 3271
+  3614 | HCO + CH3+               -> CO + CH4+                      |  5.000e-01  1.190e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 3282
+  3621 | H2CO + CH3+              -> CH4 + HCO+                     |  1.000e+00  1.190e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3288
+  3622 | NH3 + CH3+               -> CH2 + NH4+                     |  1.490e-01  1.200e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3289
+  3659 | CH + HCNH+               -> HCN + CH2+                     |  1.000e+00  1.140e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 3325
+  3660 | CH2 + HCNH+              -> HCN + CH3+                     |  5.000e-01  1.120e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 3326
+  3661 | CH2 + HCNH+              -> HCN + CH3+                     |  5.000e-01  1.120e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 3326
+  3664 | NH2 + HCNH+              -> HCN + NH3+                     |  5.000e-01  9.790e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3328
+  3667 | NH3 + HCNH+              -> HCN + NH4+                     |  5.000e-01  1.040e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3331
+  3675 | N + NH2+                 -> H + N2H+                       |  9.100e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3339
+  3680 | CH + NH2+                -> NH + CH2+                      |  5.000e-01  1.270e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 3344
+  3683 | H2 + NH2+                -> H + NH3+                       |  1.200e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3347
+  3684 | NH + NH2+                -> N + NH3+                       |  1.000e+00  1.010e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 3348
+  3689 | CH2 + NH2+               -> NH + CH3+                      |  5.000e-01  1.250e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 3352
+  3690 | CH2 + NH2+               -> NH + CH3+                      |  5.000e-01  1.250e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 3352
+  3691 | H2O + NH2+               -> NH + H3O+                      |  9.250e-01  9.540e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3353
+  3692 | H2O + NH2+               -> OH + NH3+                      |  5.780e-02  9.540e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3354
+  3693 | H2O + NH2+               -> O + NH4+                       |  1.730e-02  9.540e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3355
+  3702 | HCN + NH2+               -> NH + HCNH+                     |  1.000e+00  1.170e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 3360
+  3704 | NH2 + NH2+               -> NH + NH3+                      |  1.000e+00  1.110e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3362
+  3705 | H2CO + NH2+              -> HCO + NH3+                     |  2.030e-01  1.170e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3363
+  3707 | NH3 + NH2+               -> NH + NH4+                      |  4.000e-01  1.180e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3365
+  4841 | H2O + HCNH+              -> HCN + H3O+                     |  4.500e-09  0.000e+00  2.460e+04 |  4 |     10    800 | 3 Kooij    | 4486
+  5013 | H2 + C+                  -> H + CH+                        |  1.500e-10  0.000e+00  4.640e+03 |  4 |     10    800 | 3 Kooij    | 4643
+  5014 | H + CH2+                 -> H2 + CH+                       |  1.200e-09  0.000e+00  2.700e+03 |  4 |     10    800 | 3 Kooij    | 4644
+  5015 | H + CH3+                 -> H2 + CH2+                      |  7.000e-10  0.000e+00  1.060e+04 |  4 |     10    800 | 3 Kooij    | 4645
+  5016 | H2 + CH3+                -> H + CH4+                       |  2.000e-10  0.000e+00  3.250e+04 |  4 |     10    800 | 3 Kooij    | 4646
+  5017 | H + H3+                  -> H2 + H2+                       |  2.100e-09  0.000e+00  2.000e+04 |  4 |     10    800 | 3 Kooij    | 4647
+  5018 | H + H3O+                 -> H2 + H2O+                      |  6.100e-10  0.000e+00  2.050e+04 |  4 |     10    800 | 3 Kooij    | 4648
+  5020 | CH3 + HCO+               -> CO + CH4+                      |  1.400e-09  0.000e+00  9.060e+03 |  4 |     10    800 | 3 Kooij    | 4650
+  5021 | CH4 + HCO+               -> CO + CH5+                      |  9.900e-10  0.000e+00  4.920e+03 |  4 |     10    800 | 3 Kooij    | 4651
+  5030 | H + NH+                  -> H2 + N+                        |  6.520e-10  0.000e+00  0.000e+00 |  4 |     10    800 | 3 Kooij    | 4660
+  5031 | H + NH2+                 -> H2 + NH+                       |  1.270e-09  0.000e+00  2.400e+04 |  4 |     10    800 | 3 Kooij    | 4661
+  5032 | H + NH3+                 -> H2 + NH2+                      |  2.250e-10  0.000e+00  1.280e+04 |  4 |     10    800 | 3 Kooij    | 4662
+  5033 | H + NH4+                 -> H2 + NH3+                      |  1.000e-09  0.000e+00  1.100e+04 |  4 |     10    800 | 3 Kooij    | 4663
+  5036 | H2 + N2H+                -> N2 + H3+                       |  1.800e-09  0.000e+00  8.300e+03 |  4 |     10    800 | 3 Kooij    | 4666
+  5040 | CO + NH2+                -> NH + HCO+                      |  6.400e-10  0.000e+00  6.100e+03 |  4 |     10    800 | 3 Kooij    | 4670
+  5043 | OH + NH4+                -> H2O + NH3+                     |  2.500e-10  0.000e+00  3.400e+03 |  4 |     10    800 | 3 Kooij    | 4673
+  5044 | O + N2H+                 -> N2 + OH+                       |  1.400e-10  0.000e+00  3.400e+03 |  4 |     10    800 | 3 Kooij    | 4674
+  5045 | N2 + HCO+                -> CO + N2H+                      |  8.800e-10  0.000e+00  1.120e+04 |  4 |     10    800 | 3 Kooij    | 4675
+  5047 | N2 + NH4+                -> NH3 + N2H+                     |  2.300e-09  0.000e+00  4.400e+04 |  4 |     10    800 | 3 Kooij    | 4677
+  5100 | H2 + H3+                 -> H + H + H3+                    |  3.000e-11  5.000e-01  5.200e+04 |  4 |     10    800 | 3 Kooij    | 4730
+  5101 | H2 + H3O+                -> H + H + H3O+                   |  3.000e-11  5.000e-01  5.200e+04 |  4 |     10    800 | 3 Kooij    | 4731
+  5103 | H2 + HCO+                -> H + H + HCO+                   |  3.000e-11  5.000e-01  5.200e+04 |  4 |     10    800 | 3 Kooij    | 4733
+  5105 | H2 + NH4+                -> H + H + NH4+                   |  3.000e-11  5.000e-01  5.200e+04 |  4 |     10    800 | 3 Kooij    | 4735
+  5111 | N2O + H+                 -> O + N2H+                       |  3.520e-10  0.000e+00  0.000e+00 |  4 |     10    800 | 3 Kooij    | 4741
+  5115 | H2 + H+                  -> H + H + H+                     |  3.000e-11  5.000e-01  5.200e+04 |  4 |     10    800 | 3 Kooij    | 4745
+  5780 | H + H2+                  -> H2 + H+                        |  6.400e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5344
+  5782 | NH2 + H2+                -> H2 + NH2+                      |  1.000e+00  2.340e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5346
+  5783 | NH3 + H2+                -> H2 + NH3+                      |  1.000e+00  2.530e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5347
+  5828 | H + He+                  -> He + H+                        |  1.900e-15  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5391
+  5887 | O + H+                   -> H + O+                         |  7.000e-10  0.000e+00  2.320e+02 |  5 |     10    280 | 3 Kooij    | 5441
+  5892 | CH + H+                  -> H + CH+                        |  1.000e+00  3.540e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5446
+  5898 | NH + H+                  -> H + NH+                        |  1.000e+00  2.910e-09  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5450
+  5903 | OH + H+                  -> H + OH+                        |  1.000e+00  2.500e-09  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5454
+  5922 | H2O + H+                 -> H + H2O+                       |  1.000e+00  2.850e-09  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5468
+  5941 | CH2 + N+                 -> N + CH2+                       |  1.000e+00  1.290e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5481
+  5942 | CH2 + N+                 -> N + CH2+                       |  1.000e+00  1.290e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5481
+  5943 | H2O + N+                 -> N + H2O+                       |  1.000e+00  9.890e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5482
+  5945 | NH2 + N+                 -> N + NH2+                       |  1.000e+00  1.140e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5484
+  5949 | CH2 + O+                 -> O + CH2+                       |  1.000e+00  1.250e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5488
+  5950 | CH2 + O+                 -> O + CH2+                       |  1.000e+00  1.250e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5488
+  5951 | H2O + O+                 -> O + H2O+                       |  1.000e+00  9.540e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5489
+  5952 | NH2 + O+                 -> O + NH2+                       |  1.000e+00  1.110e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5490
+  5955 | NH3 + O+                 -> O + NH3+                       |  1.000e+00  1.180e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5492
+  5970 | NH2 + H+                 -> H + NH2+                       |  1.000e+00  3.220e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5505
+  5979 | CH3 + H+                 -> H + CH3+                       |  3.400e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5512
+  5984 | NH3 + H+                 -> H + NH3+                       |  1.000e+00  3.480e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5515
+  6070 | HCO + NH2+               -> NH2 + HCO+                     |  1.000e+00  1.160e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5588
+  6092 | CH + C+                  -> C + CH+                        |  5.300e-01  1.370e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5607
+  6100 | CH2 + C+                 -> C + CH2+                       |  5.000e-01  1.340e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5613
+  6101 | CH2 + C+                 -> C + CH2+                       |  5.000e-01  1.340e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5613
+  6104 | HCO + C+                 -> C + HCO+                       |  5.000e-01  1.280e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5615
+  6112 | CH3 + C+                 -> C + CH3+                       |  1.000e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5621
+  6114 | NH3 + C+                 -> C + NH3+                       |  3.170e-01  1.280e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5623
+  6142 | CH + H2+                 -> H2 + CH+                       |  5.000e-01  2.590e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5646
+  6146 | NH3 + H2O+               -> H2O + NH3+                     |  7.100e-01  1.140e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5649
+  6148 | NH3 + CH4+               -> CH4 + NH3+                     |  5.000e-01  1.180e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5651
+  6157 | CH + N+                  -> N + CH+                        |  5.000e-01  1.310e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5658
+  6158 | OH + N+                  -> N + OH+                        |  5.000e-01  8.750e-10  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5659
+  6162 | HCO + O+                 -> O + HCO+                       |  5.000e-01  1.160e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5662
+  6189 | OH + O+                  -> O + OH+                        |  5.000e-01  8.450e-10  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5685
+  6195 | HCO + CH3+               -> CH3 + HCO+                     |  5.000e-01  1.190e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5690
+  6199 | NH + H2+                 -> H2 + NH+                       |  5.000e-01  2.120e-09  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5694
+  6203 | OH + H2+                 -> H2 + OH+                       |  5.000e-01  1.810e-09  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5697
+  6206 | CH2 + H2+                -> H2 + CH2+                      |  5.000e-01  2.580e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5699
+  6207 | CH2 + H2+                -> H2 + CH2+                      |  5.000e-01  2.580e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5699
+  6208 | H2O + H2+                -> H2 + H2O+                      |  5.340e-01  2.070e-09  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5700
+  6211 | HCO + H2+                -> H2 + HCO+                      |  5.000e-01  2.730e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5702
+  6218 | CH + He+                 -> He + CH+                       |  5.000e-01  1.950e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5709
+  6226 | CH + H2O+                -> H2O + CH+                      |  5.000e-01  1.240e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5717
+  6229 | CH2 + H2O+               -> H2O + CH2+                     |  5.000e-01  1.210e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5719
+  6230 | CH2 + H2O+               -> H2O + CH2+                     |  5.000e-01  1.210e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5719
+  6233 | HCO + H2O+               -> H2O + HCO+                     |  3.330e-01  1.120e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5721
+  6234 | NH + N+                  -> N + NH+                        |  5.000e-01  1.050e-09  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5722
+  6235 | NH2 + H2O+               -> H2O + NH2+                     |  5.000e-01  1.070e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5723
+  6246 | CH4 + N+                 -> N + CH4+                       |  2.800e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5733
+  6252 | CH2 + H+                 -> H + CH2+                       |  5.000e-01  3.530e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5738
+  6253 | CH2 + H+                 -> H + CH2+                       |  5.000e-01  3.530e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5738
+  6255 | HCO + N+                 -> N + HCO+                       |  5.000e-01  1.210e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5740
+  6258 | CH4 + O+                 -> O + CH4+                       |  8.900e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5742
+  6262 | CH4 + H+                 -> H + CH4+                       |  1.500e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5746
+  6273 | NH3 + OH+                -> OH + NH3+                      |  5.000e-01  1.160e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5756
+  6276 | CH2 + NH2+               -> NH2 + CH2+                     |  5.000e-01  1.250e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5759
+  6277 | CH2 + NH2+               -> NH2 + CH2+                     |  5.000e-01  1.250e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5759
+  6280 | NH3 + NH2+               -> NH2 + NH3+                     |  6.000e-01  1.180e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5761
+  6299 | CH4 + H2+                -> H2 + CH4+                      |  1.400e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5777
+  6300 | HCO + H+                 -> H + HCO+                       |  3.330e-01  3.790e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5778
+  6302 | NH3 + N+                 -> N + NH3+                       |  8.200e-01  1.220e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5780
+  6303 | CH + O+                  -> O + CH+                        |  5.000e-01  1.270e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5781
+  6304 | NH + O+                  -> O + NH+                        |  5.000e-01  1.010e-09  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5782
+  6317 | HCO + CH+                -> CH + HCO+                      |  5.000e-01  1.250e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5793
+  6318 | NH3 + CH+                -> CH + NH3+                      |  1.700e-01  1.250e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5794
+  6328 | CH + OH+                 -> OH + CH+                       |  5.000e-01  1.260e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5802
+  6331 | CH2 + OH+                -> OH + CH2+                      |  5.000e-01  1.230e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5804
+  6332 | CH2 + OH+                -> OH + CH2+                      |  5.000e-01  1.230e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5804
+  6333 | H2O + OH+                -> OH + H2O+                      |  5.360e-01  9.390e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5805
+  6336 | HCO + OH+                -> OH + HCO+                      |  3.330e-01  1.140e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5807
+  6337 | NH2 + OH+                -> OH + NH2+                      |  5.000e-01  1.090e-09  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5808
+  6341 | CH + NH2+                -> NH2 + CH+                      |  5.000e-01  1.270e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5812
+  6346 | HCO + NH3+               -> NH3 + HCO+                     |  5.000e-01  1.140e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5816
+  6379 | H2O + NH+                -> NH + H2O+                      |  2.310e-01  9.710e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5845
+  6381 | NH3 + NH+                -> NH + NH3+                      |  7.500e-01  1.200e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5847
+  6891 | H2 + H+                  -> H + H2+                        |  6.400e-10  0.000e+00  2.130e+04 |  5 |     10    800 | 3 Kooij    | 6353
+  6905 | H + N+                   -> N + H+                         |  3.130e-12 -3.100e-01  5.080e+02 |  5 |     10    800 | 3 Kooij    | 6367
+  6906 | C + H+                   -> H + C+                         |  1.000e-14  0.000e+00  0.000e+00 |  5 |     10    800 | 3 Kooij    | 6368
+## closure: radiative association (cation + neutral)
+  6950 | H + C+                   -> CH+ + Photon                   |  1.700e-17  0.000e+00  0.000e+00 |  6 |     10    280 | 3 Kooij    | 6401
+  6952 | H2 + C+                  -> CH2+ + Photon                  |  2.000e-16 -1.300e+00  2.300e+01 |  6 |     10    298 | 3 Kooij    | 6403
+  6954 | H + H+                   -> H2+ + Photon                   |  2.000e-20  1.000e+00  0.000e+00 |  6 |     10    199 | 3 Kooij    | 6405
+  6955 | H + H+                   -> H2+ + Photon                   |  1.150e-18  1.490e+00  2.280e+02 |  6 |    200  32000 | 3 Kooij    | 6405
+  7011 | CO + CH3+                -> CH3CO+ + Photon                |  1.200e-13 -1.300e+00  0.000e+00 |  6 |     10     50 | 3 Kooij    | 6450
+  7012 | H2 + CH3+                -> CH5+ + Photon                  |  3.780e-16 -2.300e+00  2.150e+01 |  6 |     10    298 | 3 Kooij    | 6451
+## closure: electron recombination (dissociative and radiative)
+  7211 | CH3CO+ + e-              -> CO + CH3                       |  1.000e-07 -5.000e-01  0.000e+00 |  8 |     10    800 | 3 Kooij    | 6621
+  7212 | CH3CO+ + e-              -> H + H2CCO                      |  1.000e-07 -5.000e-01  0.000e+00 |  8 |     10    800 | 3 Kooij    | 6622
+  7213 | CH3CO+ + e-              -> CH2 + CO + H                   |  1.000e-07 -5.000e-01  0.000e+00 |  8 |     10    800 | 3 Kooij    | 6623
+  7377 | NH+ + e-                 -> H + N                          |  1.180e-07 -5.000e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6787
+  7422 | H3+ + e-                 -> H + H + H                      |  4.360e-08 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6832
+  7423 | H3+ + e-                 -> H + H2                         |  2.340e-08 -5.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6833
+  7426 | HCO+ + e-                -> H + CO                         |  2.800e-07 -6.900e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6835
+  7437 | HOC+ + e-                -> H + CO                         |  2.000e-07 -7.500e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6845
+  7449 | N2H+ + e-                -> H + N2                         |  2.470e-07 -8.400e-01  0.000e+00 |  8 |     10   1000 | 3 Kooij    | 6857
+  7450 | N2H+ + e-                -> N + NH                         |  1.300e-08 -8.400e-01  0.000e+00 |  8 |     10   1000 | 3 Kooij    | 6858
+  7647 | N+ + e-                  -> N + Photon                     |  3.800e-12 -6.200e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7055
+  7649 | O+ + e-                  -> O + Photon                     |  3.400e-12 -6.300e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 7057
+  7684 | HCNH+ + e-               -> H + HCN                        |  9.622e-08 -6.500e-01  0.000e+00 |  8 |     10   1000 | 3 Kooij    | 7092
+## closure: anion + neutral (associative detachment and charge kept on the anion)
+  7112 | HCO + H-                 -> H2CO + e-                      |  1.000e-09  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6522
+## closure: electron + neutral (electron-impact dissociation)
+  5252 | H2 + e-                  -> H + H + e-                     |  2.000e-09  5.000e-01  1.160e+05 |  4 |     10    800 | 3 Kooij    | 4879
+## closure version 2 (user decisions 2026-11-18): species table extended by CO+, N2+, CO2, CO2+, CN, HCN+, HNC+, CN+ (SPECIES_ADDITIONS.txt)
+# rule: the version-1 rule above with the extended table; generator data_collection/closed_subset_v2/build_closed_subset_v2.py; the lines above this block are closed_subset/kida_subset_closed.txt unchanged (its sha256 dd164131955cd91d4e501d78ce7a1e21f5d14a0e3c94bf46277ed030b6371d82)
+# HNC: a KIDA PRODUCT HNC is written as HCN (HNC is not a species of the table nor of the Photochem mechanism): an approximation that neglects dfH0(HNC) - dfH0(HCN) = 62.389 kJ/mol = 0.6466 eV (ATcT v1.228) in each such event; the affected rows are in their own section, each preceded by a comment with the KIDA products; rows with HNC as a reactant are not carried
+# rows of the version-2 rule 648; 467 already above; 181 added below; not carried: L5037 (with HNC carried as HCN the products equal the reactants)
+## closure v2: rows with KIDA product HNC, carried as HCN (approximation, user decision 2026-11-18)
+# L3662 KIDA products HNC + CH3+; HNC carried as HCN
+  3662 | CH2 + HCNH+              -> HCN + CH3+                     |  5.000e-01  1.120e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 3327
+# L3663 KIDA products HNC + CH3+; HNC carried as HCN
+  3663 | CH2 + HCNH+              -> HCN + CH3+                     |  5.000e-01  1.120e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 3327
+# L3665 KIDA products HNC + NH3+; HNC carried as HCN
+  3665 | NH2 + HCNH+              -> HCN + NH3+                     |  5.000e-01  9.790e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3329
+# L3668 KIDA products HNC + NH4+; HNC carried as HCN
+  3668 | NH3 + HCNH+              -> HCN + NH4+                     |  5.000e-01  1.040e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 3332
+# L4842 KIDA products HNC + H3O+; HNC carried as HCN
+  4842 | H2O + HCNH+              -> HCN + H3O+                     |  4.500e-09  0.000e+00  1.030e+04 |  4 |     10    800 | 3 Kooij    | 4487
+# L5929 KIDA products HNC + NH3+; HNC carried as HCN
+  5929 | NH3 + HNC+               -> HCN + NH3+                     |  1.000e+00  1.050e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5472
+# L7685 KIDA products H + HNC; HNC carried as HCN
+  7685 | HCNH+ + e-               -> H + HCN                        |  9.622e-08 -6.500e-01  0.000e+00 |  8 |     10   1000 | 3 Kooij    | 7093
+## closure v2: cation + neutral (ion-molecule reactions and charge transfer)
+   631 | NH + C+                  -> H + CN+                        |  1.000e+00  1.090e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 628
+   635 | OH + C+                  -> H + CO+                        |  1.000e+00  9.150e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 632
+   659 | CO2 + C+                 -> CO + CO+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 648
+   673 | NH2 + C+                 -> H + HCN+                       |  1.000e+00  1.190e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 659
+   703 | NH3 + C+                 -> H2 + HNC+                      |  5.030e-02  1.280e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 683
+   830 | H2 + CO+                 -> H + HOC+                       |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 805
+   831 | H2 + CO+                 -> H + HCO+                       |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 806
+   833 | H2 + CN+                 -> H + HNC+                       |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 808
+   834 | H2 + CN+                 -> H + HCN+                       |  7.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 809
+  1029 | H2O + CN+                -> OH + HCN+                      |  5.560e-01  8.530e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1002
+  1030 | H2O + CN+                -> NH + HCO+                      |  5.560e-02  8.530e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1003
+  1034 | HCO + CN+                -> CO + HCN+                      |  5.000e-01  1.010e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1007
+  1035 | H2CO + CN+               -> HCN + HCO+                     |  5.000e-01  1.010e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1008
+  1037 | CH + CO+                 -> C + HCO+                       |  5.000e-01  1.140e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1010
+  1038 | NH + CO+                 -> N + HCO+                       |  5.000e-01  9.010e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1011
+  1039 | OH + CO+                 -> O + HCO+                       |  5.000e-01  7.450e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1012
+  1042 | CH2 + CO+                -> CH + HCO+                      |  5.000e-01  1.120e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1014
+  1043 | CH2 + CO+                -> CH + HCO+                      |  5.000e-01  1.120e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1014
+  1044 | H2O + CO+                -> OH + HCO+                      |  3.410e-01  8.370e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1015
+  1047 | NH2 + CO+                -> NH + HCO+                      |  5.000e-01  9.790e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1017
+  1050 | H2CO + CO+               -> HCO + HCO+                     |  5.480e-01  9.920e-10  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1019
+  1051 | NH3 + CO+                -> NH2 + HCO+                     |  2.000e-02  1.040e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1020
+  1052 | CH4 + CO+                -> CH3 + HCO+                     |  4.550e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1021
+  1053 | CH4 + CO+                -> H + CH3CO+                     |  5.200e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1022
+  1065 | CN + H2+                 -> H + HCN+                       |  5.000e-01  2.920e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 1034
+  1066 | CN + H2+                 -> H + HCN+                       |  5.000e-01  2.920e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 1034
+  1079 | CO2 + H2+                -> H2O + CO+                      |  1.400e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1044
+  1134 | H2CCO + He+              -> He + CH2 + CO+                 |  5.000e-01  2.540e-09  2.370e+00 |  4 |     10    421 | 4 ionpol1  | 1089
+  1135 | H2CCO + He+              -> He + CH2 + CO+                 |  5.000e-01  2.540e-09  2.370e+00 |  4 |    422    800 | 5 ionpol2  | 1089
+  1331 | CN + He+                 -> He + N + C+                    |  5.000e-01  2.140e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 1267
+  1332 | CN + He+                 -> He + N + C+                    |  5.000e-01  2.140e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 1267
+  1333 | CN + He+                 -> C + He + N+                    |  5.000e-01  2.140e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 1268
+  1334 | CN + He+                 -> C + He + N+                    |  5.000e-01  2.140e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 1268
+  1407 | CO2 + He+                -> He + CO + O+                   |  2.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1320
+  1408 | CO2 + He+                -> He + O + CO+                   |  8.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1321
+  1419 | HCN + He+                -> H + He + CN+                   |  4.690e-01  1.980e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1330
+  1421 | HCO + He+                -> H + He + CO+                   |  3.330e-01  1.990e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1332
+  1448 | N2O + He+                -> He + O + N2+                   |  2.500e-01  2.090e-09  2.930e-01 |  4 |     10    800 | 5 ionpol2  | 1352
+  1509 | H2CO + He+               -> He + H2 + CO+                  |  5.000e-01  2.010e-09  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 1402
+  1604 | N + CH2+                 -> H + HCN+                       |  2.200e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1487
+  1645 | H + CO2+                 -> O + HCO+                       |  2.900e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1521
+  1876 | C + HCN+                 -> CN + CH+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1738
+  1879 | CH + HCN+                -> CN + CH2+                      |  1.000e+00  1.150e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 1741
+  1880 | CO + HCN+                -> CN + HCO+                      |  1.000e+00  8.840e-10  2.510e-01 |  4 |     10    800 | 5 ionpol2  | 1742
+  1881 | H2 + HCN+                -> H + HCNH+                      |  9.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1743
+  1882 | NH + HCN+                -> CN + NH2+                      |  1.000e+00  9.070e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 1744
+  1883 | OH + HCN+                -> CN + H2O+                      |  1.000e+00  7.520e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 1745
+  1886 | CH2 + HCN+               -> CN + CH3+                      |  1.000e+00  1.120e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 1747
+  1887 | CH2 + HCN+               -> CN + CH3+                      |  1.000e+00  1.120e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 1747
+  1889 | H2O + HCN+               -> CN + H3O+                      |  3.210e-01  8.450e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 1749
+  1890 | HCN + HCN+               -> CN + HCNH+                     |  1.000e+00  1.010e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 1750
+  1891 | HCO + HCN+               -> CO + HCNH+                     |  5.000e-01  9.970e-10  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 1751
+  1894 | NH2 + HCN+               -> CN + NH3+                      |  1.000e+00  9.890e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 1754
+  1896 | NH3 + HCN+               -> NH2 + HCNH+                    |  3.310e-01  1.050e-09  3.650e+00 |  4 |     10    800 | 4 ionpol1  | 1756
+  1897 | CH4 + HCN+               -> CH3 + HCNH+                    |  1.040e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 1757
+  2390 | CN + H3+                 -> H2 + HCN+                      |  1.000e+00  2.420e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 2219
+  2391 | CN + H3+                 -> H2 + HCN+                      |  1.000e+00  2.420e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 2219
+  2763 | CO2 + H+                 -> O + HCO+                       |  3.000e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2539
+  2764 | HCO + H+                 -> H2 + CO+                       |  3.330e-01  3.790e-09  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2540
+  2860 | C + HNC+                 -> CN + CH+                       |  1.100e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2625
+  2863 | CH + HNC+                -> CN + CH2+                      |  1.000e+00  1.150e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2628
+  2864 | H2 + HNC+                -> H + HCNH+                      |  7.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2629
+  2865 | NH + HNC+                -> CN + NH2+                      |  1.000e+00  9.070e-10  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2630
+  2869 | CH2 + HNC+               -> CN + CH3+                      |  1.000e+00  1.120e-09  1.410e+00 |  4 |     10    149 | 4 ionpol1  | 2633
+  2870 | CH2 + HNC+               -> CN + CH3+                      |  1.000e+00  1.120e-09  1.410e+00 |  4 |    150    800 | 5 ionpol2  | 2633
+  2871 | H2O + HNC+               -> CN + H3O+                      |  1.000e+00  8.450e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 2634
+  2872 | HCN + HNC+               -> CN + HCNH+                     |  1.000e+00  1.010e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2635
+  2873 | HCO + HNC+               -> CO + HCNH+                     |  5.000e-01  9.970e-10  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 2636
+  2875 | NH2 + HNC+               -> CN + NH3+                      |  1.000e+00  9.890e-10  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 2638
+  2980 | CH + N+                  -> H + CN+                        |  5.000e-01  1.310e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2739
+  2982 | NH + N+                  -> H + N2+                        |  5.000e-01  1.050e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 2741
+  3000 | CH4 + N+                 -> H + H2 + HCN+                  |  5.600e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 2755
+  3010 | CH + O+                  -> H + CO+                        |  5.000e-01  1.270e-09  3.330e+00 |  4 |     10    800 | 4 ionpol1  | 2765
+  3024 | HCN + O+                 -> NH + CO+                       |  3.330e-01  1.170e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 2775
+  3369 | N + CH+                  -> H + CN+                        |  1.900e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3076
+  3370 | O + CH+                  -> H + CO+                        |  3.500e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3077
+  3383 | NH + CH+                 -> H2 + CN+                       |  1.000e+00  1.070e-09  4.400e+00 |  4 |     10    800 | 4 ionpol1  | 3088
+  3387 | OH + CH+                 -> H2 + CO+                       |  1.000e+00  8.940e-10  5.500e+00 |  4 |     10    800 | 4 ionpol1  | 3092
+  3396 | CO2 + CH+                -> CO + HCO+                      |  1.600e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3097
+  3409 | NH2 + CH+                -> H2 + HCN+                      |  1.000e+00  1.170e-09  4.600e+00 |  4 |     10    800 | 4 ionpol1  | 3108
+  3426 | H2 + N2+                 -> H + N2H+                       |  1.700e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3124
+  3427 | H2O + N2+                -> OH + N2H+                      |  4.760e-01  8.370e-10  5.410e+00 |  4 |     10    800 | 4 ionpol1  | 3125
+  3432 | HCO + N2+                -> CO + N2H+                      |  5.000e-01  9.900e-10  3.580e+00 |  4 |     10    800 | 4 ionpol1  | 3128
+  3435 | H2CO + N2+               -> H + N2 + HCO+                  |  8.690e-01  9.920e-10  5.150e+00 |  4 |     10    800 | 4 ionpol1  | 3130
+  3436 | CH4 + N2+                -> H2 + N2 + CH2+                 |  7.000e-11  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3131
+  3437 | CH4 + N2+                -> H + N2 + CH3+                  |  9.300e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3132
+  3439 | N + NH+                  -> H + N2+                        |  1.300e-09  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3134
+  3447 | CN + NH+                 -> N + HCN+                       |  1.000e+00  1.290e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 3142
+  3448 | CN + NH+                 -> N + HCN+                       |  1.000e+00  1.290e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 3142
+  3500 | CN + OH+                 -> O + HCN+                       |  1.000e+00  1.240e-09  2.840e+00 |  4 |     10    606 | 4 ionpol1  | 3190
+  3501 | CN + OH+                 -> O + HCN+                       |  1.000e+00  1.240e-09  2.840e+00 |  4 |    607    800 | 5 ionpol2  | 3190
+  3579 | N + CH3+                 -> H2 + HCN+                      |  3.300e-11  0.000e+00  0.000e+00 |  4 |     10    300 | 3 Kooij    | 3257
+  3681 | CN + NH2+                -> N + HCNH+                      |  1.000e-10  0.000e+00  0.000e+00 |  4 |     10    280 | 3 Kooij    | 3345
+  5019 | H + HCO+                 -> H2 + CO+                       |  1.300e-09  0.000e+00  2.450e+04 |  4 |     10    800 | 3 Kooij    | 4649
+  5034 | H + HCNH+                -> H2 + HCN+                      |  9.800e-10  0.000e+00  3.440e+04 |  4 |     10    800 | 3 Kooij    | 4664
+  5035 | H + N2H+                 -> H2 + N2+                       |  2.100e-09  0.000e+00  3.030e+04 |  4 |     10    800 | 3 Kooij    | 4665
+  5038 | HCN + H+                 -> H + HNC+                       |  1.000e+00  3.770e-09  6.610e+00 |  4 |     10    800 | 4 ionpol1  | 4668
+  5039 | CN + H3O+                -> OH + HCNH+                     |  4.500e-09  0.000e+00  0.000e+00 |  4 |     10    800 | 3 Kooij    | 4669
+  5757 | NH + CN+                 -> CN + NH+                       |  1.000e+00  9.140e-10  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5324
+  5758 | OH + CN+                 -> CN + OH+                       |  1.000e+00  7.560e-10  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5325
+  5761 | CH2 + CN+                -> CN + CH2+                      |  1.000e+00  1.130e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5327
+  5762 | CH2 + CN+                -> CN + CH2+                      |  1.000e+00  1.130e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5327
+  5763 | NH2 + CN+                -> CN + NH2+                      |  1.000e+00  9.940e-10  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5328
+  5764 | C + CO+                  -> CO + C+                        |  1.100e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5329
+  5765 | H + CO+                  -> CO + H+                        |  4.000e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5330
+  5766 | O + CO+                  -> CO + O+                        |  1.400e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5331
+  5772 | CO2 + CO+                -> CO + CO2+                      |  1.100e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5336
+  5773 | HCN + CO+                -> CO + HCN+                      |  3.400e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5337
+  5774 | HCO + CO+                -> CO + HCO+                      |  1.000e+00  9.900e-10  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5338
+  5781 | HCN + H2+                -> H2 + HCN+                      |  1.000e+00  2.710e-09  6.610e+00 |  5 |     10    800 | 4 ionpol1  | 5345
+  5791 | C + N2+                  -> N2 + C+                        |  1.100e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5354
+  5793 | H + N2+                  -> N2 + H+                        |  1.200e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5356
+  5795 | N + N2+                  -> N2 + N+                        |  1.000e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5358
+  5852 | NH3 + CO2+               -> CO2 + NH3+                     |  1.000e+00  9.650e-10  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5409
+  5859 | O + HCN+                 -> HCN + O+                       |  6.500e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5416
+  5936 | CN + N+                  -> N + CN+                        |  1.000e+00  1.320e-09  2.840e+00 |  5 |     10    606 | 4 ionpol1  | 5478
+  5937 | CN + N+                  -> N + CN+                        |  1.000e+00  1.320e-09  2.840e+00 |  5 |    607    800 | 5 ionpol2  | 5478
+  5938 | CO + N+                  -> N + CO+                        |  8.910e-01  1.070e-09  2.510e-01 |  5 |     10    800 | 5 ionpol2  | 5479
+  5944 | HCN + N+                 -> N + HCN+                       |  1.000e+00  1.220e-09  6.610e+00 |  5 |     10    800 | 4 ionpol1  | 5483
+  6018 | C + CN+                  -> CN + C+                        |  1.100e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5544
+  6019 | H + CN+                  -> CN + H+                        |  6.400e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5545
+  6020 | O + CN+                  -> CN + O+                        |  6.500e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5546
+  6023 | CH + CN+                 -> CN + CH+                       |  1.000e+00  1.160e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5549
+  6026 | CH + N2+                 -> N2 + CH+                       |  1.000e+00  1.140e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5552
+  6027 | CN + N2+                 -> N2 + CN+                       |  1.000e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5553
+  6028 | CO + N2+                 -> N2 + CO+                       |  7.000e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5554
+  6029 | NH + N2+                 -> N2 + NH+                       |  1.000e+00  9.010e-10  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5555
+  6033 | OH + N2+                 -> N2 + OH+                       |  1.000e+00  7.450e-10  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5558
+  6036 | CH2 + N2+                -> N2 + CH2+                      |  1.000e+00  1.120e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5560
+  6037 | CH2 + N2+                -> N2 + CH2+                      |  1.000e+00  1.120e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5560
+  6038 | CO2 + N2+                -> N2 + CO2+                      |  9.000e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5561
+  6039 | HCN + N2+                -> N2 + HCN+                      |  1.000e+00  1.000e-09  6.610e+00 |  5 |     10    800 | 4 ionpol1  | 5562
+  6040 | NH2 + N2+                -> N2 + NH2+                      |  1.000e+00  9.790e-10  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5563
+  6041 | NH3 + N2+                -> N2 + NH3+                      |  1.000e+00  1.040e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5564
+  6123 | CO2 + CN+                -> CN + CO2+                      |  4.500e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5630
+  6124 | HCN + CN+                -> CN + HCN+                      |  8.840e-01  1.020e-09  6.610e+00 |  5 |     10    800 | 4 ionpol1  | 5631
+  6125 | HCO + CN+                -> CN + HCO+                      |  5.000e-01  1.010e-09  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5632
+  6127 | CH + CO+                 -> CO + CH+                       |  5.000e-01  1.140e-09  3.330e+00 |  5 |     10    800 | 4 ionpol1  | 5634
+  6128 | NH + CO+                 -> CO + NH+                       |  5.000e-01  9.010e-10  4.400e+00 |  5 |     10    800 | 4 ionpol1  | 5635
+  6129 | OH + CO+                 -> CO + OH+                       |  5.000e-01  7.450e-10  5.500e+00 |  5 |     10    800 | 4 ionpol1  | 5636
+  6132 | CH2 + CO+                -> CO + CH2+                      |  5.000e-01  1.120e-09  1.410e+00 |  5 |     10    149 | 4 ionpol1  | 5638
+  6133 | CH2 + CO+                -> CO + CH2+                      |  5.000e-01  1.120e-09  1.410e+00 |  5 |    150    800 | 5 ionpol2  | 5638
+  6134 | H2O + CO+                -> CO + H2O+                      |  6.590e-01  8.370e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5639
+  6137 | NH2 + CO+                -> CO + NH2+                      |  5.000e-01  9.790e-10  4.600e+00 |  5 |     10    800 | 4 ionpol1  | 5641
+  6139 | NH3 + CO+                -> CO + NH3+                      |  9.800e-01  1.040e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5643
+  6140 | CH4 + CO+                -> CO + CH4+                      |  7.930e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5644
+  6143 | CN + H2+                 -> H2 + CN+                       |  5.000e-01  2.920e-09  2.840e+00 |  5 |     10    606 | 4 ionpol1  | 5647
+  6144 | CN + H2+                 -> H2 + CN+                       |  5.000e-01  2.920e-09  2.840e+00 |  5 |    607    800 | 5 ionpol2  | 5647
+  6145 | CO + H2+                 -> H2 + CO+                       |  2.140e-01  2.390e-09  2.510e-01 |  5 |     10    800 | 5 ionpol2  | 5648
+  6172 | H + CO2+                 -> CO2 + H+                       |  1.000e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5670
+  6173 | O + CO2+                 -> CO2 + O+                       |  9.620e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5671
+  6174 | H2O + CO2+               -> CO2 + H2O+                     |  7.300e-01  7.760e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5672
+  6175 | CH4 + CO2+               -> CO2 + CH4+                     |  5.500e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5673
+  6177 | H2O + HCN+               -> HCN + H2O+                     |  6.790e-01  8.450e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5675
+  6178 | NH3 + HCN+               -> HCN + NH3+                     |  6.690e-01  1.050e-09  3.650e+00 |  5 |     10    800 | 4 ionpol1  | 5676
+  6220 | N2 + He+                 -> He + N2+                       |  4.000e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5711
+  6222 | CO2 + He+                -> He + CO2+                      |  1.210e-10  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5713
+  6245 | CO2 + N+                 -> N + CO2+                       |  1.100e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5732
+  6265 | CO2 + H2+                -> H2 + CO2+                      |  1.400e-09  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5748
+  6321 | HCO + N2+                -> N2 + HCO+                      |  5.000e-01  9.900e-10  3.580e+00 |  5 |     10    800 | 4 ionpol1  | 5796
+  6376 | O + N2+                  -> N2 + O+                        |  1.000e-11  0.000e+00  0.000e+00 |  5 |     10    280 | 3 Kooij    | 5842
+  6377 | H2O + N2+                -> N2 + H2O+                      |  5.240e-01  8.370e-10  5.410e+00 |  5 |     10    800 | 4 ionpol1  | 5843
+  6900 | CN + H+                  -> H + CN+                        |  2.100e-09  0.000e+00  6.150e+03 |  5 |     10    800 | 3 Kooij    | 6362
+## closure v2: radiative association (cation + neutral)
+  6951 | O + C+                   -> CO+ + Photon                   |  2.500e-18  0.000e+00  0.000e+00 |  6 |     10    280 | 3 Kooij    | 6402
+## closure v2: electron recombination (dissociative and radiative)
+  7367 | CN+ + e-                 -> C + N                          |  3.380e-07 -5.500e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6777
+  7368 | CO+ + e-                 -> C + O                          |  2.750e-07 -5.500e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6778
+  7376 | N2+ + e-                 -> N + N                          |  1.800e-07 -3.900e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6786
+  7411 | CO2+ + e-                -> O + CO                         |  4.200e-07 -7.500e-01  0.000e+00 |  8 |     10    280 | 3 Kooij    | 6821
+  7424 | HCN+ + e-                -> H + CN                         |  2.000e-07 -5.000e-01  0.000e+00 |  8 |     10     99 | 3 Kooij    | 6834
+  7425 | HCN+ + e-                -> H + CN                         |  2.500e-06 -1.000e+00  0.000e+00 |  8 |    100    300 | 3 Kooij    | 6834
+  7431 | HNC+ + e-                -> H + CN                         |  2.000e-07 -5.000e-01  0.000e+00 |  8 |     10     99 | 3 Kooij    | 6840
+  7432 | HNC+ + e-                -> H + CN                         |  9.000e-08 -1.000e+00  0.000e+00 |  8 |    100    300 | 3 Kooij    | 6840
+  7683 | HCNH+ + e-               -> H + H + CN                     |  9.056e-08 -6.500e-01  0.000e+00 |  8 |     10   1000 | 3 Kooij    | 7091
+## closure v2: anion + neutral
+  7106 | CN + H-                  -> HCN + e-                       |  1.000e-10  0.000e+00  0.000e+00 |  7 |     10    280 | 3 Kooij    | 6516
+## version-2 mutual-neutralization estimates of the added cations (the ESTIMATE_MN rule above: 7.5e-8 (T/300)^-0.5 cm^3 s^-1, A- + B+ -> A + B, Harada & Herbst 2008, ApJ 685, 272, Sect. 2, p. 273; adopted range 100-1500 K; rate sensitivity cases 0x and 2x; pairs with a KIDA row use the KIDA row)
+ESTIMATE_MN | CN+ + H- -> CN + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CN+ + OH- -> CN + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CO+ + H- -> CO + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CO+ + OH- -> CO + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CO2+ + H- -> CO2 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | CO2+ + OH- -> CO2 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | HCN+ + H- -> HCN + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | HCN+ + OH- -> HCN + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | HNC+ + H- -> HCN + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals, the parent HNC carried as HCN (user decision 2026-11-18, the HNC product approximation; isomer energy 0.6466 eV neglected)
+ESTIMATE_MN | HNC+ + OH- -> HCN + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals, the parent HNC carried as HCN (user decision 2026-11-18, the HNC product approximation; isomer energy 0.6466 eV neglected)
+ESTIMATE_MN | N2+ + H- -> N2 + H | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals
+ESTIMATE_MN | N2+ + OH- -> N2 + OH | 7.500e-08 -5.000e-01 0.000e+00 | Tmin 100 Tmax 1500 | Harada & Herbst 2008 | products: the two parent neutrals

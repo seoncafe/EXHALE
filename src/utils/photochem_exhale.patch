@@ -1602,3 +1602,101 @@ index 0000000..a691d05
 +    P, T = column_levels() if levels == 'column' else (np.array([5.7e6]), np.array([230.0]))
 +    with pytest.raises(RuntimeError, match='elemental closure'):
 +        gasgiants.composition_at_metallicity(gas, T, P, 1.0, 1.0, rainout_condensed_atoms=True)
+diff --git a/src/clima/CMakeLists.txt b/src/clima/CMakeLists.txt
+--- a/src/clima/CMakeLists.txt
++++ b/src/clima/CMakeLists.txt
+@@ -13,6 +13,7 @@
+ 
+ set(CLIMA_RADTRAN_SOURCES
+   clima_radtran_types.f90
++  photoabsorption_band_means.f90
+   clima_radtran_types_create.f90
+   clima_radtran_twostream.f90
+   clima_radtran_radiate.f90
+diff --git a/src/clima/clima_radtran_types_create.f90 b/src/clima/clima_radtran_types_create.f90
+--- a/src/clima/clima_radtran_types_create.f90
++++ b/src/clima/clima_radtran_types_create.f90
+@@ -1405,10 +1405,9 @@
+   end subroutine
+ 
+   function create_PhotolysisXsection(xsfilename, sp, sp_ind, wavl, err) result(xs)
++    use photoabsorption_band_means, only: photoabsorption_means
+     use h5fortran
+     use clima_useful, only: hdf5_file_closer
+-    use clima_const, only: log10tiny
+-    use futils, only: interp_discrete_to_bins
+     character(*), intent(in) :: xsfilename
+     character(*), intent(in) :: sp
+     integer, intent(in) :: sp_ind
+@@ -1453,15 +1452,11 @@
+     allocate(xs_tmp(dims(1)))
+     call h%read("photoabsorption", xs_tmp)
+ 
+-    xs_tmp = max(xs_tmp,tiny(1.0_dp))
+-    xs_tmp = log10(xs_tmp)
+-
+-    ! Interpolate
++    ! Average the tabulated log cross section and weight by the covered band fraction.
++    ! Correlated-k distributions and their quadrature are unchanged.
+     allocate(xs%xs_0d(size(wavl)-1))
+-    call interp_discrete_to_bins(wavl, wv_tmp, xs_tmp, xs%xs_0d, 'FillValue', log10tiny, err)
++    call photoabsorption_means(wavl,wv_tmp,xs_tmp,xs%xs_0d,err)
+     if (allocated(err)) return
+-
+-    xs%xs_0d = 10.0_dp**xs%xs_0d
+ 
+     end block
+     
+diff --git a/src/clima/photoabsorption_band_means.f90 b/src/clima/photoabsorption_band_means.f90
+new file mode 100644
+--- /dev/null
++++ b/src/clima/photoabsorption_band_means.f90
+@@ -0,0 +1,48 @@
++module photoabsorption_band_means
++  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
++  use clima_const, only: dp
++  implicit none
++  private
++  public :: photoabsorption_means
++contains
++  subroutine photoabsorption_means(bins, wavelength, sigma, means, err)
++    real(dp), intent(in) :: bins(:), wavelength(:), sigma(:)
++    real(dp), intent(out) :: means(:)
++    character(:), allocatable, intent(out) :: err
++    real(dp) :: lo, hi, a, b, y0, y1, log_area
++    integer :: i, j
++
++    if (size(wavelength) < 2 .or. size(wavelength) /= size(sigma) .or. size(bins) /= size(means)+1) then
++      err = 'Invalid photoabsorption table or band dimensions'
++      return
++    endif
++    if (.not.all(ieee_is_finite(wavelength)) .or. .not.all(ieee_is_finite(sigma)) .or. &
++        .not.all(ieee_is_finite(bins)) .or. any(sigma < 0) .or. &
++        any(wavelength(2:) <= wavelength(:size(wavelength)-1)) .or. any(bins(2:) <= bins(:size(bins)-1))) then
++      err = 'Photoabsorption requires finite data, nonnegative cross sections and increasing wavelengths'
++      return
++    endif
++
++    ! Keep the log mean on tabulated support and assume zero absorption outside.
++    ! NH3 ends at 230 nm and covers 79.78% of the 200.00--237.60 nm band.
++    ! At He/H=1000 this approximation absorbs 3.07 erg cm^-2 s^-1 in NH3,
++    ! versus 2.41 on the finer chemistry grid (3.35 with an arithmetic mean).
++    ! Even the corrected single opacity spreads absorption into the uncovered interval.
++    means = 0
++    do i = 1, size(means)
++      lo = max(bins(i), wavelength(1))
++      hi = min(bins(i+1), wavelength(size(wavelength)))
++      if (hi <= lo) cycle
++      log_area = 0
++      do j = 1, size(wavelength)-1
++        a = max(lo, wavelength(j))
++        b = min(hi, wavelength(j+1))
++        if (b <= a) cycle
++        y0 = log10(max(sigma(j), tiny(1.0_dp)))
++        y1 = log10(max(sigma(j+1), tiny(1.0_dp)))
++        log_area = log_area + (b-a)*(2*y0 + (a+b-2*wavelength(j))*(y1-y0)/(wavelength(j+1)-wavelength(j)))/2
++      enddo
++      means(i) = 10.0_dp**(log_area/(hi-lo))*(hi-lo)/(bins(i+1)-bins(i))
++    enddo
++  end subroutine
++end module

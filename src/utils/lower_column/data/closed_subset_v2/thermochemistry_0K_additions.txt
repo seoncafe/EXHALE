@@ -1,0 +1,26 @@
+# 0 K enthalpies of formation of the closure-v2 additions, ATcT v1.228 (the source and version of thermochemistry_0K.txt)
+# source /nfs/mocafe/kiseon/RT_Codes/ExoAtmo1D/references/ATcT_1.228/atct_v1.228_main_table.html
+# sha256 0e41bca4d80cdfa1ef8e8dfbfc427172f1d194b0e507d164d26af6314c46dbbf
+# citation: B. Ruscic and D. H. Bross, ATcT values based on ver. 1.228 of the Thermochemical Network, Argonne National Laboratory (2026); ATcT.anl.gov
+# generator data_collection/closed_subset_v2/thermochemistry_0K_additions.py (parser of thermochemistry_0K.py)
+# eV from kJ/mol with 96.48533212 kJ/mol per eV
+# columns: species | ATcT formula | ATcT ID | dfH0 kJ/mol | dfH298 kJ/mol | uncertainty kJ/mol | dfH0 eV
+CO+    | [CO]+ (g)      | 12144-04-6*0       |   1238.307 |   1241.587 | 0.025   | 12.834148
+N2+    | [N2]+ (g)      | 13966-04-6*0       |   1503.311 |   1503.312 | 0.000   | 15.580721
+CO2    | CO2 (g)        | 124-38-9*0         |   -393.111 |   -393.477 | 0.015   | -4.074308
+CO2+   | [CO2]+ (g)     | 12181-61-2*0       |    936.090 |    936.924 | 0.017   | 9.701889
+CN     | CN (g)         | 2074-87-5*0        |    436.670 |    439.960 | 0.13    | 4.525766
+HCN+   | [HCN]+ (g)     | 12601-62-6*0       |   1442.470 |   1442.000 | 0.20    | 14.950148
+HNC+   | [HNC]+ (g)     | 74158-11-5*0       |   1351.490 |   1351.440 | 0.83    | 14.007207
+CN+    | [CN]+ (g)      | 12539-57-0*0       |   1783.080 |   1786.560 | 0.48    | 18.480322
+HNC    | HNC (g)        | 6914-07-4*0        |    192.010 |    192.400 | 0.32    | 1.990043
+# CO+: already in thermochemistry_0K.txt, identical row
+# N2+: already in thermochemistry_0K.txt, identical row
+# CO2: already in thermochemistry_0K.txt, identical row
+# CO2+: already in thermochemistry_0K.txt, identical row
+# CN: already in thermochemistry_0K.txt, identical row
+# HCN+: already in thermochemistry_0K.txt, identical row
+# HNC+: not in thermochemistry_0K.txt (new row)
+# CN+: not in thermochemistry_0K.txt (new row)
+# HNC: already in thermochemistry_0K.txt, identical row
+# isomer energy neglected by carrying a KIDA product HNC as HCN: dfH0(HNC) - dfH0(HCN) = 62.389 kJ/mol = 0.6466 eV per event (ATcT uncertainties 0.32 and 0.081 kJ/mol)

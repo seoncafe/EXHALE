@@ -1,0 +1,417 @@
+# Wind rates of the lower-column ion chemistry (user decisions 2026-11-18): every ion reaction the wind carries, with the wind's definition, evaluated exactly as the wind evaluates it
+# generator data_collection/shared_rates.py; rate functions he_ion_chain/wind_molecular_rates.py (rate_coefficient), read from the Fortran source
+# source sha256 17b7e49b5d7041d1122c1dd29f26cd6a2840f0a3bdc4cab43b91d96470479820  ../../modules/lower_atmosphere/mol_rates.f90
+# source sha256 fbbe3f428f74f2416f51253a02400c9efa23ca56e4d9426a0a6045bfa162b6cd  ../../modules/lower_atmosphere/h2_vibrational_relaxation.f90
+# source sha256 094fd4c99365c542b11dcabb4dbb3cfc93fec74af54e358136b13b5ef8e0383a  ../../modules/radiation/Cool_coeff.f90
+# source sha256 b39aed3f551ea5a9e8580c78240e3b95b35e290a37d0db99383e3279a379048d  ../../modules/lower_atmosphere/oxygen_rates.f90
+# source sha256 dd523ca771f4cb14dc8623913edd894d9e4930b57981e9d11679d5840968e9ce  ../../modules/radiation/charge_exchange.f90
+# source sha256 004af7b208046b23da4ee9ae41d044b15cf0084d16730064f061bfeb4a18ffa4  ../../modules/init/parameters.f90
+# source sha256 ee923c7bda58fe8e026df0755157313554a1b58db2ea5702cdfb92f555056e48  ../../modules/init/species_table.f90
+# source sha256 f0a2210528bd2281f02c506700683da6688586ad84e807dd63c323a1f86314ad  wind_molecular_rates.py
+# source sha256 9b9b95737c6a4c378648d5b024d88d5a1c29b00376e5ce0bacfa0edd4113959a  published_ion_rates.py
+# source sha256 6c1e2bae93730c86cb865224182ede668ba9591cebed86674cfae0d1672252aa  data/references/Bohringer_1986JCP_84_1459.pdf
+# source sha256 278fbe7a655f5c744dfc4604021c1195916db4270181b1fd58bf00d933277a5d  measured_ion_rates.py
+# source sha256 f1352c3ef501f7f50fe8dc954f7c49328463cb69d3a221ccce0433558000282d  data/adopted_replacements/L2019_DETAILED_BALANCE.txt
+# source sha256 cb204dbfa9536e5c4a6f062312f48a7a0b8e8f27b58e9d7de3c9486d4232555d  data/references/Neau_2000JCP_113_1762.pdf
+# source sha256 a32df2e0d3ac3aa327b7e7f0bc0170169ad217b7fea7d526e0028625a92c1ba0  data/references/Jensen_2000ApJ_543_764.pdf
+# source sha256 12c7dd556d0ea0032dd3500015f9300eaaeb6482550ac8314944d4db3f55da8a  data/references/Rosen_2000FaradayDiscussion_115_295.pdf
+# source sha256 2949d80c101afbf422806c0962502655fc0b0323c10db651c862deeb6e4a4f07  data/references/Jensen_1999PRA_60_2970.pdf
+# source sha256 7e8dbce1d29527a0f1ab296ea229fce3c1c9d44cd963ea24e54031792752fa06  data/references/Alge_1983JPhysB_16_1433.pdf
+# source sha256 00684e8c3a860258ca63dfeb0dd5651287328856132905e3eafb1499279e327d  data/references/Ojeklull_2004JCP_120_7391.pdf
+# source sha256 71c4dfc7c3515e2bb4b369741992c889d843d20226596256b773c6efeb1e6d2c  data/references/Thomas_2012ApJ_758_55.pdf
+# source sha256 fb4aec4c43d246dd8d06f710ae833ddd1c61c62962f5d1524e32d7401418448d  data/references/Smith_1984ApJL_284_L13.pdf
+# source sha256 242f9de10367f5174abc2ced7949bd26a7f90f1da5ac9fedaa3af5683f4306fc  data/references/Anicich_1993JPhysChemRefData_22_1469.pdf
+# source sha256 5f377a3e38bfdfcbb28a9df9d925f45e7e7f9b9e879bf59e8fd40221d86aeacc  data/references/Tran_2018_ApJ_854_25.pdf
+# source sha256 4a4cc356c3d4b89cdacc85e1c09bd3cce894779fe370227ef81171e01e7e2663  data/references/Rednyk_2019A&A_625_A74.pdf
+# source sha256 e7877590a2ab2d950bcbf4ea9d57c023b63084273d7a92fcb18187a6e4e171fa  data/closed_subset_v2/kida_subset_closed_v2.txt
+# source sha256 fc1695cb31a7a09587b2d36d4b9fabd5e0413bf4d7c0598207567a028d0df2bd  data/thermochemistry_0K.txt
+# source sha256 2335eb58fe430e3bcb76814ac9be0f73624f215ec5b360ab6ab56e60471766b8  data/zahnle_HHeNOC_rxns.yaml
+# source sha256 07316493a7b78ef94baf739d4eb351293e8e20aa67d7beeba8b12d458a5b8bdb  shared_rates.py
+# source sha256 6eed2020b82344b7b52734cd1b6f8359a06f14a4da6b054469891aa3ece31f5e  subset_species.py
+# source sha256 de0befcd35425e30023bb91ada18ed8f0e60d70f58d53c727c1653dca01b5718  data/references/Auerbach_1977JPhysB_10_3797.pdf
+# source sha256 9b34c318345fc965fa7f57eb4f7ddd1dd2c705389a74ea52b3600b6e2aea223d  data/references/Theard_1974JCP_60_2840.pdf
+# source sha256 fc039a35f27440687364bd6bb4f93dfaae05ee2c90f06a188b3adfed115de10a  data/references/Bohme_1980JCP_73_4976.pdf
+# source sha256 a967ae0d3b0ab9db5f20b298ad1771012b6054d59ecc9864f9b52d1c8c7de553  data/references/Miller_1968PhysRev_173_115.pdf
+# source sha256 7590cb3cf6f4f317491019cba57d282ad90aefdbb9658166e897f85a17df2da9  data/references/Karpas_1979JCP_70_2877.pdf
+# source sha256 dfce95aa445b4bd1f47ba93ebf12f5f8f0c398df4fe35f14e11d010ef10332e6  data/references/Yousif_1989PRA_40_4318.pdf
+# source sha256 17ebec5e2c992f2be10476d9f53abfc37947e2a54b48c3b3e1370edca1fa18ea  data/references/Yousif_1991PRA_44_5653.pdf
+# source sha256 28a2ddbd64da0389248d993051e884e805ce3b3697ebdadd75cbf6ad3263c01b  data/references/Yelle_2004Icarus_170_167.pdf
+# source sha256 28b46e48fffe8c525b2e33ddfe7e4102ee64ab2355a76441742901cd9f855f55  data/references/Larsson_2008CPL_462_145.pdf
+# source sha256 8132e3f1e582e240fdee8e4b05eea2fff02e799e6b36d0255825d0c5f8ef9552  data/references/Sundstrom_1994Science_263_785.pdf
+# source sha256 a46b59e7bc037be56e4ccc28dd96acdd8cd45ea388ffdb961dee6d40b600ab9d  data/references/Datz_PRL_74_896.pdf
+# source sha256 52fae86c6aa842496ab4f7f9b8d81511d06933fb845a33283568bb4482bd5198  data/references/Harada_2010ApJ_721_1570.pdf
+# T: gas temperature; the electron temperature equals it, as in the wind.
+# order 2: k in cm^3 s^-1, rate k n1 n2; order 3: k in cm^6 s^-1 with no collider density inside it, rate k n1 n2 n_M, M = total heavy-particle density (the wind's ntot).
+# range: the stated validity range (Fortran source or published source; see the range section).  outside range: "wind value" (wind rows: the wind value at every T, a use outside the range recorded, the range-edge value a sensitivity case only) or "edge value" (Boehringer three-body rows only: the value at the nearer edge, stated, sensitivity 0.5x and 2x). The measured two-body rates use their adopted formula outside the stated range and record that use.
+# columns: id | reactants -> products (as the source defines them) | order | units | function | source | range K | outside range | replaced KIDA line(s) | reference
+wind:Cool_coeff:rr_badnell@alphaB_HII_new | H+ + e- -> H + Photon | 2 | cm^3 s^-1 | alphaB_HII_new | modules/radiation/Cool_coeff.f90:2920-2925 | 10-1e+07 | wind value | 7644 | Badnell (2006; 2023 update), the alpha_A term of the wind's case-B alphaB_HII_new
+wind:Cool_coeff:rr_badnell@alphaB_HeII_new | He+ + e- -> He + Photon | 2 | cm^3 s^-1 | alphaB_HeII_new | modules/radiation/Cool_coeff.f90:2927-2934 | 10-1e+07 | wind value | 7645 | Badnell (2006; 2023 update), the RR term of alphaB_HeII_new
+wind:Cool_coeff:dr_HeII_badnell | He+ + e- -> He + Photon | 2 | cm^3 s^-1 | dr_HeII_badnell | modules/radiation/Cool_coeff.f90:2422-2427 | 10-1e+07 | wind value | 7645 | Badnell adf09, the DR term of alphaB_HeII_new
+wind:Cool_coeff:alpha_rr_metal(CI) | C+ + e- -> C + Photon | 2 | cm^3 s^-1 | alpha_rr_metal | modules/radiation/Cool_coeff.f90:4655-4698 | 10-1e+07 | wind value | 7641 | Badnell (2006) RR fit bad_CI
+wind:Cool_coeff:alpha_dr_metal(CI) | C+ + e- -> C + Photon | 2 | cm^3 s^-1 | alpha_dr_metal | modules/radiation/Cool_coeff.f90:4701-4718 | 10-1e+07 | wind value | 7641 | Badnell adf09 DR fit bad_CI
+wind:mol_rates:rk_R5_H2p_dr | H2+ + e- -> H + H | 2 | cm^3 s^-1 | rk_R5_H2p_dr | modules/lower_atmosphere/mol_rates.f90:294-297 | not stated | wind value | 7371 | Auerbach et al. 1977 (Koskinen et al. 2022 Table 1 R5)
+wind:mol_rates:rk_R6_H3p_dr_H2 | H3+ + e- -> H2 + H | 2 | cm^3 s^-1 | rk_R6_H3p_dr_H2 | modules/lower_atmosphere/mol_rates.f90:331-334 | not stated | wind value | 7423 | Larsson, McCall & Orel 2008 total x branching 0.30
+wind:mol_rates:rk_R7_H3p_dr_3H | H3+ + e- -> H + H + H | 2 | cm^3 s^-1 | rk_R7_H3p_dr_3H | modules/lower_atmosphere/mol_rates.f90:336-339 | not stated | wind value | 7422 | Larsson, McCall & Orel 2008 total x branching 0.70
+wind:mol_rates:rk_R8_H2p_H2 | H2+ + H2 -> H3+ + H | 2 | cm^3 s^-1 | rk_R8_H2p_H2 | modules/lower_atmosphere/mol_rates.f90:342-344 | not stated | wind value | 1068 | Theard & Huntress 1974
+wind:mol_rates:rk_R9_H2p_H | H2+ + H -> H+ + H2 | 2 | cm^3 s^-1 | rk_R9_H2p_H | modules/lower_atmosphere/mol_rates.f90:347-349 | not stated | wind value | 5780 | Karpas et al. 1979
+wind:mol_rates:rk_R10_Hp_H2v4 | H+ + H2 -> H2+ + H | 2 | cm^3 s^-1 | rk_R10_Hp_H2v4 | modules/lower_atmosphere/mol_rates.f90:352-355 | not stated | wind value | 6891 | Yelle 2004 (estimate)
+wind:mol_rates:rk_R11_H3p_H | H3+ + H -> H2+ + H2 | 2 | cm^3 s^-1 | rk_R11_H3p_H | modules/lower_atmosphere/mol_rates.f90:358-361 | not stated | wind value | 5017 | Harada et al. 2010
+wind:mol_rates:rk_R13_Hp_H2_M | H+ + H2 + M -> H3+ + M | 3 | cm^6 s^-1 | rk_R13_Hp_H2_M | modules/lower_atmosphere/mol_rates.f90:540-543 | not stated | wind value | none | Miller et al. 1968; three-body, M = total heavy-particle density (the wind's ntot)
+wind:mol_rates:rk_R14_H2_edis | H2 + e- -> H + H + e- | 2 | cm^3 s^-1 | rk_R14_H2_edis | modules/lower_atmosphere/mol_rates.f90:546-549 | none-15000 | wind value | 5252 | Stibbe & Tennyson 1999
+wind:mol_rates:rk_R16_HeHp_dr | HeH+ + e- -> He + H | 2 | cm^3 s^-1 | rk_R16_HeHp_dr | modules/lower_atmosphere/mol_rates.f90:815-818 | not stated | wind value | 7374 | Yousif & Mitchell 1989
+wind:mol_rates:rk_R17_Hep_H2_diss | He+ + H2 -> H+ + H + He | 2 | cm^3 s^-1 | rk_R17_Hep_H2_diss | modules/lower_atmosphere/mol_rates.f90:978-1041 | 80-408 | wind value | 1342 | Boehringer & Arnold 1986 two-body total less R23 on H2(v = 0), plus De Fazio et al. 2019 H2(v = 1, j = 0)
+wind:mol_rates:rk_R18_HeHp_H2 | HeH+ + H2 -> H3+ + He | 2 | cm^3 s^-1 | rk_R18_HeHp_H2 | modules/lower_atmosphere/mol_rates.f90:1044-1046 | not stated | wind value | 1096 | Bohme et al. 1980
+wind:mol_rates:rk_R19_HeHp_H | HeH+ + H -> H2+ + He | 2 | cm^3 s^-1 | rk_R19_HeHp_H | modules/lower_atmosphere/mol_rates.f90:1083-1096 | 10-15000 | wind value | 1095 | Esposito, Coppola & De Fazio 2015
+wind:mol_rates:rk_R23_H2_Hep_cx | H2 + He+ -> H2+ + He + Photon | 2 | cm^3 s^-1 | rk_R23_H2_Hep_cx | modules/lower_atmosphere/mol_rates.f90:1254-1256 | 15-320 | wind value | 6219 | Barlow 1984
+wind:mol_rates:rk_H2p_He_HeHp | H2+ + He -> HeH+ + H | 2 | cm^3 s^-1 | rk_H2p_He_HeHp | modules/lower_atmosphere/mol_rates.f90:1200-1203 | not stated | wind value | none | Black 1978
+wind:charge_exchange:he_h_cx_rates(B1) | He + H+ -> He+ + H | 2 | cm^3 s^-1 | published_rate_coefficient | modules/radiation/charge_exchange.f90:1992-2357 | 300-100000 | wind value | none | Loreau et al. 2014 by detailed balance
+wind:charge_exchange:he_h_cx_rates(B2,radiative) | He+ + H -> He + H+ + Photon | 2 | cm^3 s^-1 | published_rate_coefficient | modules/radiation/charge_exchange.f90:1992-2357 | 1-1000 | wind value | 5828 | Stancil, Lepp & Dalgarno 1998
+wind:charge_exchange:he_h_cx_rates(B2,nonradiative) | He+ + H -> He + H+ | 2 | cm^3 s^-1 | nonradiative_electron_capture_Hep_from_H | modules/radiation/charge_exchange.f90:2562-2590 | 300-100000 | wind value | 5828 | Loreau, Ryabchenko & Vaeck 2014
+wind:oxygen_rates:rk_D1_Hep_CO | He+ + CO -> C+ + O + He | 2 | cm^3 s^-1 | rk_D1_Hep_CO | modules/lower_atmosphere/oxygen_rates.f90:996-998 | 10-41000 | wind value | 1335 | UMIST RATE22 4068 (Millar et al. 2024)
+lit:Boehringer1986:He+_H2_M(1a) | He+ + H2 + M -> H2+ + He + M | 3 | cm^6 s^-1 | k3_He_H2_M x 0.50 | Boehringer & Arnold 1986, J. Chem. Phys. 84, 1459, p. 1461 (k3), p. 1459 (channels, range), p. 1460 (branching undetermined) | 18-408 | edge value | none | Boehringer & Arnold 1986; equal split (1a)/(1b), user decision 2026-11-18, branching undetermined
+lit:Boehringer1986:He+_H2_M(1b) | He+ + H2 + M -> H+ + H + He + M | 3 | cm^6 s^-1 | k3_He_H2_M x 0.50 | Boehringer & Arnold 1986, J. Chem. Phys. 84, 1459, p. 1461 (k3), p. 1459 (channels, range), p. 1460 (branching undetermined) | 18-408 | edge value | none | Boehringer & Arnold 1986; equal split (1a)/(1b), user decision 2026-11-18, branching undetermined
+lit:measured:L7704 | H3O+ + e- -> H + H + OH | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7 | 50-1000 | formula outside stated range | 7704 | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7
+lit:measured:L7705 | H3O+ + e- -> H + H2O | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7 | 50-1000 | formula outside stated range | 7705 | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7
+lit:measured:L7706 | H3O+ + e- -> H2 + OH | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7 | 50-1000 | formula outside stated range | 7706 | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7
+lit:measured:L7707 | H3O+ + e- -> H + O + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7 | 50-1000 | formula outside stated range | 7707 | Neau 2000 pp.1762,1768-1769 Eq.15; Jensen 2000 p.768 Eq.7
+lit:measured:L7416 | H2O+ + e- -> O + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Rosen 2000 pp.300-301 Eq.5 | 300-300 | formula outside stated range | 7416 | Rosen 2000 pp.300-301 Eq.5
+lit:measured:L7417 | H2O+ + e- -> H + OH | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Rosen 2000 pp.300-301 Eq.5 | 300-300 | formula outside stated range | 7417 | Rosen 2000 pp.300-301 Eq.5
+lit:measured:L7418 | H2O+ + e- -> H + H + O | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Rosen 2000 pp.300-301 Eq.5 | 300-300 | formula outside stated range | 7418 | Rosen 2000 pp.300-301 Eq.5
+lit:measured:L7816 | NH4+ + e- -> H + H + NH2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I | 295-600 | formula outside stated range | 7816 | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I
+lit:measured:L7817 | NH4+ + e- -> H2 + NH2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I | 295-600 | formula outside stated range | 7817 | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I
+lit:measured:L7818 | NH4+ + e- -> H + NH3 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I | 295-600 | formula outside stated range | 7818 | Alge 1983 p.1440 Eq.10; Ojekull 2004 p.7396 Table I
+lit:measured:L7678 | CH3+ + e- -> C + H + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1 | 10-1000 | formula outside stated range | 7678 | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1
+lit:measured:L7679 | CH3+ + e- -> H + H + CH | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1 | 10-1000 | formula outside stated range | 7679 | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1
+lit:measured:L7680 | CH3+ + e- -> CH + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1 | 10-1000 | formula outside stated range | 7680 | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1
+lit:measured:L7681 | CH3+ + e- -> H + CH2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1 | 10-1000 | formula outside stated range | 7681 | Thomas 2012 article 55 pp.1,6-7 Fig.5 Table 1
+lit:measured:L7259 | CH5+ + e- -> H2 + CH3 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Smith & Adams 1984 p.L14 Table 1 and text | 95-300 | formula outside stated range | 7259 | Smith & Adams 1984 p.L14 Table 1 and text
+lit:measured:L7260 | CH5+ + e- -> H + CH4 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Smith & Adams 1984 p.L14 Table 1 and text | 95-300 | formula outside stated range | 7260 | Smith & Adams 1984 p.L14 Table 1 and text
+lit:measured:L7261 | CH5+ + e- -> H + H + CH3 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Smith & Adams 1984 p.L14 Table 1 and text | 95-300 | formula outside stated range | 7261 | Smith & Adams 1984 p.L14 Table 1 and text
+lit:measured:L7262 | CH5+ + e- -> H + H2 + CH2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Smith & Adams 1984 p.L14 Table 1 and text | 95-300 | formula outside stated range | 7262 | Smith & Adams 1984 p.L14 Table 1 and text
+lit:measured:L7263 | CH5+ + e- -> CH + H2 + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Smith & Adams 1984 p.L14 Table 1 and text | 95-300 | formula outside stated range | 7263 | Smith & Adams 1984 p.L14 Table 1 and text
+lit:measured:L3237 | CH4 + H+ -> H2 + CH3+ | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Anicich 1993 pp.1473,1567 | 300-300 | formula outside stated range | 3237 | Anicich 1993 pp.1473,1567
+lit:measured:L6262 | CH4 + H+ -> H + CH4+ | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Anicich 1993 pp.1473,1567 | 300-300 | formula outside stated range | 6262 | Anicich 1993 pp.1473,1567
+lit:measured:L2347 | H2 + H2O+ -> H + H3O+ | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Anicich 1993 p.1511; Tran 2018 article 25 pp.1,4 | 300-300 | formula outside stated range | 2347 | Anicich 1993 p.1511; Tran 2018 article 25 pp.1,4
+lit:measured:L3683 | H2 + NH2+ -> H + NH3+ | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Rednyk 2019 A74 abstract; Anicich 1993 p.1505 | 300-300 | formula outside stated range | 3683 | Rednyk 2019 A74 abstract; Anicich 1993 p.1505
+lit:measured:L2981 | H2 + N+ -> H + NH+ | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | Anicich 1993 p.1502 | 300-300 | formula outside stated range | 2981 | Anicich 1993 p.1502
+lit:estimate:L2019 | H + CH5+ -> CH4+ + H2 | 2 | cm^3 s^-1 | alpha (T/300)^beta exp(-gamma/T) | L2019_DETAILED_BALANCE.txt, central model | 200-800 | formula outside stated range | 2019 | L2019_DETAILED_BALANCE.txt, central model
+## validity ranges: where they come from
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new: Badnell 2006, ApJS 167, 334 (read), Sect. 2.3: fits accurate to 5% for singly ionized over (10-1e7) z^2 K, z = 1 here
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new: Badnell 2006, ApJS 167, 334 (read), Sect. 2.3: fits accurate to 5% for singly ionized over (10-1e7) z^2 K, z = 1 here
+# wind:Cool_coeff:dr_HeII_badnell: Badnell DR database page (references/badnell_dr/index.html, read): tabulated temperatures (10-1e7) z^2 K, z = 1 here; the published DR paper behind the fit not read
+# wind:Cool_coeff:alpha_rr_metal(CI): Badnell 2006, ApJS 167, 334 (read), Sect. 2.3: fits accurate to 5% for singly ionized over (10-1e7) z^2 K, z = 1 here
+# wind:Cool_coeff:alpha_dr_metal(CI): Badnell DR database page (references/badnell_dr/index.html, read): tabulated temperatures (10-1e7) z^2 K, z = 1 here; the published DR paper behind the fit not read
+# wind:mol_rates:rk_R5_H2p_dr: Auerbach et al. 1977, pp. 3797, 3816-3817, Figs. 9-10: merged-beam measurement 0.01-4 eV overall; above 0.01 eV the H2+ cross sections have an approximate E^-0.87 slope. No stated temperature range or exact thermal fit; see reader note.
+# wind:mol_rates:rk_R6_H3p_dr_H2: Sundstrom et al. 1994 p. 786, Fig. 1 and Eq. (2): storage-ring fit at roughly 1e-4-0.1 eV; their Maxwell average gives T^-0.65. Datz et al. 1995 pp. 896, 898-899, Fig. 3: branching measured at 0.001-20 eV. Yelle 2004 Table 1 carries that exponent. Wind normalization and branching use Larsson et al. 2008 p. 149. No measured thermal fit interval.
+# wind:mol_rates:rk_R7_H3p_dr_3H: as R6
+# wind:mol_rates:rk_R8_H2p_H2: Theard & Huntress 1974 pp. 2843-2844, Sec. IV.A, Table II: thermal ICR measurement (2.08 +/- 0.03)e-9; wind 2.0e-9. No stated temperature interval.
+# wind:mol_rates:rk_R9_H2p_H: Karpas, Anicich & Huntress 1979 pp. 2877, 2879, reaction (3): near-thermal ICR measurement (6.4 +/- 1.2)e-10; wind uses the central value. No stated temperature interval.
+# wind:mol_rates:rk_R10_Hp_H2v4: Yelle 2004 Table 1 R9 (read): "Estimated", no range; the wind applies it to the total H2 density, the v >= 4 population being in the exp(-21900/T)
+# wind:mol_rates:rk_R11_H3p_H: Harada et al. 2010 pp. 1570-1573, Secs. 2, 2.5-2.7; KIDA erratum-era osu_2012_ht_fmt row 4505 matches the wind exactly. Network scope up to 800 K, no R11-specific temperature interval or experimental validation stated.
+# wind:mol_rates:rk_R13_Hp_H2_M: Miller et al. 1968 pp. 115, 120-122: room-temperature H2 drift tube, 0.1-0.6 Torr, thermal E/N < 28e-17 V cm^2. Measured (3.2 +/- 0.3)e-29 for an H2 collider. Predictions at 77 and 500 K are different values, with no validity interval for the wind constant or other colliders.
+# wind:mol_rates:rk_R14_H2_edis: Stibbe & Tennyson 1999, ApJ 513, L147 (read): the LTE rate 2.416e-4 T^-0.912 exp(-55800/T) of their Table 1 (the wind's form, 1.33e-6 (300/T)^0.91), "temperatures under consideration here (up to 15,000 K)"; the LTE parameterization is stated accurate below T(min) = 3400 K; no lower bound
+# wind:mol_rates:rk_R16_HeHp_dr: Yousif & Mitchell 1989 pp. 4319-4320, Fig. 2: merged-beam recombination points about 0.01-0.34 eV (read from plot); estimated 1e-8 at 300 K matches the wind normalization. No T^-0.6 fit or thermal validity interval in the paper. The stated 220-440 K refers to the resonance, not the fit.
+# wind:mol_rates:rk_R17_Hep_H2_diss: Fortran source: the H2(v = 0) term is the power law of the two-body total, fitted over ~80-408 K within the 18-408 K experiment (Boehringer & Arnold 1986, read; 78-330 K Johnsen et al. 1980); below ~80 K the measured rate stops rising and the law sits at the measured upper limit (2.1e-13 at 18 K); above 408 K it is carried with its own exponent and lies below the Johnsen Fig. 3 points by factors 1.4-3.6 over 400-700 K. The stated range is the fit range; the wind value is used at every T; the H2(v = 1) term is computed (De Fazio et al. 2019 Table 4, 50-2000 K) and held outside its table; LTE vibrational populations assumed
+# wind:mol_rates:rk_R18_HeHp_H2: Bohme et al. 1980 p. 4978 Sec. III.A, Table II: room-temperature SIFT measurement (1.5 +/- 0.3)e-9 with thermalized HeH+; wind uses the central value. No stated temperature interval.
+# wind:mol_rates:rk_R19_HeHp_H: Fortran source: "T is held to the authors' 10-15000 K" (the wind function itself holds T there)
+# wind:mol_rates:rk_R23_H2_Hep_cx: Fortran source: Schauer et al. 1989 (read) 7.5e-15 to 1.1e-14 over 15-40 K, upper limit 1.0e-14 over 70-320 K (Johnsen et al. 1980); constant
+# wind:mol_rates:rk_H2p_He_HeHp: Black 1978, ApJ 222, 125 (read): k12 = 3e-10 exp(-6717/T) from the Chupka et al. cross sections for a thermal H2+ vibrational distribution, no numeric range
+# wind:charge_exchange:he_h_cx_rates(B1): Fortran source: Maxwellian table 300-1e5 K from Loreau, Ryabchenko & Vaeck 2014, first chord continued below 300 K, the 1e5 K value held above; B1 its detailed-balance reverse
+# wind:charge_exchange:he_h_cx_rates(B2,radiative): Fortran source: "PUBLISHED RANGE 1 - 1000 K" (Stancil et al. 1998 fit to Zygelman et al. 1989)
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative): Fortran source: Maxwellian table 300-1e5 K (Loreau et al. 2014), first chord continued below 300 K, held above 1e5 K
+# wind:oxygen_rates:rk_D1_Hep_CO: Fortran source: UMIST RATE22 entry 4068, stated range 10-41000 K (upper bound a file default); constant
+# lit:Boehringer1986:He+_H2_M(1a): Boehringer & Arnold 1986 (read): measured 18-408 K; outside it the value at the nearer edge (non-wind rule), 0.5x and 2x; exponent 1.27 +/- 0.4
+# lit:Boehringer1986:He+_H2_M(1b): Boehringer & Arnold 1986 (read): measured 18-408 K; outside it the value at the nearer edge (non-wind rule), 0.5x and 2x; exponent 1.27 +/- 0.4
+# lit:measured:L7704: Derived geometric mean; Neau slope below 1000 K and zero-energy branching.
+# lit:measured:L7705: Derived geometric mean; Neau slope below 1000 K and zero-energy branching.
+# lit:measured:L7706: Derived geometric mean; Neau slope below 1000 K and zero-energy branching.
+# lit:measured:L7707: Derived geometric mean; Neau slope below 1000 K and zero-energy branching.
+# lit:measured:L7416: 300 K magnitude; derived exponent fit 221-728.9 K; zero-energy branching.
+# lit:measured:L7417: 300 K magnitude; derived exponent fit 221-728.9 K; zero-energy branching.
+# lit:measured:L7418: 300 K magnitude; derived exponent fit 221-728.9 K; zero-energy branching.
+# lit:measured:L7816: Thermal FALP magnitude and law; storage-ring branching at zero energy, 12 s.
+# lit:measured:L7817: Thermal FALP magnitude and law; storage-ring branching at zero energy, 12 s.
+# lit:measured:L7818: Thermal FALP magnitude and law; storage-ring branching at zero energy, 12 s.
+# lit:measured:L7678: Vibrational ground state; rotational temperature uncertain, possibly 600 K. Slope uncertainty differs: abstract +/-0.01, body +/-0.02.
+# lit:measured:L7679: Vibrational ground state; rotational temperature uncertain, possibly 600 K. Slope uncertainty differs: abstract +/-0.01, body +/-0.02.
+# lit:measured:L7680: Vibrational ground state; rotational temperature uncertain, possibly 600 K. Slope uncertainty differs: abstract +/-0.01, body +/-0.02.
+# lit:measured:L7681: Vibrational ground state; rotational temperature uncertain, possibly 600 K. Slope uncertainty differs: abstract +/-0.01, body +/-0.02.
+# lit:measured:L7259: Thermal FALP total only; branching retains unverified KIDA estimates.
+# lit:measured:L7260: Thermal FALP total only; branching retains unverified KIDA estimates.
+# lit:measured:L7261: Thermal FALP total only; branching retains unverified KIDA estimates.
+# lit:measured:L7262: Thermal FALP total only; branching retains unverified KIDA estimates.
+# lit:measured:L7263: Thermal FALP total only; branching retains unverified KIDA estimates.
+# lit:measured:L3237: 300 K total and branching; capture-limited estimate outside.
+# lit:measured:L6262: 300 K total and branching; capture-limited estimate outside.
+# lit:measured:L2347: Evaluated near-300 K value; Tran 17-218 K supports approximate constancy within uncertainty.
+# lit:measured:L3683: 300 K endpoint only; measured rate decreases over 15-300 K, not a constant.
+# lit:measured:L2981: Evaluated near-300 K normal-H2 value; constant extension assumed.
+# lit:estimate:L2019: model estimate with no established bracket; reverse rate anchored at room temperature; CH4+ rotational symmetry number 2
+## products: wind against the replaced KIDA row
+# wind:mol_rates:rk_R23_H2_Hep_cx vs KIDA 6219: wind H2+ + He + Photon; KIDA He + H2+
+# wind:charge_exchange:he_h_cx_rates(B2,radiative) vs KIDA 5828: wind He + H+ + Photon; KIDA He + H+
+# KIDA 7645 (He+ + e-) and 7641 (C+ + e-) are each replaced by TWO wind rows, radiative and dielectronic, kept separate.
+# Wind rows that replace nothing (no KIDA row in the subset): R13, H2+ + He, B1. KIDA L5115 stays active: H2 + H+ -> H + H + H+ is a distinct reaction.
+# lit rows He+ + H2 + M (1a)/(1b): Boehringer & Arnold 1986 k3 = 1.6e-30 (100/T)^1.27(+/-0.4) cm^6 s^-1 split 0.5/0.5 (user decision 2026-11-18); the branching is UNDETERMINED by the source (p. 1460); sensitivity cases 100% (1a), 100% (1b) (published_ion_rates.BRANCHING_CASES) and n_M = n(H2) (the measured third body) instead of the total heavy-particle density.
+## not carried
+# wind:charge_exchange:he_h_cx_rates(B3)  He2+ + H -> He+ + H+ + Photon: He2+ is not in thermochemistry_0K.txt nor in the column's ion species
+# wind:mol_rates:rk_R12_H2_thdis, rk_R15_3body_H2  H2 + M <-> H + H + M: neutral reactions: left to Photochem
+## rate comparison at 100, 300, 1000, 1500 K (informative): adopted wind value ; status ; range-edge sensitivity value ; KIDA formula value (KIDA range)
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new            T=   100  8.638e-12 cm^3 s^-1 ; inside                ; edge 8.638e-12 ; 7.552e-12 (KIDA 7644, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new            T=   300  4.346e-12 cm^3 s^-1 ; inside                ; edge 4.346e-12 ; 3.500e-12 (KIDA 7644, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new            T=  1000  2.007e-12 cm^3 s^-1 ; inside                ; edge 2.007e-12 ; 1.507e-12 (KIDA 7644, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new            T=  1500  1.538e-12 cm^3 s^-1 ; inside                ; edge 1.538e-12 ; 1.134e-12 (KIDA 7644, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new           T=   100  8.804e-12 cm^3 s^-1 ; inside                ; edge 8.804e-12 ; 9.395e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new           T=   300  4.406e-12 cm^3 s^-1 ; inside                ; edge 4.406e-12 ; 4.500e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new           T=  1000  2.028e-12 cm^3 s^-1 ; inside                ; edge 2.028e-12 ; 2.009e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new           T=  1500  1.556e-12 cm^3 s^-1 ; inside                ; edge 1.556e-12 ; 1.531e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:dr_HeII_badnell                      T=   100  0.000e+00 cm^3 s^-1 ; inside                ; edge 0.000e+00 ; 9.395e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:dr_HeII_badnell                      T=   300  0.000e+00 cm^3 s^-1 ; inside                ; edge 0.000e+00 ; 4.500e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:dr_HeII_badnell                      T=  1000  2.772e-209 cm^3 s^-1 ; inside                ; edge 2.772e-209 ; 2.009e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:dr_HeII_badnell                      T=  1500  1.771e-142 cm^3 s^-1 ; inside                ; edge 1.771e-142 ; 1.531e-12 (KIDA 7645, 10-280 K)
+# wind:Cool_coeff:alpha_rr_metal(CI)                   T=   100  8.571e-12 cm^3 s^-1 ; inside                ; edge 8.571e-12 ; 8.600e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_rr_metal(CI)                   T=   300  4.360e-12 cm^3 s^-1 ; inside                ; edge 4.360e-12 ; 4.400e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_rr_metal(CI)                   T=  1000  2.061e-12 cm^3 s^-1 ; inside                ; edge 2.061e-12 ; 2.111e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_rr_metal(CI)                   T=  1500  1.597e-12 cm^3 s^-1 ; inside                ; edge 1.597e-12 ; 1.648e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_dr_metal(CI)                   T=   100  1.030e-11 cm^3 s^-1 ; inside                ; edge 1.030e-11 ; 8.600e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_dr_metal(CI)                   T=   300  2.646e-12 cm^3 s^-1 ; inside                ; edge 2.646e-12 ; 4.400e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_dr_metal(CI)                   T=  1000  4.859e-13 cm^3 s^-1 ; inside                ; edge 4.859e-13 ; 2.111e-12 (KIDA 7641, 10-280 K)
+# wind:Cool_coeff:alpha_dr_metal(CI)                   T=  1500  2.699e-13 cm^3 s^-1 ; inside                ; edge 2.699e-13 ; 1.648e-12 (KIDA 7641, 10-280 K)
+# wind:mol_rates:rk_R5_H2p_dr                          T=   100  3.569e-08 cm^3 s^-1 ; range not stated      ; edge 3.569e-08 ; 5.437e-08 (KIDA 7371, 10-1000 K)
+# wind:mol_rates:rk_R5_H2p_dr                          T=   300  2.300e-08 cm^3 s^-1 ; range not stated      ; edge 2.300e-08 ; 1.553e-08 (KIDA 7371, 10-1000 K)
+# wind:mol_rates:rk_R5_H2p_dr                          T=  1000  1.421e-08 cm^3 s^-1 ; range not stated      ; edge 1.421e-08 ; 3.795e-09 (KIDA 7371, 10-1000 K)
+# wind:mol_rates:rk_R5_H2p_dr                          T=  1500  1.208e-08 cm^3 s^-1 ; range not stated      ; edge 1.208e-08 ; 2.354e-09 (KIDA 7371, 10-1000 K)
+# wind:mol_rates:rk_R6_H3p_dr_H2                       T=   100  4.411e-08 cm^3 s^-1 ; range not stated      ; edge 4.411e-08 ; 4.143e-08 (KIDA 7423, 10-280 K)
+# wind:mol_rates:rk_R6_H3p_dr_H2                       T=   300  2.160e-08 cm^3 s^-1 ; range not stated      ; edge 2.160e-08 ; 2.340e-08 (KIDA 7423, 10-280 K)
+# wind:mol_rates:rk_R6_H3p_dr_H2                       T=  1000  9.876e-09 cm^3 s^-1 ; range not stated      ; edge 9.876e-09 ; 1.251e-08 (KIDA 7423, 10-280 K)
+# wind:mol_rates:rk_R6_H3p_dr_H2                       T=  1500  7.588e-09 cm^3 s^-1 ; range not stated      ; edge 7.588e-09 ; 1.013e-08 (KIDA 7423, 10-280 K)
+# wind:mol_rates:rk_R7_H3p_dr_3H                       T=   100  1.029e-07 cm^3 s^-1 ; range not stated      ; edge 1.029e-07 ; 7.720e-08 (KIDA 7422, 10-280 K)
+# wind:mol_rates:rk_R7_H3p_dr_3H                       T=   300  5.040e-08 cm^3 s^-1 ; range not stated      ; edge 5.040e-08 ; 4.360e-08 (KIDA 7422, 10-280 K)
+# wind:mol_rates:rk_R7_H3p_dr_3H                       T=  1000  2.304e-08 cm^3 s^-1 ; range not stated      ; edge 2.304e-08 ; 2.331e-08 (KIDA 7422, 10-280 K)
+# wind:mol_rates:rk_R7_H3p_dr_3H                       T=  1500  1.771e-08 cm^3 s^-1 ; range not stated      ; edge 1.771e-08 ; 1.888e-08 (KIDA 7422, 10-280 K)
+# wind:mol_rates:rk_R8_H2p_H2                          T=   100  2.000e-09 cm^3 s^-1 ; range not stated      ; edge 2.000e-09 ; 2.100e-09 (KIDA 1068, 10-280 K)
+# wind:mol_rates:rk_R8_H2p_H2                          T=   300  2.000e-09 cm^3 s^-1 ; range not stated      ; edge 2.000e-09 ; 2.100e-09 (KIDA 1068, 10-280 K)
+# wind:mol_rates:rk_R8_H2p_H2                          T=  1000  2.000e-09 cm^3 s^-1 ; range not stated      ; edge 2.000e-09 ; 2.100e-09 (KIDA 1068, 10-280 K)
+# wind:mol_rates:rk_R8_H2p_H2                          T=  1500  2.000e-09 cm^3 s^-1 ; range not stated      ; edge 2.000e-09 ; 2.100e-09 (KIDA 1068, 10-280 K)
+# wind:mol_rates:rk_R9_H2p_H                           T=   100  6.400e-10 cm^3 s^-1 ; range not stated      ; edge 6.400e-10 ; 6.400e-10 (KIDA 5780, 10-280 K)
+# wind:mol_rates:rk_R9_H2p_H                           T=   300  6.400e-10 cm^3 s^-1 ; range not stated      ; edge 6.400e-10 ; 6.400e-10 (KIDA 5780, 10-280 K)
+# wind:mol_rates:rk_R9_H2p_H                           T=  1000  6.400e-10 cm^3 s^-1 ; range not stated      ; edge 6.400e-10 ; 6.400e-10 (KIDA 5780, 10-280 K)
+# wind:mol_rates:rk_R9_H2p_H                           T=  1500  6.400e-10 cm^3 s^-1 ; range not stated      ; edge 6.400e-10 ; 6.400e-10 (KIDA 5780, 10-280 K)
+# wind:mol_rates:rk_R10_Hp_H2v4                        T=   100  7.754e-105 cm^3 s^-1 ; range not stated      ; edge 7.754e-105 ; 2.002e-102 (KIDA 6891, 10-800 K)
+# wind:mol_rates:rk_R10_Hp_H2v4                        T=   300  1.979e-41 cm^3 s^-1 ; range not stated      ; edge 1.979e-41 ; 9.360e-41 (KIDA 6891, 10-800 K)
+# wind:mol_rates:rk_R10_Hp_H2v4                        T=  1000  3.083e-19 cm^3 s^-1 ; range not stated      ; edge 3.083e-19 ; 3.595e-19 (KIDA 6891, 10-800 K)
+# wind:mol_rates:rk_R10_Hp_H2v4                        T=  1500  4.564e-16 cm^3 s^-1 ; range not stated      ; edge 4.564e-16 ; 4.357e-16 (KIDA 6891, 10-800 K)
+# wind:mol_rates:rk_R11_H3p_H                          T=   100  2.906e-96 cm^3 s^-1 ; range not stated      ; edge 2.906e-96 ; 2.906e-96 (KIDA 5017, 10-800 K)
+# wind:mol_rates:rk_R11_H3p_H                          T=   300  2.340e-38 cm^3 s^-1 ; range not stated      ; edge 2.340e-38 ; 2.340e-38 (KIDA 5017, 10-800 K)
+# wind:mol_rates:rk_R11_H3p_H                          T=  1000  4.328e-18 cm^3 s^-1 ; range not stated      ; edge 4.328e-18 ; 4.328e-18 (KIDA 5017, 10-800 K)
+# wind:mol_rates:rk_R11_H3p_H                          T=  1500  3.401e-15 cm^3 s^-1 ; range not stated      ; edge 3.401e-15 ; 3.401e-15 (KIDA 5017, 10-800 K)
+# wind:mol_rates:rk_R13_Hp_H2_M                        T=   100  3.200e-29 cm^6 s^-1 ; range not stated      ; edge 3.200e-29 ; no KIDA row
+# wind:mol_rates:rk_R13_Hp_H2_M                        T=   300  3.200e-29 cm^6 s^-1 ; range not stated      ; edge 3.200e-29 ; no KIDA row
+# wind:mol_rates:rk_R13_Hp_H2_M                        T=  1000  3.200e-29 cm^6 s^-1 ; range not stated      ; edge 3.200e-29 ; no KIDA row
+# wind:mol_rates:rk_R13_Hp_H2_M                        T=  1500  3.200e-29 cm^6 s^-1 ; range not stated      ; edge 3.200e-29 ; no KIDA row
+# wind:mol_rates:rk_R14_H2_edis                        T=   100  1.666e-248 cm^3 s^-1 ; inside                ; edge 1.666e-248 ; 0.000e+00 (KIDA 5252, 10-800 K)
+# wind:mol_rates:rk_R14_H2_edis                        T=   300  2.213e-87 cm^3 s^-1 ; inside                ; edge 2.213e-87 ; 2.365e-177 (KIDA 5252, 10-800 K)
+# wind:mol_rates:rk_R14_H2_edis                        T=  1000  2.597e-31 cm^3 s^-1 ; inside                ; edge 2.597e-31 ; 1.529e-59 (KIDA 5252, 10-800 K)
+# wind:mol_rates:rk_R14_H2_edis                        T=  1500  2.148e-23 cm^3 s^-1 ; inside                ; edge 2.148e-23 ; 1.162e-42 (KIDA 5252, 10-800 K)
+# wind:mol_rates:rk_R16_HeHp_dr                        T=   100  1.933e-08 cm^3 s^-1 ; range not stated      ; edge 1.933e-08 ; 5.196e-08 (KIDA 7374, 10-280 K)
+# wind:mol_rates:rk_R16_HeHp_dr                        T=   300  1.000e-08 cm^3 s^-1 ; range not stated      ; edge 1.000e-08 ; 3.000e-08 (KIDA 7374, 10-280 K)
+# wind:mol_rates:rk_R16_HeHp_dr                        T=  1000  4.856e-09 cm^3 s^-1 ; range not stated      ; edge 4.856e-09 ; 1.643e-08 (KIDA 7374, 10-280 K)
+# wind:mol_rates:rk_R16_HeHp_dr                        T=  1500  3.807e-09 cm^3 s^-1 ; range not stated      ; edge 3.807e-09 ; 1.342e-08 (KIDA 7374, 10-280 K)
+# wind:mol_rates:rk_R17_Hep_H2_diss                    T=   100  1.360e-13 cm^3 s^-1 ; inside                ; edge 1.360e-13 ; 8.300e-14 (KIDA 1342, 10-300 K)
+# wind:mol_rates:rk_R17_Hep_H2_diss                    T=   300  1.028e-13 cm^3 s^-1 ; inside                ; edge 1.028e-13 ; 8.300e-14 (KIDA 1342, 10-300 K)
+# wind:mol_rates:rk_R17_Hep_H2_diss                    T=  1000  7.884e-14 cm^3 s^-1 ; outside stated range  ; edge 9.498e-14 ; 8.300e-14 (KIDA 1342, 10-300 K)
+# wind:mol_rates:rk_R17_Hep_H2_diss                    T=  1500  9.257e-14 cm^3 s^-1 ; outside stated range  ; edge 9.498e-14 ; 8.300e-14 (KIDA 1342, 10-300 K)
+# wind:mol_rates:rk_R18_HeHp_H2                        T=   100  1.500e-09 cm^3 s^-1 ; range not stated      ; edge 1.500e-09 ; 1.800e-09 (KIDA 1096, 10-280 K)
+# wind:mol_rates:rk_R18_HeHp_H2                        T=   300  1.500e-09 cm^3 s^-1 ; range not stated      ; edge 1.500e-09 ; 1.800e-09 (KIDA 1096, 10-280 K)
+# wind:mol_rates:rk_R18_HeHp_H2                        T=  1000  1.500e-09 cm^3 s^-1 ; range not stated      ; edge 1.500e-09 ; 1.800e-09 (KIDA 1096, 10-280 K)
+# wind:mol_rates:rk_R18_HeHp_H2                        T=  1500  1.500e-09 cm^3 s^-1 ; range not stated      ; edge 1.500e-09 ; 1.800e-09 (KIDA 1096, 10-280 K)
+# wind:mol_rates:rk_R19_HeHp_H                         T=   100  6.295e-10 cm^3 s^-1 ; inside                ; edge 6.295e-10 ; 9.000e-10 (KIDA 1095, 10-280 K)
+# wind:mol_rates:rk_R19_HeHp_H                         T=   300  1.088e-09 cm^3 s^-1 ; inside                ; edge 1.088e-09 ; 9.000e-10 (KIDA 1095, 10-280 K)
+# wind:mol_rates:rk_R19_HeHp_H                         T=  1000  1.524e-09 cm^3 s^-1 ; inside                ; edge 1.524e-09 ; 9.000e-10 (KIDA 1095, 10-280 K)
+# wind:mol_rates:rk_R19_HeHp_H                         T=  1500  1.659e-09 cm^3 s^-1 ; inside                ; edge 1.659e-09 ; 9.000e-10 (KIDA 1095, 10-280 K)
+# wind:mol_rates:rk_R23_H2_Hep_cx                      T=   100  7.200e-15 cm^3 s^-1 ; inside                ; edge 7.200e-15 ; 1.700e-14 (KIDA 6219, 10-300 K)
+# wind:mol_rates:rk_R23_H2_Hep_cx                      T=   300  7.200e-15 cm^3 s^-1 ; inside                ; edge 7.200e-15 ; 1.700e-14 (KIDA 6219, 10-300 K)
+# wind:mol_rates:rk_R23_H2_Hep_cx                      T=  1000  7.200e-15 cm^3 s^-1 ; outside stated range  ; edge 7.200e-15 ; 1.700e-14 (KIDA 6219, 10-300 K)
+# wind:mol_rates:rk_R23_H2_Hep_cx                      T=  1500  7.200e-15 cm^3 s^-1 ; outside stated range  ; edge 7.200e-15 ; 1.700e-14 (KIDA 6219, 10-300 K)
+# wind:mol_rates:rk_H2p_He_HeHp                        T=   100  2.021e-39 cm^3 s^-1 ; range not stated      ; edge 2.021e-39 ; no KIDA row
+# wind:mol_rates:rk_H2p_He_HeHp                        T=   300  5.666e-20 cm^3 s^-1 ; range not stated      ; edge 5.666e-20 ; no KIDA row
+# wind:mol_rates:rk_H2p_He_HeHp                        T=  1000  3.630e-13 cm^3 s^-1 ; range not stated      ; edge 3.630e-13 ; no KIDA row
+# wind:mol_rates:rk_H2p_He_HeHp                        T=  1500  3.407e-12 cm^3 s^-1 ; range not stated      ; edge 3.407e-12 ; no KIDA row
+# wind:charge_exchange:he_h_cx_rates(B1)               T=   100  0.000e+00 cm^3 s^-1 ; outside stated range  ; edge 9.392e-201 ; no KIDA row
+# wind:charge_exchange:he_h_cx_rates(B1)               T=   300  9.392e-201 cm^3 s^-1 ; inside                ; edge 9.392e-201 ; no KIDA row
+# wind:charge_exchange:he_h_cx_rates(B1)               T=  1000  1.588e-71 cm^3 s^-1 ; inside                ; edge 1.588e-71 ; no KIDA row
+# wind:charge_exchange:he_h_cx_rates(B1)               T=  1500  4.611e-53 cm^3 s^-1 ; inside                ; edge 4.611e-53 ; no KIDA row
+# wind:charge_exchange:he_h_cx_rates(B2,radiative)     T=   100  9.118e-16 cm^3 s^-1 ; inside                ; edge 9.118e-16 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,radiative)     T=   300  1.200e-15 cm^3 s^-1 ; inside                ; edge 1.200e-15 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,radiative)     T=  1000  1.621e-15 cm^3 s^-1 ; inside                ; edge 1.621e-15 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,radiative)     T=  1500  1.794e-15 cm^3 s^-1 ; outside stated range  ; edge 1.621e-15 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative)  T=   100  9.375e-17 cm^3 s^-1 ; outside stated range  ; edge 9.484e-17 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative)  T=   300  9.484e-17 cm^3 s^-1 ; inside                ; edge 9.484e-17 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative)  T=  1000  9.562e-17 cm^3 s^-1 ; inside                ; edge 9.562e-17 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative)  T=  1500  9.617e-17 cm^3 s^-1 ; inside                ; edge 9.617e-17 ; 1.900e-15 (KIDA 5828, 10-280 K)
+# wind:oxygen_rates:rk_D1_Hep_CO                       T=   100  1.600e-09 cm^3 s^-1 ; inside                ; edge 1.600e-09 ; 1.855e-09 (KIDA 1335, 10-800 K)
+# wind:oxygen_rates:rk_D1_Hep_CO                       T=   300  1.600e-09 cm^3 s^-1 ; inside                ; edge 1.600e-09 ; 1.803e-09 (KIDA 1335, 10-800 K)
+# wind:oxygen_rates:rk_D1_Hep_CO                       T=  1000  1.600e-09 cm^3 s^-1 ; inside                ; edge 1.600e-09 ; 1.776e-09 (KIDA 1335, 10-800 K)
+# wind:oxygen_rates:rk_D1_Hep_CO                       T=  1500  1.600e-09 cm^3 s^-1 ; inside                ; edge 1.600e-09 ; 1.771e-09 (KIDA 1335, 10-800 K)
+# lit:Boehringer1986:He+_H2_M(1a)                      T=   100  8.000e-31 cm^6 s^-1 ; inside                ; edge 8.000e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1a)                      T=   300  1.982e-31 cm^6 s^-1 ; inside                ; edge 1.982e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1a)                      T=  1000  1.341e-31 cm^6 s^-1 ; edge value (outside 18-408 K) ; edge 1.341e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1a)                      T=  1500  1.341e-31 cm^6 s^-1 ; edge value (outside 18-408 K) ; edge 1.341e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1b)                      T=   100  8.000e-31 cm^6 s^-1 ; inside                ; edge 8.000e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1b)                      T=   300  1.982e-31 cm^6 s^-1 ; inside                ; edge 1.982e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1b)                      T=  1000  1.341e-31 cm^6 s^-1 ; edge value (outside 18-408 K) ; edge 1.341e-31 ; no KIDA row
+# lit:Boehringer1986:He+_H2_M(1b)                      T=  1500  1.341e-31 cm^6 s^-1 ; edge value (outside 18-408 K) ; edge 1.341e-31 ; no KIDA row
+# lit:measured:L7704                                   T=   100  9.533e-07 cm^3 s^-1 ; inside                ; edge 9.533e-07 ; 4.503e-07 (KIDA 7704, 10-300 K)
+# lit:measured:L7704                                   T=   300  3.830e-07 cm^3 s^-1 ; inside                ; edge 3.830e-07 ; 2.600e-07 (KIDA 7704, 10-300 K)
+# lit:measured:L7704                                   T=  1000  1.410e-07 cm^3 s^-1 ; inside                ; edge 1.410e-07 ; 1.424e-07 (KIDA 7704, 10-300 K)
+# lit:measured:L7704                                   T=  1500  1.007e-07 cm^3 s^-1 ; outside stated range  ; edge 1.410e-07 ; 1.163e-07 (KIDA 7704, 10-300 K)
+# lit:measured:L7705                                   T=   100  2.561e-07 cm^3 s^-1 ; inside                ; edge 2.561e-07 ; 1.905e-07 (KIDA 7705, 10-300 K)
+# lit:measured:L7705                                   T=   300  1.029e-07 cm^3 s^-1 ; inside                ; edge 1.029e-07 ; 1.100e-07 (KIDA 7705, 10-300 K)
+# lit:measured:L7705                                   T=  1000  3.788e-08 cm^3 s^-1 ; inside                ; edge 3.788e-08 ; 6.025e-08 (KIDA 7705, 10-300 K)
+# lit:measured:L7705                                   T=  1500  2.706e-08 cm^3 s^-1 ; outside stated range  ; edge 3.788e-08 ; 4.919e-08 (KIDA 7705, 10-300 K)
+# lit:measured:L7706                                   T=   100  1.565e-07 cm^3 s^-1 ; inside                ; edge 1.565e-07 ; 1.039e-07 (KIDA 7706, 10-300 K)
+# lit:measured:L7706                                   T=   300  6.288e-08 cm^3 s^-1 ; inside                ; edge 6.288e-08 ; 6.000e-08 (KIDA 7706, 10-300 K)
+# lit:measured:L7706                                   T=  1000  2.315e-08 cm^3 s^-1 ; inside                ; edge 2.315e-08 ; 3.286e-08 (KIDA 7706, 10-300 K)
+# lit:measured:L7706                                   T=  1500  1.653e-08 cm^3 s^-1 ; outside stated range  ; edge 2.315e-08 ; 2.683e-08 (KIDA 7706, 10-300 K)
+# lit:measured:L7707                                   T=   100  5.691e-08 cm^3 s^-1 ; inside                ; edge 5.691e-08 ; 9.699e-09 (KIDA 7707, 10-300 K)
+# lit:measured:L7707                                   T=   300  2.287e-08 cm^3 s^-1 ; inside                ; edge 2.287e-08 ; 5.600e-09 (KIDA 7707, 10-300 K)
+# lit:measured:L7707                                   T=  1000  8.418e-09 cm^3 s^-1 ; inside                ; edge 8.418e-09 ; 3.067e-09 (KIDA 7707, 10-300 K)
+# lit:measured:L7707                                   T=  1500  6.013e-09 cm^3 s^-1 ; outside stated range  ; edge 8.418e-09 ; 2.504e-09 (KIDA 7707, 10-300 K)
+# lit:measured:L7416                                   T=   100  8.849e-08 cm^3 s^-1 ; outside stated range  ; edge 3.870e-08 ; 6.755e-08 (KIDA 7416, 10-280 K)
+# lit:measured:L7416                                   T=   300  3.870e-08 cm^3 s^-1 ; inside                ; edge 3.870e-08 ; 3.900e-08 (KIDA 7416, 10-280 K)
+# lit:measured:L7416                                   T=  1000  1.563e-08 cm^3 s^-1 ; outside stated range  ; edge 3.870e-08 ; 2.136e-08 (KIDA 7416, 10-280 K)
+# lit:measured:L7416                                   T=  1500  1.152e-08 cm^3 s^-1 ; outside stated range  ; edge 3.870e-08 ; 1.744e-08 (KIDA 7416, 10-280 K)
+# lit:measured:L7417                                   T=   100  1.966e-07 cm^3 s^-1 ; outside stated range  ; edge 8.600e-08 ; 1.490e-07 (KIDA 7417, 10-280 K)
+# lit:measured:L7417                                   T=   300  8.600e-08 cm^3 s^-1 ; inside                ; edge 8.600e-08 ; 8.600e-08 (KIDA 7417, 10-280 K)
+# lit:measured:L7417                                   T=  1000  3.474e-08 cm^3 s^-1 ; outside stated range  ; edge 8.600e-08 ; 4.710e-08 (KIDA 7417, 10-280 K)
+# lit:measured:L7417                                   T=  1500  2.560e-08 cm^3 s^-1 ; outside stated range  ; edge 8.600e-08 ; 3.846e-08 (KIDA 7417, 10-280 K)
+# lit:measured:L7418                                   T=   100  6.981e-07 cm^3 s^-1 ; outside stated range  ; edge 3.053e-07 ; 5.283e-07 (KIDA 7418, 10-280 K)
+# lit:measured:L7418                                   T=   300  3.053e-07 cm^3 s^-1 ; inside                ; edge 3.053e-07 ; 3.050e-07 (KIDA 7418, 10-280 K)
+# lit:measured:L7418                                   T=  1000  1.233e-07 cm^3 s^-1 ; outside stated range  ; edge 3.053e-07 ; 1.671e-07 (KIDA 7418, 10-280 K)
+# lit:measured:L7418                                   T=  1500  9.090e-08 cm^3 s^-1 ; outside stated range  ; edge 3.053e-07 ; 1.364e-07 (KIDA 7418, 10-280 K)
+# lit:measured:L7816                                   T=   100  3.393e-07 cm^3 s^-1 ; outside stated range  ; edge 1.773e-07 ; 5.543e-07 (KIDA 7816, 10-280 K)
+# lit:measured:L7816                                   T=   300  1.755e-07 cm^3 s^-1 ; inside                ; edge 1.755e-07 ; 3.200e-07 (KIDA 7816, 10-280 K)
+# lit:measured:L7816                                   T=  1000  8.522e-08 cm^3 s^-1 ; outside stated range  ; edge 1.158e-07 ; 1.753e-07 (KIDA 7816, 10-280 K)
+# lit:measured:L7816                                   T=  1500  6.682e-08 cm^3 s^-1 ; outside stated range  ; edge 1.158e-07 ; 1.431e-07 (KIDA 7816, 10-280 K)
+# lit:measured:L7817                                   T=   100  5.220e-08 cm^3 s^-1 ; outside stated range  ; edge 2.727e-08 ; 2.598e-07 (KIDA 7817, 10-280 K)
+# lit:measured:L7817                                   T=   300  2.700e-08 cm^3 s^-1 ; inside                ; edge 2.700e-08 ; 1.500e-07 (KIDA 7817, 10-280 K)
+# lit:measured:L7817                                   T=  1000  1.311e-08 cm^3 s^-1 ; outside stated range  ; edge 1.781e-08 ; 8.216e-08 (KIDA 7817, 10-280 K)
+# lit:measured:L7817                                   T=  1500  1.028e-08 cm^3 s^-1 ; outside stated range  ; edge 1.781e-08 ; 6.708e-08 (KIDA 7817, 10-280 K)
+# lit:measured:L7818                                   T=   100  2.218e-06 cm^3 s^-1 ; outside stated range  ; edge 1.159e-06 ; 1.819e-06 (KIDA 7818, 10-280 K)
+# lit:measured:L7818                                   T=   300  1.148e-06 cm^3 s^-1 ; inside                ; edge 1.148e-06 ; 1.050e-06 (KIDA 7818, 10-280 K)
+# lit:measured:L7818                                   T=  1000  5.572e-07 cm^3 s^-1 ; outside stated range  ; edge 7.571e-07 ; 5.751e-07 (KIDA 7818, 10-280 K)
+# lit:measured:L7818                                   T=  1500  4.369e-07 cm^3 s^-1 ; outside stated range  ; edge 7.571e-07 ; 4.696e-07 (KIDA 7818, 10-280 K)
+# lit:measured:L7678                                   T=   100  4.768e-07 cm^3 s^-1 ; inside                ; edge 4.768e-07 ; 4.171e-07 (KIDA 7678, 10-280 K)
+# lit:measured:L7678                                   T=   300  2.439e-07 cm^3 s^-1 ; inside                ; edge 2.439e-07 ; 3.000e-07 (KIDA 7678, 10-280 K)
+# lit:measured:L7678                                   T=  1000  1.170e-07 cm^3 s^-1 ; inside                ; edge 1.170e-07 ; 2.091e-07 (KIDA 7678, 10-280 K)
+# lit:measured:L7678                                   T=  1500  9.140e-08 cm^3 s^-1 ; outside stated range  ; edge 1.170e-07 ; 1.851e-07 (KIDA 7678, 10-280 K)
+# lit:measured:L7679                                   T=   100  2.725e-07 cm^3 s^-1 ; inside                ; edge 2.725e-07 ; 2.225e-07 (KIDA 7679, 10-280 K)
+# lit:measured:L7679                                   T=   300  1.394e-07 cm^3 s^-1 ; inside                ; edge 1.394e-07 ; 1.600e-07 (KIDA 7679, 10-280 K)
+# lit:measured:L7679                                   T=  1000  6.688e-08 cm^3 s^-1 ; inside                ; edge 6.688e-08 ; 1.115e-07 (KIDA 7679, 10-280 K)
+# lit:measured:L7679                                   T=  1500  5.223e-08 cm^3 s^-1 ; outside stated range  ; edge 6.688e-08 ; 9.873e-08 (KIDA 7679, 10-280 K)
+# lit:measured:L7680                                   T=   100  1.362e-07 cm^3 s^-1 ; inside                ; edge 1.362e-07 ; 1.947e-07 (KIDA 7680, 10-280 K)
+# lit:measured:L7680                                   T=   300  6.970e-08 cm^3 s^-1 ; inside                ; edge 6.970e-08 ; 1.400e-07 (KIDA 7680, 10-280 K)
+# lit:measured:L7680                                   T=  1000  3.344e-08 cm^3 s^-1 ; inside                ; edge 3.344e-08 ; 9.756e-08 (KIDA 7680, 10-280 K)
+# lit:measured:L7680                                   T=  1500  2.611e-08 cm^3 s^-1 ; outside stated range  ; edge 3.344e-08 ; 8.638e-08 (KIDA 7680, 10-280 K)
+# lit:measured:L7681                                   T=   100  4.768e-07 cm^3 s^-1 ; inside                ; edge 4.768e-07 ; 5.562e-07 (KIDA 7681, 10-280 K)
+# lit:measured:L7681                                   T=   300  2.439e-07 cm^3 s^-1 ; inside                ; edge 2.439e-07 ; 4.000e-07 (KIDA 7681, 10-280 K)
+# lit:measured:L7681                                   T=  1000  1.170e-07 cm^3 s^-1 ; inside                ; edge 1.170e-07 ; 2.787e-07 (KIDA 7681, 10-280 K)
+# lit:measured:L7681                                   T=  1500  9.140e-08 cm^3 s^-1 ; outside stated range  ; edge 1.170e-07 ; 2.468e-07 (KIDA 7681, 10-280 K)
+# lit:measured:L7259                                   T=   100  7.815e-08 cm^3 s^-1 ; inside                ; edge 7.815e-08 ; 2.479e-08 (KIDA 7259, 10-280 K)
+# lit:measured:L7259                                   T=   300  5.620e-08 cm^3 s^-1 ; inside                ; edge 5.620e-08 ; 1.400e-08 (KIDA 7259, 10-280 K)
+# lit:measured:L7259                                   T=  1000  3.917e-08 cm^3 s^-1 ; outside stated range  ; edge 5.620e-08 ; 7.486e-09 (KIDA 7259, 10-280 K)
+# lit:measured:L7259                                   T=  1500  3.468e-08 cm^3 s^-1 ; outside stated range  ; edge 5.620e-08 ; 6.063e-09 (KIDA 7259, 10-280 K)
+# lit:measured:L7260                                   T=   100  7.815e-08 cm^3 s^-1 ; inside                ; edge 7.815e-08 ; 2.479e-08 (KIDA 7260, 10-280 K)
+# lit:measured:L7260                                   T=   300  5.620e-08 cm^3 s^-1 ; inside                ; edge 5.620e-08 ; 1.400e-08 (KIDA 7260, 10-280 K)
+# lit:measured:L7260                                   T=  1000  3.917e-08 cm^3 s^-1 ; outside stated range  ; edge 5.620e-08 ; 7.486e-09 (KIDA 7260, 10-280 K)
+# lit:measured:L7260                                   T=  1500  3.468e-08 cm^3 s^-1 ; outside stated range  ; edge 5.620e-08 ; 6.063e-09 (KIDA 7260, 10-280 K)
+# lit:measured:L7261                                   T=   100  1.088e-06 cm^3 s^-1 ; inside                ; edge 1.088e-06 ; 3.453e-07 (KIDA 7261, 10-280 K)
+# lit:measured:L7261                                   T=   300  7.828e-07 cm^3 s^-1 ; inside                ; edge 7.828e-07 ; 1.950e-07 (KIDA 7261, 10-280 K)
+# lit:measured:L7261                                   T=  1000  5.455e-07 cm^3 s^-1 ; outside stated range  ; edge 7.828e-07 ; 1.043e-07 (KIDA 7261, 10-280 K)
+# lit:measured:L7261                                   T=  1500  4.830e-07 cm^3 s^-1 ; outside stated range  ; edge 7.828e-07 ; 8.444e-08 (KIDA 7261, 10-280 K)
+# lit:measured:L7262                                   T=   100  2.679e-07 cm^3 s^-1 ; inside                ; edge 2.679e-07 ; 8.499e-08 (KIDA 7262, 10-280 K)
+# lit:measured:L7262                                   T=   300  1.927e-07 cm^3 s^-1 ; inside                ; edge 1.927e-07 ; 4.800e-08 (KIDA 7262, 10-280 K)
+# lit:measured:L7262                                   T=  1000  1.343e-07 cm^3 s^-1 ; outside stated range  ; edge 1.927e-07 ; 2.567e-08 (KIDA 7262, 10-280 K)
+# lit:measured:L7262                                   T=  1500  1.189e-07 cm^3 s^-1 ; outside stated range  ; edge 1.927e-07 ; 2.079e-08 (KIDA 7262, 10-280 K)
+# lit:measured:L7263                                   T=   100  1.675e-08 cm^3 s^-1 ; inside                ; edge 1.675e-08 ; 5.312e-09 (KIDA 7263, 10-280 K)
+# lit:measured:L7263                                   T=   300  1.204e-08 cm^3 s^-1 ; inside                ; edge 1.204e-08 ; 3.000e-09 (KIDA 7263, 10-280 K)
+# lit:measured:L7263                                   T=  1000  8.393e-09 cm^3 s^-1 ; outside stated range  ; edge 1.204e-08 ; 1.604e-09 (KIDA 7263, 10-280 K)
+# lit:measured:L7263                                   T=  1500  7.431e-09 cm^3 s^-1 ; outside stated range  ; edge 1.204e-08 ; 1.299e-09 (KIDA 7263, 10-280 K)
+# lit:measured:L3237                                   T=   100  3.403e-09 cm^3 s^-1 ; outside stated range  ; edge 3.403e-09 ; 2.300e-09 (KIDA 3237, 10-280 K)
+# lit:measured:L3237                                   T=   300  3.403e-09 cm^3 s^-1 ; inside                ; edge 3.403e-09 ; 2.300e-09 (KIDA 3237, 10-280 K)
+# lit:measured:L3237                                   T=  1000  3.403e-09 cm^3 s^-1 ; outside stated range  ; edge 3.403e-09 ; 2.300e-09 (KIDA 3237, 10-280 K)
+# lit:measured:L3237                                   T=  1500  3.403e-09 cm^3 s^-1 ; outside stated range  ; edge 3.403e-09 ; 2.300e-09 (KIDA 3237, 10-280 K)
+# lit:measured:L6262                                   T=   100  7.470e-10 cm^3 s^-1 ; outside stated range  ; edge 7.470e-10 ; 1.500e-09 (KIDA 6262, 10-280 K)
+# lit:measured:L6262                                   T=   300  7.470e-10 cm^3 s^-1 ; inside                ; edge 7.470e-10 ; 1.500e-09 (KIDA 6262, 10-280 K)
+# lit:measured:L6262                                   T=  1000  7.470e-10 cm^3 s^-1 ; outside stated range  ; edge 7.470e-10 ; 1.500e-09 (KIDA 6262, 10-280 K)
+# lit:measured:L6262                                   T=  1500  7.470e-10 cm^3 s^-1 ; outside stated range  ; edge 7.470e-10 ; 1.500e-09 (KIDA 6262, 10-280 K)
+# lit:measured:L2347                                   T=   100  7.600e-10 cm^3 s^-1 ; outside stated range  ; edge 7.600e-10 ; 6.100e-10 (KIDA 2347, 10-280 K)
+# lit:measured:L2347                                   T=   300  7.600e-10 cm^3 s^-1 ; inside                ; edge 7.600e-10 ; 6.100e-10 (KIDA 2347, 10-280 K)
+# lit:measured:L2347                                   T=  1000  7.600e-10 cm^3 s^-1 ; outside stated range  ; edge 7.600e-10 ; 6.100e-10 (KIDA 2347, 10-280 K)
+# lit:measured:L2347                                   T=  1500  7.600e-10 cm^3 s^-1 ; outside stated range  ; edge 7.600e-10 ; 6.100e-10 (KIDA 2347, 10-280 K)
+# lit:measured:L3683                                   T=   100  2.000e-10 cm^3 s^-1 ; outside stated range  ; edge 2.000e-10 ; 1.200e-10 (KIDA 3683, 10-280 K)
+# lit:measured:L3683                                   T=   300  2.000e-10 cm^3 s^-1 ; inside                ; edge 2.000e-10 ; 1.200e-10 (KIDA 3683, 10-280 K)
+# lit:measured:L3683                                   T=  1000  2.000e-10 cm^3 s^-1 ; outside stated range  ; edge 2.000e-10 ; 1.200e-10 (KIDA 3683, 10-280 K)
+# lit:measured:L3683                                   T=  1500  2.000e-10 cm^3 s^-1 ; outside stated range  ; edge 2.000e-10 ; 1.200e-10 (KIDA 3683, 10-280 K)
+# lit:measured:L2981                                   T=   100  5.000e-10 cm^3 s^-1 ; outside stated range  ; edge 5.000e-10 ; 2.736e-10 (KIDA 2981, 8-163 K)
+# lit:measured:L2981                                   T=   300  5.000e-10 cm^3 s^-1 ; inside                ; edge 5.000e-10 ; 3.618e-10 (KIDA 2981, 8-163 K)
+# lit:measured:L2981                                   T=  1000  5.000e-10 cm^3 s^-1 ; outside stated range  ; edge 5.000e-10 ; 3.989e-10 (KIDA 2981, 8-163 K)
+# lit:measured:L2981                                   T=  1500  5.000e-10 cm^3 s^-1 ; outside stated range  ; edge 5.000e-10 ; 4.045e-10 (KIDA 2981, 8-163 K)
+# lit:estimate:L2019                                   T=   100  3.283e-18 cm^3 s^-1 ; outside stated range (200-800 K model fit); model estimate with no established bracket; reverse rate anchored at room temperature ; edge 1.792e-14 ; 1.222e-12 (KIDA 2019, 10-280 K)
+# lit:estimate:L2019                                   T=   300  2.719e-13 cm^3 s^-1 ; inside (200-800 K model fit); model estimate with no established bracket; reverse rate anchored at room temperature ; edge 2.719e-13 ; 3.018e-11 (KIDA 2019, 10-280 K)
+# lit:estimate:L2019                                   T=  1000  7.131e-12 cm^3 s^-1 ; outside stated range (200-800 K model fit); model estimate with no established bracket; reverse rate anchored at room temperature ; edge 5.444e-12 ; 9.272e-11 (KIDA 2019, 10-280 K)
+# lit:estimate:L2019                                   T=  1500  9.323e-12 cm^3 s^-1 ; outside stated range (200-800 K model fit); model estimate with no established bracket; reverse rate anchored at room temperature ; edge 5.444e-12 ; 1.088e-10 (KIDA 2019, 10-280 K)
+# for 7645 and 7641 the wind total is the sum of its two rows.
+## checks (the generator refuses on any failure)
+# wind:Cool_coeff:rr_badnell@alphaB_HII_new            balance ok; species ok
+# wind:Cool_coeff:rr_badnell@alphaB_HeII_new           balance ok; species ok
+# wind:Cool_coeff:dr_HeII_badnell                      balance ok; species ok
+# wind:Cool_coeff:alpha_rr_metal(CI)                   balance ok; species ok
+# wind:Cool_coeff:alpha_dr_metal(CI)                   balance ok; species ok
+# wind:mol_rates:rk_R5_H2p_dr                          balance ok; species ok
+# wind:mol_rates:rk_R6_H3p_dr_H2                       balance ok; species ok
+# wind:mol_rates:rk_R7_H3p_dr_3H                       balance ok; species ok
+# wind:mol_rates:rk_R8_H2p_H2                          balance ok; species ok
+# wind:mol_rates:rk_R9_H2p_H                           balance ok; species ok
+# wind:mol_rates:rk_R10_Hp_H2v4                        balance ok; species ok
+# wind:mol_rates:rk_R11_H3p_H                          balance ok; species ok
+# wind:mol_rates:rk_R13_Hp_H2_M                        balance ok; species ok
+# wind:mol_rates:rk_R14_H2_edis                        balance ok; species ok
+# wind:mol_rates:rk_R16_HeHp_dr                        balance ok; species ok
+# wind:mol_rates:rk_R17_Hep_H2_diss                    balance ok; species ok
+# wind:mol_rates:rk_R18_HeHp_H2                        balance ok; species ok
+# wind:mol_rates:rk_R19_HeHp_H                         balance ok; species ok
+# wind:mol_rates:rk_R23_H2_Hep_cx                      balance ok; species ok
+# wind:mol_rates:rk_H2p_He_HeHp                        balance ok; species ok
+# wind:charge_exchange:he_h_cx_rates(B1)               balance ok; species ok
+# wind:charge_exchange:he_h_cx_rates(B2,radiative)     balance ok; species ok
+# wind:charge_exchange:he_h_cx_rates(B2,nonradiative)  balance ok; species ok
+# wind:oxygen_rates:rk_D1_Hep_CO                       balance ok; species ok
+# lit:Boehringer1986:He+_H2_M(1a)                      balance ok; species ok
+# lit:Boehringer1986:He+_H2_M(1b)                      balance ok; species ok
+# lit:measured:L7704                                   balance ok; species ok
+# lit:measured:L7705                                   balance ok; species ok
+# lit:measured:L7706                                   balance ok; species ok
+# lit:measured:L7707                                   balance ok; species ok
+# lit:measured:L7416                                   balance ok; species ok
+# lit:measured:L7417                                   balance ok; species ok
+# lit:measured:L7418                                   balance ok; species ok
+# lit:measured:L7816                                   balance ok; species ok
+# lit:measured:L7817                                   balance ok; species ok
+# lit:measured:L7818                                   balance ok; species ok
+# lit:measured:L7678                                   balance ok; species ok
+# lit:measured:L7679                                   balance ok; species ok
+# lit:measured:L7680                                   balance ok; species ok
+# lit:measured:L7681                                   balance ok; species ok
+# lit:measured:L7259                                   balance ok; species ok
+# lit:measured:L7260                                   balance ok; species ok
+# lit:measured:L7261                                   balance ok; species ok
+# lit:measured:L7262                                   balance ok; species ok
+# lit:measured:L7263                                   balance ok; species ok
+# lit:measured:L3237                                   balance ok; species ok
+# lit:measured:L6262                                   balance ok; species ok
+# lit:measured:L2347                                   balance ok; species ok
+# lit:measured:L3683                                   balance ok; species ok
+# lit:measured:L2981                                   balance ok; species ok
+# lit:estimate:L2019                                   balance ok; species ok
+# replacement rules ok: every replaced line present with the same reactants; no active KIDA or estimate row duplicates a wind row
