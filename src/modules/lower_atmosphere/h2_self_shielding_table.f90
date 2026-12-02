@@ -42,7 +42,7 @@
       !
       ! Line overlap dominates pumping loss at molecular-base columns;
       ! the measured line-by-line comparison is in
-      ! ../EXHALE_v1.00/md/p38_line_overlap_shielding.md sections 1 and 5.1.
+      ! md/p38_line_overlap_shielding.md sections 1 and 5.1.
       !
       ! WHAT WAS CALCULATED
       !
@@ -148,9 +148,9 @@
       !    populations are LTE.
       !  - COLUMN 1e12-5e21 cm^-2 is the grid.  h2_shield_max_column() is the
       !    top of it; above that the edge value is returned.  THERE IS NO
-      !    LONGER A COLUMN ABOVE WHICH THE TABLE IS AN UPPER BOUND: line
-      !    overlap is inside it.  The table that stood here until 2026-09-03
-      !    carried h2_shielding_overlap_column for that purpose; it is gone.
+      !    COLUMN ABOVE WHICH THE TABLE IS AN UPPER BOUND: line
+      !    overlap is inside it, so no overlap column
+      !    (h2_shielding_overlap_column) is carried.
       !  - RADIATION FIELD.  One G_0 only.  Dropping F_LW by four decades
       !    moves the shielding by at most 9% anywhere on the grid.
       !  - The ortho/para ratio is the LTE one at the imposed temperature.
@@ -1194,7 +1194,7 @@
       ! Top of the tabulated column axis [cm^-2].  Above it the table is
       ! CLAMPED -- the edge value is returned, which is a statement that
       ! nothing was calculated further in, not that the value holds.  There is
-      ! no longer a column above which the table is an upper bound: line
+      ! no column above which the table is an upper bound: line
       ! overlap is inside it (module header).
       double precision function h2_shield_max_column() result(N_max)
       N_max = 10.0d0**h2_shield_log_col(n_col_sh)

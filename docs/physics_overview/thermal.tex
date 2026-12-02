@@ -81,10 +81,9 @@ $1.02\,r_{\rm base}$. \texttt{Molecular reaction heat} is therefore
 \emph{on} by default; it is unreachable in an atomic run, so no non-molecular
 result moves.
 
-\paragraph{Where each channel's energy goes (corrected 2026-09-17).}
-That the energy stays in the gas does not make all of it translational, and
-until item L7g the ledger deposited each dissociative recombination's whole
-enthalpy as heat. Each channel now deposits what its measured product state
+\paragraph{Where each channel's energy goes.}
+That the energy stays in the gas does not make all of it translational.
+Each channel deposits as heat what its measured product state
 leaves to translation:
 \begin{itemize}
 \item ${\rm H_2^+}+e$ and ${\rm HeH^+}+e$ leave one H atom in $n=2$ at the
@@ -271,9 +270,8 @@ linearly in $x = \log_{10}\gamma^2$ and clamped to the tabulated range.  Ry
 is the infinite-mass Rydberg unit of energy, as their section~2 defines it,
 $hcR_\infty$ with the CODATA 2018 $R_\infty$ and the exact SI $h$, $c$, $k$
 the code carries, so ${\rm Ry}/k = 157887.5$\,K (\texttt{Cool\_coeff.f90},
-\texttt{Ry\_over\_kB}).  Until 2026-09-26 the code used 157807\,K, the constant
-of the \citet{Hui1997} recombination fits, which moved the regression
-outputs by at most $1.4\times10^{-4}$ relative. Only $Z_{\rm ion}=1$ and 2 occur.
+\texttt{Ry\_over\_kB}); the 157807\,K of the \citet{Hui1997}
+recombination fits, $5\times10^{-4}$ lower, is not used. Only $Z_{\rm ion}=1$ and 2 occur.
 The molecular ions H$_2^+$, H$_3^+$ and HeH$^+$ do donate to $n_e$ but are
 deliberately left out of this charge sum: they exist only in the
 $T\sim10^{3}$\,K molecular base, where this hot-plasma expression is an

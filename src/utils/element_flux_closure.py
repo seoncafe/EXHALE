@@ -2,9 +2,12 @@
 """Elemental-flux closure between the photochemical lower atmosphere and the
 EXHALE escape wind.
 
-The wind route defaults to physical marching with a K=3 profile-band check.
-The explicitly selected jfnk route retains the stationary solver. A stationary
-certificate is a diagnostic of a marching state, not its acceptance.
+The wind route defaults to jfnk, the stationary solve of each iteration's
+wind. The march route (physical marching with a K=3 profile-band check) is
+taken only when the configuration selects it and names an existing
+march_driver; this tree contains no marching driver. On the march route a
+stationary certificate is a diagnostic of a marching state, not its
+acceptance.
 
 The physics.  The two models are joined at the microbar match, and the
 handoff is one-way in each direction: the chemistry is told an elemental
@@ -47,7 +50,7 @@ the certified LHS 1140 b kzz1e9 states).  On the energy-coupled He/H 2.09
 lower-profile reference the overlap window is 1.00058-1.01892 R_p, 82
 faces, with spreads 3.8e-9 (H) and 3.1e-9 (He) (MEASURED 2026-10-04,
 update log stage 3 section 84).]  This driver
-on its explicitly selected stationary route reads the overlap window first and falls back on the steady one
+on its stationary (jfnk) route reads the overlap window first and falls back on the steady one
 when the overlap is unmeasurable or its spread exceeds the tolerance,
 recording in the iteration log which window supplied the number and why.
 The substitution is never silent.  Section 6.2's honesty rule stands: a
@@ -81,8 +84,8 @@ alone does not measure.  The first trial F_cond is
 the seed's run directory.  With the key off nothing here changes: no flux is
 passed, the history keeps its fifteen columns.
 
-Species fluxes of hydrogen (user decision 2026-10-07,
-md/AN_overlap_structural_design_20261008.md).  The matching surface is the
+Species fluxes of hydrogen
+(md/AN_overlap_structural_design_20261008.md).  The matching surface is the
 wind's base face and the chemistry column's top face; where the wind
 transports H2 against a handoff partition it writes the H2 flux through that
 face (`base_face_H2_flux_cgs` of EXHALE_resolved.out, the advective inflow of
@@ -97,7 +100,7 @@ The scale is the H2 flux itself: through the open base face H2 rises and
 atomic H sinks with fluxes up to 250 times the net hydrogen flux (LHS 1140 b,
 He/H 1e4: 1.27e6 against 6.5e3 g/s, 2026-10-28), so a residual on the net
 flux could not reach `tol`; the net flux is the scale only where it is the
-larger (user decision 2026-10-28).  The first
+larger.  The first
 Phi_H2 is `--phi0-H2`, or Phi_H (all hydrogen on H2) when not given.  A
 wind that writes no H2 face flux leaves Phi_H2 = Phi_H.  The history gains
 the columns trial_F_H2 meas_F_H2 eps_H2.
@@ -184,22 +187,18 @@ CONFIG_TEMPLATE = r"""{
   ],
   "p_top_bar": null,
 
-  "wind_route": "march",
-  "march_driver": "<EXHALE>/LHS1140b/tools/march_case.py",
-  "march_chunk_steps": 50001,
-  "march_snapshot_interval": 10000,
-  "march_diagnostic_interval": 1000,
+  "wind_route_comment": "jfnk (the default) solves each iteration's wind as a stationary state. march is taken only with an explicit march_driver naming an existing marching driver (this tree contains none): add \"wind_route\": \"march\", \"march_driver\": \"<path>/march_case.py\" and, optionally, march_chunk_steps (50001), march_snapshot_interval (10000), march_diagnostic_interval (1000) and march_cfl (0.15). On that route omp_num_threads, when not stated, is 12 (at most 12 are allowed) and exhale_env is not used.",
+  "wind_route": "jfnk",
   "exhale_bin": "<EXHALE>/EXHALE.x",
   "input_template": "<EXHALE>/LHS1140b/archive_20260830/exhale/flux_closure/input_template.inp",
-  "omp_num_threads": 12,
+  "omp_num_threads": 4,
   "resid_tol": "1.0e-4",
 
   "input_keys_comment": "Optional. Whole input.inp lines added to every iteration's input, overriding the line already there and the driver's own defaults. This is how a rung is solved by a route other than the coupled JFNK below, e.g. [\"Well balanced: True\", \"Restart intent: stationary\", \"Solver: Newton\"] for the partitioned stationary route.",
   "input_drop_comment": "Optional. Replaces the keys dropped from the template (by default du_th, Solver and IC mode); name only what this route must not inherit.",
   "input_keys": [],
 
-  "exhale_env_comment": "The empty exhale_env and 12 threads shown here are march defaults. On wind_route jfnk, omit exhale_env to retain the PTC defaults; an explicit empty object disables them. The jfnk no-step evaluate input needs the reviewed binary that permits evaluate without Solver Newton.",
-  "exhale_env": {},
+  "exhale_env_comment": "Optional, jfnk only. Omitted, the wind solve runs with the PTC defaults EXHALE_PTC=1, EXHALE_PTC_JFNK=1, EXHALE_PTC_DTAU0=1.0; an object given here replaces them as a whole, and an empty object disables them.",
 
   "energy_coupling_comment": "Optional, default false. True passes the wind's conductive base flux (EXHALE_resolved.out base_conductive_flux_cgs, damped by energy_coupling_omega) to the chemistry as --conducted-heat-flux, records F_cond and T_match, and requires |T_match(k) - T_match(k-1)| < T_match_tol [K] for convergence (6 K: update log stage 3 section 75). Needs an EXHALE that writes the flux and Conduction on.",
   "energy_coupling": false,
@@ -209,9 +208,10 @@ CONFIG_TEMPLATE = r"""{
 """
 
 CONFIG_DEFAULTS = {
-    'wind_route': 'march',
-    'march_driver': os.path.abspath(os.path.join(os.path.dirname(__file__),
-                                                '../../LHS1140b/tools/march_case.py')),
+    'wind_route': 'jfnk',
+    # No marching driver is part of this tree: the march route needs one
+    # named in the configuration.
+    'march_driver': None,
     'march_checker': None,
     'march_chunk_steps': 50001,
     'march_cfl': 0.15,
@@ -276,8 +276,8 @@ def read_configuration(path):
     if merged['wind_route'] not in ('march', 'jfnk'):
         raise SystemExit('wind_route must be march or jfnk')
     # The cap of stationary outer passes is the input key "JFNK max
-    # iterations" since 2026-11-12; a binary built from that source refuses
-    # the environment variable that carried it.  A rung that wants another
+    # iterations"; the binary refuses the environment variable
+    # EXHALE_OUTER_PASSES.  A rung that wants another
     # cap states the key in input_keys.
     if ('EXHALE_OUTER_PASSES' in (merged.get('exhale_env') or {})
             or 'EXHALE_OUTER_PASSES' in os.environ):
@@ -305,9 +305,11 @@ def read_configuration(path):
         if (not isinstance(profile,str) or not profile or os.path.isabs(profile)
                 or '..' in profile.split('/') or len(profile.split())!=1):
             raise SystemExit('march profile_name must be a relative path inside the phase')
-        if not os.path.isfile(merged['march_driver']):
-            raise SystemExit('march_driver is absent: '+str(merged['march_driver'])+
-                '; supply an explicit reviewed march_driver (required in v1.00) or select wind_route jfnk')
+        driver=merged['march_driver']
+        if not isinstance(driver,str) or not os.path.isfile(driver):
+            raise SystemExit('wind_route march needs march_driver naming an existing '
+                'marching driver (this tree contains none; got '+repr(driver)+
+                '); name one or use the default wind_route jfnk')
     return merged
 
 
@@ -628,8 +630,8 @@ def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
     elemental flux to hand over (design section 4.2)."""
     cmd = [cfg['python'], cfg['adapter'], cfg['adapter_run_dir']]
     cmd += [str(a) for a in cfg['adapter_args']]
-    # ONE GEOMETRY FOR EVERY FLUX CROSSING THE FACE (user decision
-    # 2026-10-10): the column models take the stellar energy the wind's own
+    # ONE GEOMETRY FOR EVERY FLUX CROSSING THE FACE: the column
+    # models take the stellar energy the wind's own
     # input states, unless the configuration names a geometry itself.
     if '--face-geometry' not in cmd:
         cmd += ['--face-geometry', 'wind',
@@ -664,7 +666,7 @@ def solve_photochemical_lower_profile(cfg, iter_dir, k, phi_H, phi_He, log,
     return profile
 
 
-# `Valve eps` is dropped and no longer written: the lower boundary is the
+# `Valve eps` is dropped and not written: the lower boundary is the
 # characteristic face condition, and `input_read` stops on the retired key,
 # so a template that still carries it would fail at startup.
 INPUT_DROP = ('du_th', 'Solver', 'IC mode', 'Valve eps')
@@ -720,6 +722,35 @@ def input_line_as_update(line):
         return key.strip() + ':', value.strip()
     word = text.split(None, 1)
     return word[0], (word[1].strip() if len(word) > 1 else '')
+
+
+# "Restart composition: blended|loaded" belongs to the closure, not to the
+# template or to the configuration: loaded is written for a stationary
+# iteration k >= 1, seeded from iteration k-1 of the same case, and for no
+# other run (EXHALE_main.f90 step 2b; the default is blended).
+RESTART_COMPOSITION_LABEL = 'Restart composition'
+
+
+def states_restart_composition(line):
+    """Does this input line state "Restart composition" as input_read.f90
+    reads it (lbl_match: the label at the start of the left-adjusted line,
+    followed by ':', '?', '=', a blank, a tab, or nothing)?"""
+    t = line.lstrip()
+    k = RESTART_COMPOSITION_LABEL
+    return t.startswith(k) and (len(t) == len(k) or t[len(k)] in ':?= \t')
+
+
+def without_restart_composition(path, updates):
+    """Remove every "Restart composition" line of `path` and return
+    `updates` without such an entry."""
+    with open(path) as fh:
+        lines = fh.read().splitlines()
+    kept = [line for line in lines if not states_restart_composition(line)]
+    if len(kept) != len(lines):
+        with open(path, 'w') as fh:
+            fh.write('\n'.join(kept) + '\n')
+    return tuple(u for u in updates
+                 if not states_restart_composition('%s %s' % u))
 
 
 def write_input_keys(path, updates, drop=(), append_missing=True):
@@ -966,6 +997,49 @@ def marching_state_digest(path):
     return h.hexdigest()
 
 
+def accepted_march_chunk_log(wind):
+    """The compressed EXHALE log of the chunk that wrote an ACCEPTED state.
+
+    march_case.py writes status ACCEPTED (finish) right after chunk k is
+    COMMITTED; case_state.txt then names last_snapshot = snapshots/c<k>
+    with chunks_committed = k, and the chunk's standard output is kept as
+    chunks/c<k>.log.gz.  No later chunk runs in an ACCEPTED phase, so this
+    is the log of the run that wrote the accepted state.  Raises ValueError
+    when the record does not say this.
+    """
+    state={}
+    with open(os.path.join(wind,'case_state.txt')) as fh:
+        for line in fh:
+            if not line.strip() or line.startswith('#'):continue
+            key,separator,value=line.rstrip('\n').partition(' ')
+            if not separator or key in state:
+                raise ValueError('malformed or duplicate case_state field: '+key)
+            state[key]=value
+    if state.get('status')!='ACCEPTED':raise ValueError('the march phase is not ACCEPTED')
+    # march_case.py names chunk k 'c%04d' % k (four digits or more) and
+    # records chunks_committed as the plain decimal k.
+    committed=state.get('chunks_committed','')
+    if not re.fullmatch(r'[1-9][0-9]*',committed):
+        raise ValueError('case_state names no committed chunk')
+    k=int(committed)
+    snapshot=state.get('last_snapshot','')
+    if (os.path.basename(snapshot)!='c%04d'%k
+            or os.path.realpath(os.path.dirname(snapshot))!=os.path.realpath(os.path.join(wind,'snapshots'))):
+        raise ValueError('last_snapshot does not name the last committed chunk')
+    return os.path.join(wind,'chunks','c%04d.log.gz'%k)
+
+
+def accepted_march_log_bytes(wind):
+    """The uncompressed bytes of accepted_march_chunk_log(wind)."""
+    import gzip
+    import zlib
+    path=accepted_march_chunk_log(wind)
+    try:
+        with gzip.open(path,'rb') as fh:return fh.read()
+    except (OSError,EOFError,zlib.error) as exc:
+        raise ValueError('unreadable accepted chunk log '+path+': '+str(exc)) from exc
+
+
 def marching_acceptance_manifest(iter_dir,cfg):
     """Freeze the accepted history, consumed files, and verification policy."""
     paths={os.path.abspath(__file__),os.path.abspath(sch.__file__),os.path.abspath(cfg['exhale_bin']),
@@ -987,10 +1061,26 @@ def marching_acceptance_manifest(iter_dir,cfg):
                  'conducted_heat_column.txt'):
         path=os.path.join(iter_dir,leaf)
         if os.path.isfile(path):paths.add(os.path.abspath(path))
+    # Written to a temporary file of a new, unique name (created exclusively
+    # by mkstemp, never a name an earlier call may have linked to the
+    # manifest) and linked to the manifest's name only when complete: the
+    # name appears with its full contents or not at all, and an existing
+    # manifest is never replaced or written through (os.link refuses). The
+    # temporary name is removed in every case; one left by an interruption
+    # is never opened again.
+    import tempfile
     manifest=os.path.join(iter_dir,'march_acceptance_manifest.txt')
-    with open(manifest,'x') as fh:
-        fh.write('# EXHALE_MARCHING_ACCEPTANCE 1 K=3\n')
-        for path in sorted(paths):fh.write(marching_state_digest(path)+' '+path+'\n')
+    descriptor,temporary=tempfile.mkstemp(prefix='.march_acceptance_manifest.',suffix='.tmp',dir=iter_dir)
+    try:
+        os.fchmod(descriptor,0o644)
+        with os.fdopen(descriptor,'w') as fh:
+            fh.write('# EXHALE_MARCHING_ACCEPTANCE 1 K=3\n')
+            for path in sorted(paths):fh.write(marching_state_digest(path)+' '+path+'\n')
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.link(temporary,manifest)
+    finally:
+        os.remove(temporary)
     return manifest
 
 
@@ -1171,7 +1261,6 @@ def marching_route_manifest(cfg,iter_dir,verify=False):
 def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=False):
     """Continue an existing physical phase; only the checker's ACCEPTED is a wind."""
     import glob
-    import gzip
     started=time.monotonic()
     case_dir=os.path.dirname(os.path.abspath(iter_dir))
     ledger=os.path.join(case_dir,'budget_ledger.txt')
@@ -1295,21 +1384,19 @@ def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=Fa
     for leaf in ('EXHALE_resolved.out','element_flux_profile.txt','Cooling_breakdown.txt'):
         source=os.path.join(snapshot,leaf)
         if os.path.isfile(source):copy_verified(source,os.path.join(out_dir,leaf))
+    # The log of the chunk that wrote the accepted state (its mass-loss line).
+    try:accepted_log=accepted_march_log_bytes(wind).decode(errors='replace')
+    except (OSError,ValueError) as exc:
+        raise ClosureStop('accepted march has no log of its final chunk: '+str(exc)) from exc
     copy_verified(prefix+'.txt',os.path.join(iter_dir,'marching_acceptance.txt'))
     png=os.path.join(iter_dir,'marching_acceptance.png')
     if os.path.isfile(prefix+'.png') and not os.path.exists(png):shutil.copy2(prefix+'.png',png)
     manifest=os.path.join(iter_dir,'march_acceptance_manifest.txt')
     if os.path.exists(manifest):verify_marching_acceptance(iter_dir,cfg)
     else:marching_acceptance_manifest(iter_dir,cfg)
-    logs=glob.glob(os.path.join(wind,'chunk_*.log*'));mass_line=''
-    # New controllers retain logs in chunks; keep the old location readable.
-    logs+=glob.glob(os.path.join(wind,'chunks','**','*.log*'),recursive=True)
-    for path in sorted(logs):
-        opener=gzip.open if path.endswith('.gz') else open
-        with opener(path,'rt') as fh:
-            for line in fh:
-                if 'steady-state Mdot' in line:mass_line=line
-    hits=re.findall(r'steady-state Mdot\s*=\s*([-\d.EDed+]+)',mass_line)
+    # The mass-loss line of the accepted state is the one its own chunk
+    # printed; a line of an earlier chunk describes another state.
+    hits=re.findall(r'steady-state Mdot\s*=\s*([-\d.EDed+]+)',accepted_log)
     mdot=float(hits[-1].replace('D','E').replace('d','e')) if hits else float('nan')
     charge_marching_preparation(ledger,phase,time.monotonic()-verification_start)
     # A budget applies to the whole case, not a fresh ten days per column.
@@ -1319,15 +1406,23 @@ def march_escape_wind(cfg,iter_dir,out_dir,log,preparation_seconds=0.0,resume=Fa
     return out_dir,0,mdot
 
 
-def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None):
+def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None,
+                      continuation=False):
     """The wind: the seed solution becomes the initial condition, the solver
     runs, then a post-processing pass on the solved state.  `output/` must
     exist before EXHALE starts.
 
-    The default route is physical marching to profile acceptance. The explicitly
-    selected jfnk route uses `EXHALE_PTC`, which is how
+    The default jfnk route uses `EXHALE_PTC`, which is how
     `archive_20260830/exhale/finish_case.sh` drove it; a configuration that
-    states `input_keys` names another one.
+    states `input_keys` names another one. The march route (physical marching
+    to profile acceptance) runs only with a configured march_driver.
+
+    `continuation` is true for an iteration k >= 1 seeded from iteration k-1
+    of the same case: its stationary input then states "Restart composition:
+    loaded" (the base-cell hydrogen partition of the seed is kept where the
+    two ghosts agree; EXHALE_main.f90 step 2b).  Iteration 0, seeded from
+    another state, and the march route have the key removed from the
+    template and the configuration and run the default, blended.
     """
     out_dir = os.path.join(iter_dir, 'output')
     os.makedirs(out_dir, exist_ok=True)
@@ -1423,10 +1518,11 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None):
     # The rung's own lines come first, so a configuration that states a
     # different route (`input_keys`) overrides the coupled JFNK defaults
     # rather than being overridden by them.
-    route = cfg.get('wind_route','march')
+    route = cfg.get('wind_route',CONFIG_DEFAULTS['wind_route'])
     if route == 'march':
         log('  wind route march: stationary controls are not used; physics keys retained')
         extra = tuple(input_line_as_update(line) for line in cfg['input_keys'])
+        extra = without_restart_composition(inp, extra)
         write_input_keys(inp, extra,
                          drop=INPUT_DROP if cfg['input_drop'] is None else tuple(cfg['input_drop']))
         write_input_keys(inp, (
@@ -1444,9 +1540,13 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None):
         raise ClosureStop('wind_route must be march or jfnk')
     extra = tuple(input_line_as_update(line) for line in cfg['input_keys'])
     drop = INPUT_DROP if cfg['input_drop'] is None else tuple(cfg['input_drop'])
+    extra = without_restart_composition(inp, extra)
+    restart_composition = (((RESTART_COMPOSITION_LABEL + ':', 'loaded'),)
+                           if continuation else ())
     write_input_keys(inp, extra + INPUT_JFNK + (
         ('Resid tol:', str(cfg['resid_tol'])),
-        ('Lower atmosphere profile:', cfg['profile_name']),), drop=drop)
+        ('Lower atmosphere profile:', cfg['profile_name']),)
+        + restart_composition, drop=drop)
 
     env = dict(os.environ)
     env.update({k: str(v) for k, v in cfg['exhale_env'].items()})
@@ -1460,12 +1560,11 @@ def solve_escape_wind(cfg, iter_dir, seed_output, log, preparation_start=None):
     info = wind_solve_info(tail_of(runlog, 10**7))
     log('  wind: solve done rc=%d info=%s' % (rc, info))
     check_wind_dilution(cfg, iter_dir, log)
-    # THE EXIT STATUSES OF A WRITTEN STATE (certification.f90, user decision
-    # 2026-10-10): 0 certified or no claim; 2 converged, written, NOT
+    # THE EXIT STATUSES OF A WRITTEN STATE (certification.f90): 0 certified or no claim; 2 converged, written, NOT
     # certified, a flag under the acceptance by the precision of the
     # observable (md/acceptance_by_observable_precision_20261009.md), not a
     # refusal; 3 the stationary solve failed (info /= 0), state written, which
-    # the classification below handles as it handled info /= 0 before. Any
+    # the classification below handles as info /= 0. Any
     # other status is an error of the run.
     if rc not in WRITTEN_STATE_STATUSES:
         log(tail_of(runlog))
@@ -1840,7 +1939,7 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
     omega_E = float(cfg.get('energy_coupling_omega', 0.5))
     T_tol = float(cfg.get('T_match_tol', 6.0))
     T_match_prev = None
-    if cfg.get('wind_route','march')=='march' and not resume and os.path.isfile(history_path(case_dir)):
+    if cfg.get('wind_route',CONFIG_DEFAULTS['wind_route'])=='march' and not resume and os.path.isfile(history_path(case_dir)):
         raise ClosureStop('existing closure history requires --resume')
     history = read_history(case_dir) if resume else []
     k0 = 0
@@ -1858,9 +1957,9 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             raise ClosureStop('the last history row has no resolved H and He'
                               ' flux measurement at the requested tolerance')
         saved_dir = iteration_directory(case_dir, last['k'])
-        if cfg.get('wind_route','march')=='march':
+        if cfg.get('wind_route',CONFIG_DEFAULTS['wind_route'])=='march':
             verify_marching_acceptance(saved_dir,cfg)
-        _, saved_meas = measure_iteration(saved_dir, tol, log, cfg.get('wind_route','march'))
+        _, saved_meas = measure_iteration(saved_dir, tol, log, cfg.get('wind_route',CONFIG_DEFAULTS['wind_route']))
         if (saved_meas.window != last['window_used'] or
                 not np.isclose(saved_meas.F_H, last['meas_F_H'], rtol=1e-9,
                                atol=0.0) or
@@ -1907,7 +2006,7 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
     # k_max = 8 means eight iterations, k = 0 .. k_max-1 (design section 6.2).
     for k in range(k0, kmax):
         iter_dir = iteration_directory(case_dir, k)
-        marching=cfg.get('wind_route','march')=='march'
+        marching=cfg.get('wind_route',CONFIG_DEFAULTS['wind_route'])=='march'
         trial=dict(k=k,Phi_H=phi_H,Phi_He=phi_He,F_cond=(fcond if energy else None),
                    Phi_H2=phi_H2,omega=omega,energy_coupling=energy)
         resume_marching=False
@@ -1959,9 +2058,10 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
                                   % seed_output)
             log('  seed: %s' % seed_output)
             _, info, log10_mdot = solve_escape_wind(cfg, iter_dir, seed_output,
-                                                    log, preparation_start=preparation_start)
+                                                    log, preparation_start=preparation_start,
+                                                    continuation=(k >= 1))
 
-        keys, meas = measure_iteration(iter_dir, tol, log, cfg.get('wind_route','march'))
+        keys, meas = measure_iteration(iter_dir, tol, log, cfg.get('wind_route',CONFIG_DEFAULTS['wind_route']))
         eps_H = elemental_flux_residual(meas.F_H, phi_H)
         eps_He = elemental_flux_residual(meas.F_He, phi_He)
         eps = max(eps_H, eps_He)
@@ -2012,7 +2112,7 @@ def run_closure(case_dir, cfg, phi_H, phi_He, omega, tol, kmax, seed,
             'HeH_match': heh if heh is not None else float('nan'),
             'log10_Mdot': log10_mdot,
             'solution_id': keys.get('lower_profile_solution_id', 'unknown'),
-            'exhale_info': str(info)}, **row_energy), exact=(cfg.get('wind_route','march')=='march'))
+            'exhale_info': str(info)}, **row_energy), exact=(cfg.get('wind_route',CONFIG_DEFAULTS['wind_route'])=='march'))
 
         # Section 6.2's honesty rule.  The flux is only defined to within its
         # own radial spread, so a window whose spread exceeds the tolerance

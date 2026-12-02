@@ -114,13 +114,13 @@
    ! Mishra 2016, A&A 587, A94, section 2.1).  Without it the interior and
    ! the ghosts are continued along hydrostatic isentropes.
    !
-   ! Until 2026-09-27 the level was the center of a ghost cell and the face
-   ! half a cell above it (Mixed grid); the reservoir was carried to the face
-   ! along its own hydrostatic isentrope, which put a slab of 226 K reservoir
-   ! gas of thickness dr/2 under the domain and made the base pressure of the
-   ! domain p_0 [1 - dr/(2 H_res)]: a first-order error in dr, MEASURED as a
-   ! -2.2 % / -1.15 % density offset of the whole LHS 1140 b molecular lower
-   ! layer on 500 / 1000 cells (md/ew_grid_order_20260926.md, section 3).
+   ! WHY THE LEVEL IS A FACE AND NOT A GHOST CENTER.  With the level at the
+   ! center of a ghost cell and the face half a cell above it (Mixed grid), the
+   ! reservoir has to be carried to the face along its own hydrostatic
+   ! isentrope, which puts a slab of 226 K reservoir gas of thickness dr/2
+   ! under the domain and makes the base pressure p_0 [1 - dr/(2 H_res)]: a
+   ! first-order error in dr, MEASURED as a -2.2 % / -1.15 % density offset of
+   ! the LHS 1140 b molecular layer on 500 / 1000 cells (md/ew_grid_order_20260926.md, section 3).
    ! base_boundary_states refuses a grid whose first face is not the level.
 
    use global_parameters
@@ -410,13 +410,13 @@
    ! returned state (base_contact_reverses_in_state) and, where the rule
    ! and the held direction differ on a converged solve, solves again with
    ! the rule's direction held. A root is therefore accepted only on the
-   ! branch its own rule selects, which is the condition every written
-   ! state was judged by before; what the hold changes is the path to it.
-   ! The marching route and every evaluation outside a steady solve read
-   ! the rule at every evaluation, as before.
+   ! branch its own rule selects; the hold changes the path to that
+   ! root, not the condition a root is judged by. The marching route
+   ! and every evaluation outside a steady solve read the rule at every
+   ! evaluation.
    !
    ! EXHALE_BASE_CONTACT_PER_EVALUATION=1 reads the rule at every
-   ! evaluation inside the solves as well (the behavior before 2026-09-29),
+   ! evaluation inside the solves as well (the rule without the hold),
    ! for a control experiment; nothing else reads that variable.
    logical, save :: base_contact_per_evaluation = .false.
    ! Set by the caller before a steady solve; the first evaluation then

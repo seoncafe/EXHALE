@@ -597,8 +597,9 @@ codes cite from Baulch et al.\ 1992}) &
 0.87 (3000\,K). Was 0.705 (1000\,K); 0.839 (2000\,K) \\
 He$^+ +$\Htwo$\rightarrow$H$^+ +$H$+$He &
 $8.8{\times}10^{-14}$ (Schauer 1989) &
-$1.0{\times}10^{-9}e^{-5700/T}$ (Moses \& Bass 2000) &
-38 (1000\,K); 142 (1300\,K); 657 (2000\,K) \\
+$(1-x)[1.1{\times}10^{-13}(300/T)^{0.24}-k_{\rm R23}]+x(1-x)k_{v=1}$,
+$x=e^{-5987/T}$ (Boehringer \& Arnold 1986; H$_2(v=1)$: De Fazio et al.\ 2019) &
+\EXHALE/Frelikh $= 0.90$ (1000\,K); 0.96 (1300\,K); 1.43 (2000\,K) \\
 \bottomrule
 \end{tabular}
 \end{table}}
@@ -1313,7 +1314,9 @@ What is in the code now is the continuous closed form of Garc\'ia Mu\~noz
 (2025), \emph{A\&A} 698, A199: the Maxwell--Boltzmann average of the Movre \&
 Meyer (1997) total ionization cross sections for the atomic partner
 (\texttt{ioniz\_HeI23S\_H}) and of Cohen \& Lane (1977) for the molecular one
-(\texttt{ioniz\_HeI23S\_H2}), both in \texttt{radiation/Cool\_coeff.f90}.
+(\texttt{ioniz\_HeI23S\_H2}, at and above 900~K; at and below 700~K the
+Lindinger, Schmeltekopf \& Fehsenfeld 1974 measured total loss, and between
+them their weighted geometric mean at the local $T$), both in \texttt{radiation/Cool\_coeff.f90}.
 Both return the \emph{total} rate that removes the metastable; the 0.9/0.1
 split between the Penning channel, which leaves a lasting ion and a free
 electron, and the associative channel, which makes HeH$^+$, is carried by

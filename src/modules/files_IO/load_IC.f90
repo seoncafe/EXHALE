@@ -262,6 +262,22 @@
    ! The lower boundary model the restart states, as read from its
    ! provenance line; empty where the file states none.
    character(len=meta_len) :: ic_boundary_model = ''
+   ! THE HYDROGEN PARTITION OF GHOST 0 AS THE STATE FILE STATES IT: n(H I)/
+   ! n(H2) of the second data row (j = 0) of the Ion_species half, read raw
+   ! at the schema-2 read boundary, after the pair checks (radii, metadata,
+   ! the generation of the certification claim) and before anything this
+   ! loader rescales or rebuilds (the He/H carry, the HeH+ deposit into H I,
+   ! the reservoir row of the ghosts). It is the face partition the state was
+   ! written with, held apart from f_sp(0,:), which later code rebuilds; the
+   ! stationary restart compares it with this run's ghost (EXHALE_main, step
+   ! 2b). Captured only when "Restart composition: loaded" is requested.
+   ! The two raw densities are held, not their quotient (which need not be
+   ! representable); ic_ghost_h_partition_found says whether both are
+   ! finite and positive, and ic_ghost_h_partition_note says why not
+   ! (capture_ghost_h_partition).
+   logical :: ic_ghost_h_partition_found = .false.
+   real*8  :: ic_ghost_n_hi = 0.0d0, ic_ghost_n_h2 = 0.0d0
+   character(len=200) :: ic_ghost_h_partition_note = 'no state file was read'
 
    ! THE TOKENS OF THE 'options' FIELD, AND WHICH OF THEM A RESTART MAY BE
    ! ALLOWED TO CHANGE.
@@ -503,6 +519,9 @@
       character(len=16)   :: labels(80)
       integer :: col2fsp(80)
       logical :: has_header
+      ! The '# mapped:' lines of the Ion_species half, and how many of them
+      ! do not state a mapping on unchanged centers (capture_ghost_h_partition).
+      integer :: n_mapped, n_mapped_moved
 
       ! Output variables
       real*8, dimension(1-Ng:N+Ng),   intent(out) :: rho,v,p,T
@@ -517,6 +536,14 @@
       ! data records first and state the actual mismatch.
       nrec = 0
       ic_coupling_present = .false.
+      ic_ghost_h_partition_found = .false.
+      ic_ghost_n_hi              = 0.0d0
+      ic_ghost_n_h2              = 0.0d0
+      ic_ghost_h_partition_note  = 'not captured ("Restart composition:'//&
+                                   ' blended")'
+      n_mapped       = 0
+      n_mapped_moved = 0
+      nlab           = 0
       meta_h = ''
       meta_i = ''
       claim_h = file_certification_claim(.false., .false., .false.,        &
@@ -671,6 +698,25 @@
             if (comment_field_is(line, 'coupling:'))                      &
                call parse_certification_claim(line, claim_i, trim(f_ion))
             call parse_restart_metadata_line(line, meta_i)
+            ! A MAPPED SEED'S GHOST-0 ROW IS THE SOURCE'S ONLY WHERE ITS
+            ! CENTER IS THE SOURCE'S. map_state_to_grid.py maps every row,
+            ! ghosts included, by interpolation in ln r of the ratios to the
+            ! hydrogen nuclei; on the source's own center it returns the
+            ! source's row (to round-off), anywhere else an interpolation or
+            ! extrapolation that need not be the source's ghost, whatever
+            ! the physical centers do. Its '# mapped:' line states the
+            ! relative shift of the ghost-0 center (exactly 0.00e+00 only for
+            ! equal centers); a line without that statement (a mapper that
+            ! did not write it) counts as moved. The line is not carried into
+            ! the files a run writes. Read only for "Restart composition:
+            ! loaded".
+            if (restart_composition_loaded .and.                          &
+                comment_field_is(line, 'mapped:')) then
+               n_mapped = n_mapped + 1
+               if (index(line, 'relative shift of the ghost-0 center'//    &
+                         ' 0.00e+00;') .eq. 0)                             &
+                  n_mapped_moved = n_mapped_moved + 1
+            endif
             read(2,'(A)',iostat=ios) line
             if (ios .ne. 0) exit
          enddo
@@ -733,6 +779,15 @@
          ic_cert_reason = 'legacy_factor_token'
       endif
 
+      ! THE GHOST-0 HYDROGEN PARTITION THE FILE STATES, captured here when
+      ! "Restart composition: loaded" asks for it: after the pair checks
+      ! above and before the composition is rescaled or any ghost row
+      ! rebuilt below.
+      if (restart_composition_loaded)                                     &
+         call capture_ghost_h_partition(has_header, labels, nlab,          &
+                                        nsp_l(0,isp_HI), nsp_l(0,isp_H2),  &
+                                        n_mapped, n_mapped_moved)
+
       composition_changed_here = .false.
       composition_changed_why  = ''
 
@@ -771,15 +826,15 @@
          ! handoff imposes and the sweep re-pins every step, and the upper
          ! pair mirrors the top cell.  They are rebuilt on the first step of
          ! the restart, and the input's He/H is the authority on the
-         ! atmosphere, not on them.  How this was found (2026-09-05): a
-         ! carrier-transport snapshot carried its lower ghost with He/H 2.1e-5
-         ! off the input while every physical cell agreed to 1e-6, and that
-         ! ghost alone sent the restart into the rescale branch, which the
-         ! HeH+ clause below then refuses.  The ghost itself was a writer
+         ! atmosphere, not on them.  Why (found 2026-09-05): a
+         ! carrier-transport snapshot can carry its lower ghost with He/H 2.1e-5
+         ! off the input while every physical cell agrees to 1e-6, and that
+         ! ghost alone would send the restart into the rescale branch, which the
+         ! HeH+ clause below then refuses.  Such a ghost comes from a writer
          ! defect -- the molecular columns came from the sweep's arrays while
          ! the atomic ones were f_sp*rho at the write, and the ghost's rho
-         ! had moved in between (fixed the same day, docs/Update_EXHALE_stage1.pdf
-         ! section 169; files written before it still carry such ghosts).
+         ! had moved in between (docs/Update_EXHALE_stage1.pdf section 169;
+         ! files written with that defect still carry such ghosts).
          ! The range stays physical either way: a check on the input's He/H
          ! has nothing to say about boundary data.
          ! THE CELL THE CHECK IS ABOUT IS THE ONE FARTHEST FROM THE INPUT,
@@ -3201,6 +3256,89 @@
          error stop 1
       endif
       end subroutine verify_restart_radii
+
+
+      subroutine capture_ghost_h_partition(has_header, labels, nlab,       &
+                                           n_hi_0, n_h2_0, n_mapped,       &
+                                           n_mapped_moved)
+      ! n(H I)/n(H2) OF GHOST 0 AS THE FILE STATES IT, or no value with the
+      ! reason. A ratio is used only from a file whose ghost row is known to
+      ! be the face partition of the state it was written with:
+      !  - a schema-2 file with the restart metadata block (a headerless
+      !    file, or one written before the block, follows an older ghost
+      !    convention, docs/Update_EXHALE_stage1.pdf section 169);
+      !  - not the atomic state of a molecular seed conversion;
+      !  - exactly one H I and one H2 column on the '# columns' line;
+      !  - a mapped seed only if every mapping kept the ghost-0 center
+      !    (the '# mapped:' lines);
+      !  - both densities finite and strictly positive, each tested on its
+      !    own (no arithmetic on them here).
+      logical, intent(in)           :: has_header
+      character(len=16), intent(in) :: labels(:)
+      integer, intent(in)           :: nlab, n_mapped, n_mapped_moved
+      real*8, intent(in)            :: n_hi_0, n_h2_0
+      integer :: k, n_hi_columns, n_h2_columns
+      ic_ghost_h_partition_found = .false.
+      if (.not. has_header) then
+         ic_ghost_h_partition_note = 'a headerless legacy state file'
+         return
+      endif
+      if (.not. ic_restart_schema_present) then
+         ic_ghost_h_partition_note = 'a state file without the restart'//   &
+              ' metadata block'
+         return
+      endif
+      if (molecular_seed_on()) then
+         ic_ghost_h_partition_note = 'the atomic state of a molecular'//    &
+              ' seed conversion'
+         return
+      endif
+      n_hi_columns = 0
+      n_h2_columns = 0
+      do k = 2, nlab
+         if (trim(labels(k)) .eq. 'HI') n_hi_columns = n_hi_columns + 1
+         if (trim(labels(k)) .eq. 'H2') n_h2_columns = n_h2_columns + 1
+      enddo
+      if (n_hi_columns .ne. 1 .or. n_h2_columns .ne. 1) then
+         ic_ghost_h_partition_note = 'the Ion_species file has no single'// &
+              ' HI and H2 column'
+         return
+      endif
+      if (n_mapped_moved .gt. 0) then
+         ic_ghost_h_partition_note = 'a mapped seed whose ghost-0 row is'// &
+              ' not the source''s (its center moved, or not stated)'
+         return
+      endif
+      if (.not. (n_hi_0 .gt. 0.0d0)) then
+         ic_ghost_h_partition_note = 'the ghost-0 n(H I) of the file is'//  &
+              ' not positive'
+         return
+      endif
+      if (.not. (n_hi_0 .le. huge(n_hi_0))) then
+         ic_ghost_h_partition_note = 'the ghost-0 n(H I) of the file is'//  &
+              ' not finite'
+         return
+      endif
+      if (.not. (n_h2_0 .gt. 0.0d0)) then
+         ic_ghost_h_partition_note = 'the ghost-0 n(H2) of the file is'//   &
+              ' not positive'
+         return
+      endif
+      if (.not. (n_h2_0 .le. huge(n_h2_0))) then
+         ic_ghost_h_partition_note = 'the ghost-0 n(H2) of the file is'//   &
+              ' not finite'
+         return
+      endif
+      ic_ghost_n_hi = n_hi_0
+      ic_ghost_n_h2 = n_h2_0
+      ic_ghost_h_partition_found = .true.
+      if (n_mapped .gt. 0) then
+         ic_ghost_h_partition_note = 'the Ion_species ghost-0 row of a'//   &
+              ' seed mapped on unchanged centers'
+      else
+         ic_ghost_h_partition_note = 'the Ion_species ghost-0 row'
+      endif
+      end subroutine capture_ghost_h_partition
 
 
       subroutine scatter_row(j, vals, col2fsp, nlab, nsp_l, r_file)

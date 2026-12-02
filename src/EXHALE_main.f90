@@ -16,7 +16,9 @@
                         ic_rec_method, ic_run_mode, ic_run_mode_present,  &
                         ic_t_phys, ic_t_phys_present, ic_certified,       &
                         ic_cert_reason, ic_cert_wind_r,                   &
-                        carrier_rows_entered_newton
+                        carrier_rows_entered_newton,                      &
+                        ic_ghost_h_partition_found, ic_ghost_n_hi,        &
+                        ic_ghost_n_h2, ic_ghost_h_partition_note
       use setup_report
       use eval_time_step
       use energy_semi_implicit
@@ -58,6 +60,11 @@
                                           interdiffusion_enthalpy_active, &
                                           interdiffusion_enthalpy_face_flux, &
                                           interdiffusion_enthalpy_divergence
+      use diffusive_photochemistry, only: carrier_accept_tol
+      use diffusive_photochemistry, only: thermochemical_state,              &
+           save_thermochemical_state, restore_thermochemical_state,        &
+           equilibrate_chemistry_at_fixed_conserved_state, carrier_diffusivities_of_state
+      use diffusive_photochemistry, only: n_carrier, carrier_solved, carrier_species_index
       use diffusive_photochemistry, only: photochemical_transport_step,   &
                                           carrier_enthalpy_active,      &
                                           carrier_enthalpy_divergence_of_state,&
@@ -89,7 +96,6 @@
                                           carrier_module_state,         &
                                           save_carrier_module_state,    &
                                           restore_carrier_module_state, &
-                                          carrier_name,                 &
                                           carrier_drift_location,       &
                                           carrier_co_domain_record,     &
                                           carrier_co_domain_f_dom,      &
@@ -884,7 +890,7 @@
       ! Guarded geometric extrapolation proposes the sequence limit as
       ! the next iterate; it never replaces the pair acceptance test.
       ! It is off by default because the error-based stopping test already
-      ! removes nearly all passes it formerly saved.
+      ! removes nearly all passes it would save.
       ! See ../EXHALE_v1.00/md/coupled_source_loop_cost.md section 8.
       logical :: csm_extrap_on    = .false.
       ! How many candidates one step may take. One, because a second is
@@ -1679,8 +1685,8 @@
          ! claim the final certificate refuses exits with status 2, after the
          ! state and the resolved configuration are written; an unfinished
          ! snapshot (no claim) exits 0 (certification_stop_uncertified).
-         ! Until 2026-09-29 this route stopped with status 0 in every case
-         ! (follow-up review md/CODE_AUDIT_20260929_review1.md, R1).
+         ! A status 0 for a refused claim would report a failed solve as
+         ! finished (follow-up review md/CODE_AUDIT_20260929_review1.md, R1).
          call certification_stop_uncertified
          stop
       endif
@@ -1774,7 +1780,7 @@
       carrier_transport_stop_on_failure = .false.
 
       ! The SvS85 coupling starts applied by default ("Secondary_ionization:
-      ! True" or "Immediate", the default since 2026-10-09). With
+      ! True" or "Immediate", the default). With
       ! "Secondary_ionization: Staged", it is enabled once the marching has
       ! settled outside the PLM and lambda-ramp stages (the stage flip below).
       !
@@ -1916,7 +1922,7 @@
       ! sets du_th_plm = -1 for single-stage PLM/WENO3). So du_th_plm > du_th
       ! means run PLM until du < du_th_plm, then switch reconstruction to WENO3
       ! and march to the marching stop (face mass-flux spread and state
-      ! change, march_flux_spread_th / march_change_th; du_th no longer stops
+      ! change, march_flux_spread_th / march_change_th; du_th does not stop
       ! the run); otherwise the run is single-stage with the
       ! reconstruction set by "Reconstruction scheme:".
       in_plm_stage = (du_th_plm .gt. du_th)
@@ -2016,7 +2022,7 @@
       !------ Main temporal loop ------!
       ! Stop on any of: the marching stop (the state settled, chg_win <
       ! march_change_th, with the face mass-flux spread below march_flux_th;
-      ! du_th no longer stops the run, update log stage 3 section 127), the
+      ! du_th does not stop the run, update log stage 3 section 127), the
       ! stall net, BOTH
       ! steady gates met on the marched state ("Resid tol:"), a JFNK finish
       ! that returned info = 0, or the hard iteration cap. EXHALE_MAXSTEPS
@@ -2288,8 +2294,8 @@
             ! THE INTERIOR IS TESTED BEFORE THE BOUNDARY IS BUILT ON IT:
             ! Apply_BC reads the physical cells and writes only the ghosts,
             ! and neither the test nor the repair reads the ghosts of the
-            ! trial, so the decisions are the ones taken after it before
-            ! 2026-09-29, and an inadmissible interior no longer reaches the
+            ! trial, so the decisions equal those of a test made after Apply_BC,
+            ! and an inadmissible interior never reaches the
             ! boundary and EOS routines (follow-up review
             ! md/CODE_AUDIT_20260929_review1.md, R3). Local repair first (see
             ! the note above); the test below then decides whether it was
@@ -3199,8 +3205,8 @@
             ! printed every step in phys mode and a GATE there -- a failed
             ! closure refuses the attempt with as_reject_source_energy at
             ! operation 9.  The residual is the closure of that source step
-            ! and no longer the size of the composition projection, which
-            ! row 8 no longer makes.  d_u_th_transport is the thermal energy
+            ! and not the size of a composition projection, which
+            ! row 8 does not make.  d_u_th_transport is the thermal energy
             ! every other operation of the attempted step moved, measured
             ! between the two energies the loop is bracketed by rather than
             ! modeled, and it is on the right of the identity because T1.5
@@ -4027,7 +4033,7 @@
             endif
 
             ! Staged secondary ionization ("Secondary_ionization: Staged";
-            ! the default since 2026-10-09 applies the coupling from step 0,
+            ! the default "Immediate" applies the coupling from step 0,
             ! and this block is then never entered). The coupling is applied
             ! only after the wind has relaxed without it -- from a cold IC the
             ! secondary-ionization base feedback amplifies the startup transient
@@ -4036,10 +4042,10 @@
             ! WHEN THE TRANSIENT HAS DECAYED is a statement about the state,
             ! not about the stop: the switch is made the first time the state
             ! changes by less than march_change_th over a monitor window
-            ! (chg_win), out of the PLM stage. Until 2026-10-09 it waited for
-            ! a stop flag of the cell-centred du, and a march whose du sat at
-            ! its discretization floor above du_th never switched the
-            ! coupling on (wasp_full with the local WENO3 floor, 26 803 steps;
+            ! (chg_win), out of the PLM stage, and not at a stop flag of the
+            ! cell-centred du: a march whose du sits at its discretization floor
+            ! above du_th would never switch the coupling on (wasp_full with the
+            ! local WENO3 floor, 26 803 steps;
             ! update log stage 3 section 127).
             if (use_sec_ion .and. .not.sec_ion_active .and.                   &
                 .not. in_plm_stage .and. .not. in_lambda_ramp .and.           &
@@ -4419,12 +4425,12 @@
       ! evaluation feeds certification, the endpoint checks and every output
       ! file).
       ! To Be Checked: comment and code disagree, see md/comment_revision_20261027.md
-      ! There used to be an excited_H_update on this line, refreshing
+      ! No excited_H_update is called here.  Refreshing
       ! the H(n=2) populations, the Balmer proton source and heat_balmer from
-      ! the written state.  It made the written state two states: the `heat`
-      ! column had already been assembled with the previous H(n=2) closure
-      ! and was not rebuilt, so the heating this run reports and the channel
-      ! sum that Heating_breakdown.txt reconstructs on the same state were
+      ! the written state would make it two states: the `heat`
+      ! column is already assembled with the previous H(n=2) closure
+      ! and is not rebuilt, so the heating this run reports and the channel
+      ! sum that Heating_breakdown.txt reconstructs on the same state would be
       ! two different numbers.
       !
       ! What is left is the documented lag of the closure itself:
@@ -4624,8 +4630,8 @@
       ! so the routine is called from the marching route and from the
       ! stationary evaluation alike.
       integer :: j_mdot
-      ! THE MACH NUMBER OF THE OUTERMOST PHYSICAL CELL (user decision
-      ! 2026-10-10, md/outer_boundary_subsonic_review_20261009.md). Where the
+      ! THE MACH NUMBER OF THE OUTERMOST PHYSICAL CELL
+      ! (md/outer_boundary_subsonic_review_20261009.md). Where the
       ! outer face is subsonic, one acoustic characteristic enters the
       ! domain and the outer ghost condition (Apply_BC.f90, free_outflow_ghost)
       ! supplies it; it can then select the member of the subsonic family and
@@ -4633,7 +4639,7 @@
       ! number is reported with every Mdot, and below mach_outer_supersonic
       ! the line says what it means.
       !
-      ! DECISION 2026-10-12 (user): a subsonic outer face gets no other
+      ! SUBSONIC OUTER FACE: it gets no other
       ! treatment. The escape models this code is compared with put the outer
       ! face past the sonic point and state no incoming condition (Salz et al.
       ! 2016, A&A 586, A75, sect. 3.2; Murray-Clay et al. 2009, ApJ 693, 23,
@@ -5863,8 +5869,8 @@
       ! on it, so the 'certified=' field of the file is a statement about the
       ! file. Every steady route that writes a state calls this before
       ! write_output: the stationary restart, and the direct EXHALE_PTC=1
-      ! route, which until 2026-09-29 wrote whatever certificate the solve
-      ! had left (code audit of 2026-09-29, md/CODE_AUDIT_20260929.md F3).
+      ! route, which would otherwise write whatever certificate the solve
+      ! had left (code audit md/CODE_AUDIT_20260929.md F3).
       logical,          intent(in) :: stationary_claim
       character(len=*), intent(in) :: tag
       call certification_note_stationarity_claim(stationary_claim)
@@ -6054,7 +6060,7 @@
       ! status says. A relaxation snapshot claimed nothing, and measuring it
       ! refuses nothing.
       call certification_note_stationarity_claim(ic_certified)
-      ! THE PAIR AN EVALUATION RECORDS (user decision 2026-11-12). Under
+      ! THE PAIR AN EVALUATION RECORDS. Under
       ! "Certification region: all" a stored pair that is not converged on
       ! all cells but is converged on the wind region is LABELED
       ! wind-converged, not refused: all-cell verdict -> certified_all_cells;
@@ -6205,7 +6211,7 @@
          stop
       endif
 
-      ! (2a) ACCEPTANCE AT OUTER PASS 0 (user decision 2026-11-12). A stored
+      ! (2a) ACCEPTANCE AT OUTER PASS 0. A stored
       ! pair that, with this run's sources rebuilt, is certified on the
       ! region in force ("all": the all-cell verdict; "wind": the wind
       ! verdict; no region-gated row: the whole column) is the solution:
@@ -6260,11 +6266,11 @@
       ! cell 1 falls to 57 K (route B, section 126) or 83 K (LHS 1140 b
       ! He/H 1.2, md/hydro_front_anomaly_codex_20261028.md); with the
       ! ghost's ratio imposed on cells 1..N_low_cells (the rule of section
-      ! 126(a) until 2026-10-28) the step is at cells N_low/N_low+1 and cell
+      ! 126(a)) the step is at cells N_low/N_low+1 and cell
       ! 51 falls to 31-55 K (9.1e-5 against 15.6 there on the He/H 1.2
       ! state).  N_low_cells is the uniform base region of the mesh, not a
       ! region of prescribed composition.  So the seed's ratio is a
-      ! GEOMETRIC BLEND over that region (user decision 2026-10-28):
+      ! GEOMETRIC BLEND over that region:
       !     ln r(j) = ln r_g + w_j (ln r_j - ln r_g),   w_j = j/(nb + 1),
       ! r_g the n(H I)/n(H2) of ghost 0 as the boundary sweep of step 2 left
       ! it, r_j the loaded cell's own, nb = min(N_low_cells, N): cell 1 is
@@ -6278,38 +6284,140 @@
       ! time and relaxes the partition physically, while the stationary
       ! alternation solves the hydrodynamic rows to a root at frozen
       ! composition.  Record: md/seed_partition_blend_20261028.md, update
-      ! log stage 3 sections 126 and 161.  (A carrier relaxation before the
-      ! first solve was added with the section 126 seed and removed on
-      ! 2026-10-10, section 127.5: it never acted.)
+      ! log stage 3 sections 126 and 161.  No carrier relaxation precedes
+      ! the first solve: one run with the section 126 seed never acted
+      ! (section 127.5).
+      !
+      ! "Restart composition: loaded" (default
+      ! blended, which is the rule above unchanged) KEEPS THE LOADED
+      ! PARTITION, for a restart that continues the same solution (same
+      ! He/H, same spectrum) whose lower boundary moved only by the coupling
+      ! update: the closure sets it for its iterations k >= 1, seeded from
+      ! iteration k-1 of the same case. The blend is not idempotent: on such
+      ! a state it replaces the loaded partition of cells 1..nb by its ramp.
+      ! MEASURED on the LHS 1140 b He/H 10.8 sequence of v1.20 (2026-11-26):
+      ! n(H I)/n(H2) lowered by up to a factor 2.85, a carrier balance H2 row
+      ! of 0.37 at cell nb+1 on the first outer pass, 14 passes, and two
+      ! first hydrodynamic solves failed; kept, the k01 runs certified in 6
+      ! and 7 passes. As a safety the partition is kept only where the two
+      ! ghosts agree:
+      !     g = |ln(r_gf/r_g)| <= 0.3,
+      ! r_gf the ghost-0 n(H I)/n(H2) the state file states (its two raw
+      ! densities, captured by load_IC, capture_ghost_h_partition, and
+      ! compared as log differences), r_g this run's ghost after the
+      ! boundary sweep; with no usable r_gf (a legacy or headerless file, a
+      ! mapped seed whose ghost-0 center is not the source's, no single H I or
+      ! H2 column) or g > 0.3 it is blended, and the log line says why.
+      ! WHAT 0.3 IS: a factor exp(0.3) = 1.35 in the ratio either way; in
+      ! the H I fraction of the neutral hydrogen nuclei at the ghost,
+      ! x = r/(r + 2), at most 0.075 (dx/d ln r = x(1 - x) <= 1/4). It is an
+      ! EMPIRICAL value, not a physical tolerance: g of the LHS 1140 b
+      ! restarts (k01 and later: median 0.015, 95th percentile 0.31) against
+      ! one hot-Uranus pair reloaded with q_H2_base 0.84 (a state written
+      ! with the imposed partition, g = 0.000; one written with the free
+      ! equilibrium partition, g = 1.05). s = |ln(r_1/r_g)|, r_1 the loaded
+      ! cell 1, is printed as a diagnostic and is not part of the test.
+      ! A small g does not make a state of another case a better start: a
+      ! k00 seed of another trial (g = 0.015) stalled with the loaded
+      ! partition and certified blended, which is why the key, not g alone,
+      ! decides. Keeping the partition only sets the initial guess; the
+      ! certification decides acceptance as before.
       if (base_h2_composition_imposed() .and. f_sp(0,isp_H2) .gt. 0.0d0  &
           .and. f_sp(0,1) .gt. 0.0d0) then
          block
            real*8  :: r_g, r_j, r_new, w, x_h, x_h2_new
-           real*8  :: r_first, r_last
+           real*8  :: r_first, r_last, r_next
+           real*8  :: ghost_move, face_step
+           logical :: loaded_partition_kept
+           real*8  :: ln_r_g
+           logical :: ln_r_g_ok
+           character(len=80)  :: r_gf_text
+           character(len=32)  :: g_text, s_text
            integer :: jb, nb
+           real*8, parameter :: ghost_move_kept_max = 0.3d0
            r_g = f_sp(0,1)/f_sp(0,isp_H2)
            nb  = min(N_low_cells, N)
-           r_first = 0.0d0
-           r_last  = 0.0d0
-           do jb = 1, nb
-              if (f_sp_loaded(jb,1) .le. 0.0d0 .or.                        &
-                  f_sp_loaded(jb,isp_H2) .le. 0.0d0) cycle
-              r_j   = f_sp_loaded(jb,1)/f_sp_loaded(jb,isp_H2)
-              w     = dble(jb)/dble(nb + 1)
-              r_new = exp(log(r_g) + w*(log(r_j) - log(r_g)))
-              x_h      = f_sp_loaded(jb,1) + 2.0d0*f_sp_loaded(jb,isp_H2)
-              x_h2_new = x_h/(r_new + 2.0d0)
-              f_sp_loaded(jb,isp_H2) = x_h2_new
-              f_sp_loaded(jb,1)      = r_new*x_h2_new
-              if (jb .eq. 1)  r_first = r_new
-              if (jb .eq. nb) r_last  = r_new
-           enddo
-           write(*,'(A,ES11.4,A,I0,A,ES11.4,A,ES11.4,A,ES11.4)')           &
-                ' (EXHALE_main) open base face: n(H I)/n(H2) blended'//   &
-                ' geometrically from the ghost''s', r_g, ' over cells 1..',&
-                nb, ': cell 1', r_first, ', cell nb', r_last,             &
-                ', cell nb+1 keeps', f_sp_loaded(min(nb+1,N),1)            &
-                /max(f_sp_loaded(min(nb+1,N),isp_H2), 1.0d-300)
+           loaded_partition_kept = .false.
+           if (restart_composition_loaded) then
+              ! Logarithms of the densities, never their quotient, and each
+              ! positivity test in its own branch (Fortran does not
+              ! short-circuit a logical expression).
+              ln_r_g_ok = .false.
+              if (f_sp(0,1) .le. huge(r_g)) then
+                 if (f_sp(0,isp_H2) .le. huge(r_g)) then
+                    ln_r_g    = log(f_sp(0,1)) - log(f_sp(0,isp_H2))
+                    ln_r_g_ok = .true.
+                 endif
+              endif
+              r_gf_text = 'not available'
+              g_text    = 'n/a'
+              s_text    = 'n/a'
+              if (ic_ghost_h_partition_found .and. ln_r_g_ok) then
+                 ghost_move = abs(log(ic_ghost_n_hi) - log(ic_ghost_n_h2)  &
+                                  - ln_r_g)
+                 loaded_partition_kept = (ghost_move .le. ghost_move_kept_max)
+                 write(r_gf_text,'(A,ES24.16E3,A,ES24.16E3)') 'n(H I)',    &
+                      ic_ghost_n_hi, ' / n(H2)', ic_ghost_n_h2
+                 write(g_text,'(ES10.3)') ghost_move
+              endif
+              if (ln_r_g_ok) then
+                 if (f_sp_loaded(1,1) .gt. 0.0d0) then
+                    if (f_sp_loaded(1,isp_H2) .gt. 0.0d0) then
+                       face_step = abs(log(f_sp_loaded(1,1))               &
+                                       - log(f_sp_loaded(1,isp_H2)) - ln_r_g)
+                       write(s_text,'(ES10.3)') face_step
+                    endif
+                 endif
+              endif
+              if (loaded_partition_kept) then
+                 write(*,'(A,ES24.16E3,A)') ' (EXHALE_main) open base face,'// &
+                      ' ghost-0 hydrogen partition: file '//                &
+                      trim(adjustl(r_gf_text))//' ('//                        &
+                      trim(ic_ghost_h_partition_note)//'), this run r_g =',   &
+                      r_g,                                                    &
+                      '; g = |ln(r_gf/r_g)| = '//trim(adjustl(g_text))//      &
+                      ' <= 0.3, s = |ln(r_1/r_g)| = '//trim(adjustl(s_text))//&
+                      ' (diagnostic): loaded, the loaded partition is kept.'
+              else
+                 write(*,'(A,ES24.16E3,A)') ' (EXHALE_main) open base face,'// &
+                      ' ghost-0 hydrogen partition: file '//                &
+                      trim(adjustl(r_gf_text))//' ('//                        &
+                      trim(ic_ghost_h_partition_note)//'), this run r_g =',   &
+                      r_g, '; g = |ln(r_gf/r_g)| = '//trim(adjustl(g_text))// &
+                      ' (limit 0.3), s = |ln(r_1/r_g)| = '//                  &
+                      trim(adjustl(s_text))//' (diagnostic): loaded'//         &
+                      ' requested, blended.'
+              endif
+           endif
+           if (.not. loaded_partition_kept) then
+              r_first = 0.0d0
+              r_last  = 0.0d0
+              do jb = 1, nb
+                 if (f_sp_loaded(jb,1) .le. 0.0d0 .or.                        &
+                     f_sp_loaded(jb,isp_H2) .le. 0.0d0) cycle
+                 r_j   = f_sp_loaded(jb,1)/f_sp_loaded(jb,isp_H2)
+                 w     = dble(jb)/dble(nb + 1)
+                 r_new = exp(log(r_g) + w*(log(r_j) - log(r_g)))
+                 x_h      = f_sp_loaded(jb,1) + 2.0d0*f_sp_loaded(jb,isp_H2)
+                 x_h2_new = x_h/(r_new + 2.0d0)
+                 f_sp_loaded(jb,isp_H2) = x_h2_new
+                 f_sp_loaded(jb,1)      = r_new*x_h2_new
+                 if (jb .eq. 1)  r_first = r_new
+                 if (jb .eq. nb) r_last  = r_new
+              enddo
+              ! 0 stands for a cell with no ratio (zero H I or H2), as for
+              ! cells 1 and nb above.
+              r_next = 0.0d0
+              if (f_sp_loaded(min(nb+1,N),1) .gt. 0.0d0 .and.              &
+                  f_sp_loaded(min(nb+1,N),isp_H2) .gt. 0.0d0)              &
+                 r_next = f_sp_loaded(min(nb+1,N),1)                       &
+                          /f_sp_loaded(min(nb+1,N),isp_H2)
+              write(*,'(A,ES11.4,A,I0,A,ES11.4,A,ES11.4,A,ES11.4)')           &
+                   ' (EXHALE_main) open base face: n(H I)/n(H2) blended'//   &
+                   ' geometrically from the ghost''s', r_g, ' over cells 1..',&
+                   nb, ': cell 1', r_first, ', cell nb', r_last,             &
+                   ', cell nb+1 keeps', r_next
+           endif
          end block
       endif
 
@@ -6364,8 +6472,8 @@
       call certification_note_stationary_solve_failed(info_jfnk .ne. 0)
       call certify_the_state_to_be_written(info_jfnk .eq. 0,              &
            'stationary_restart_final_certification')
-      ! THE LOADED WIND SOLUTION IS NOT REPLACED BY A WORSE STATE (user
-      ! decision 2026-11-12). Under "all", where the stored pair held the
+      ! THE LOADED WIND SOLUTION IS NOT REPLACED BY A WORSE STATE. Under
+      ! "all", where the stored pair held the
       ! wind verdict but not the all-cell one and the outer iteration
       ! spent its pass cap with a final state that fails the wind verdict,
       ! the stored pair is restored and written, certified in the wind.
@@ -6454,8 +6562,8 @@
       ! hydrogen refresh. It is entered at the loaded state as step 1 of
       ! stationary_state_of_the_loaded_restart left it, lower ghosts
       ! included (u_stored, f_stored), and not at the ghosts the held sweep
-      ! solved, so the work state is the one every earlier version of this
-      ! route measured, and the start of the stationary solve. The work state
+      ! solved, so the work state is the loaded state, which is what this
+      ! route measures, and the start of the stationary solve. The work state
       ! holds the conserved density,
       ! momentum and total energy of the stored pair, takes the composition
       ! the sweep returned, and derives p and T from THAT composition at THAT
@@ -7834,6 +7942,16 @@
       ! The state the composition update of a pass was entered with, put
       ! back where a sweep of the update refuses its mass projection.
       real*8, allocatable :: u_update_entry(:,:), f_sp_update_entry(:,:)
+      real*8, allocatable :: relaxation_entry_count(:), carrier_entry_count(:)
+      real*8, allocatable :: previous_carrier_change(:,:)
+      integer :: last_composition_pass, hold_passes
+      logical :: damp_pass, adaptive_weight
+      character(len=56) :: relaxation_reason
+      character(len=6) :: trigger_species
+      real*8 :: trigger_amplitude, reversal_score
+      logical :: relaxation_closed
+      real*8 :: relaxation_count_move
+      character(len=160) :: relaxation_status
       type(carrier_module_state) :: cms_update_entry
       ! THE STATE THE HYDRODYNAMIC SOLVE OF A PASS WAS ENTERED WITH, while
       ! no converged wind is held: put back where the refresh of the state
@@ -7855,7 +7973,7 @@
       ! HOW FAR THE COMPOSITION STILL IS FROM THE FIXED POINT OF ITS OWN
       ! OPERATORS, over the last two updates whose measure was available,
       ! and how many of those there have been.  It is the RESIDUAL of each
-      ! operator at the composition the pass hands back, so neither the
+      ! operator at the plain composition return g(x_k), so neither the
       ! damping factor nor the movement bound can make it small by moving
       ! less.  The progress control below reads it beside the certification
       ! rows.  A pass in which neither half could be measured records
@@ -8074,19 +8192,28 @@
       comp_residual_before = huge(1.0d0)
       n_comp_updates    = 0
 
-      ! NO CARRIER RELAXATION BEFORE PASS 1 ON AN OPEN BASE FACE. One was
-      ! added on 2026-10-09 (change 4 (b), update log stage 3 section 126)
-      ! and removed on 2026-10-10 (section 127.5, user decision): it never
-      ! acted. The seed of change 4 (a) as it then stood (the base cells
-      ! took the ghost hydrogen partition; since 2026-10-28 a geometric
-      ! blend from it, step (2b) of stationary_state_of_the_loaded_restart)
-      ! put all the hydrogen of the seeded cells into H2, and a carrier relaxation at
+      ! NO CARRIER RELAXATION BEFORE PASS 1 ON AN OPEN BASE FACE. One
+      ! taken there (change 4 (b), update log stage 3 sections 126 and
+      ! 127.5) never acts. With the seed of change 4 (a) in its first form
+      ! (the base cells take the ghost hydrogen partition; the seed is now a
+      ! geometric blend from it, step (2b) of stationary_state_of_the_loaded_restart)
+      ! all the hydrogen of the seeded cells is in H2, and a carrier relaxation at
       ! FROZEN element densities then asks for up to 1.31 times a cell's
-      ! hydrogen (MEASURED, route B k00), so the element limiter clipped
-      ! every trial and every entry relaxation was refused; route B
-      ! converged 49 solves in a row with (a) alone.
+      ! hydrogen (MEASURED, route B k00), so the element limiter clips
+      ! every trial and every entry relaxation is refused; route B
+      ! converged 49 solves in a row with (a) alone and no relaxation
+      ! before pass 1.
 
+      adaptive_weight = relax_when_oscillating .and. composition_relaxation < 1.d0
+      last_composition_pass = -1
+      hold_passes = 0
+      trigger_species = 'none'
+      trigger_amplitude = 0.d0
       do it_diff = 1, pass_cap
+         damp_pass = composition_relaxation < 1.d0 .and. .not. adaptive_weight
+         if (adaptive_weight) relaxation_closed = .false.
+         relaxation_reason = 'no eligible composition update'
+         reversal_score = 0.d0
          t_pass0 = omp_get_wtime()
          update_entry_this_pass = .false.
          if (stage_export_on) then
@@ -8856,6 +8983,14 @@
                         f_sp_update_entry(1-Ng:N+Ng,n_species))
             u_update_entry    = u
             f_sp_update_entry = f_sp
+            if (composition_relaxation < 1.d0) then
+               if (.not. allocated(relaxation_entry_count))               &
+                  allocate(relaxation_entry_count(N), carrier_entry_count(N))
+               call get_species_densities(u_update_entry(1,:),             &
+                    f_sp_update_entry,nhi,nhii,nhei,nheii,nheiii,nheiTR,   &
+                    nm,ne,n_tot)
+               relaxation_entry_count = n_tot(1:N) + ne(1:N)
+            endif
             call save_carrier_module_state(cms_update_entry)
             update_entry_this_pass = .true.
             ! WHAT THE UPDATE HOLDS, taken before anything moves: under
@@ -8973,6 +9108,7 @@
                call get_species_densities(u(1,:),f_sp,nhi,nhii,nhei,nheii,&
                                           nheiii,nheiTR,nm,ne,n_tot)
                update_count_move = n_tot(1:N) + ne(1:N)
+               if (composition_relaxation < 1.d0) carrier_entry_count = update_count_move
                call relax_photochemical_composition(u,v,f_sp,p,T,         &
                                               heat,cool,eta,              &
                                               trust_pass,                 &
@@ -9053,7 +9189,7 @@
             ! ---- THE HELD PRESSURE, RESTORED AT THE NEW COMPOSITION ----
             ! Under "Composition update holds: pressure", after every
             ! composition change of the pass and before anything is
-            ! measured on the state it hands back: rho, v and p as the
+            ! measured on the plain return: rho, v and p as the
             ! certified state had them, T and E of the new composition. A
             ! refused element update restored the entry composition and a
             ! non-finite one is not a gas, so neither is rebuilt.
@@ -9069,12 +9205,9 @@
                endif
             endif
 
-            ! ---- THE FOUR MEASURES OF THIS PASS, ON THE STATE IT HANDS
-            !      BACK ----
-            ! Both halves are measured HERE, after every update of the pass
-            ! and the state refreshes that follow it, because the
-            ! composition the next solve consumes is the one both operators
-            ! have to be measured on.  Each half is the RESIDUAL of its own
+            ! Joint progress uses the residuals on the plain return
+            ! g(x_k), before whole-composition relaxation.
+            ! Each half is the RESIDUAL of its own
             ! operator at that composition, |res| divided by the sum of that
             ! row's own physical terms, which is the scale the certification
             ! divides the same row by and which no iteration control can
@@ -9139,7 +9272,7 @@
                      if (carrier_measure_available) then
                         carrier_residual_returned = crc_max
                         carrier_measure_state = 'the carrier residual of'//&
-                             ' the returned composition'
+                             ' the plain return g(x_k)'
                         if (crc_j .gt. 0) then
                            carrier_res_abs   = abs(crc_res(crc_j,crc_ic))
                            carrier_scale_abs = crc_terms(crc_j,crc_ic)
@@ -9170,7 +9303,7 @@
                      if (element_measure_available) then
                         element_residual_returned = etr_norm
                         element_measure_state = 'the elemental transport'//&
-                             ' residual of the returned composition'
+                             ' residual of the plain return g(x_k)'
                      else if (.not. etr_ok) then
                         element_measure_state = 'UNAVAILABLE: no'//        &
                              ' elemental row could be measured'
@@ -9258,6 +9391,88 @@
                     ' state of the coupled block is sealed; this pass'//  &
                     ' did not rewrite it'
             endif
+            ! Compare g(x)-x on consecutive successful wind solves before
+            ! modifying the plain return. Each transported species has its
+            ! own radial vector: a moving trace-ion front can reverse while
+            ! hydrogen and helium elsewhere still approach their solution.
+            if (adaptive_weight .and. carrier_relaxation_ran .and.         &
+                outer_ending == outer_running .and. hydro_info == 0 .and.  &
+                .not. wind_restored) then
+               block
+                 integer :: ic, isp
+                 real*8 :: change(N), abundance, score
+                 if (.not. allocated(previous_carrier_change))            &
+                    allocate(previous_carrier_change(N,n_carrier))
+                 if (last_composition_pass /= it_diff-1) hold_passes = 0
+                 do ic = 1, n_carrier
+                    if (.not. carrier_solved(ic)) cycle
+                    isp = carrier_species_index(ic)
+                    change = f_sp(1:N,isp) - f_sp_update_entry(1:N,isp)
+                    if (last_composition_pass == it_diff-1) then
+                       abundance = maxval(abs(f_sp(1:N,isp)))
+                       score = carrier_reversal_score(change, previous_carrier_change(:,ic), &
+                                                      abundance, carrier_accept_tol)
+                       if (score > reversal_score) then
+                          reversal_score = score
+                          if (score >= 0.5d0) then
+                             trigger_species = carrier_name(ic)
+                             trigger_amplitude = maxval(abs(change))/max(abundance,tiny(1.d0))
+                          endif
+                       endif
+                    endif
+                    previous_carrier_change(:,ic) = change
+                 enddo
+               end block
+               if (reversal_score >= 0.5d0) then
+                  ! Opposite vectors pass at amplitude ratios 0.268 through 3.732.
+                  ! This threshold and three further updates are empirical choices
+                  ! from the LHS 1140 b front stall and contracting wind cases.
+                  hold_passes = 4
+                  relaxation_reason = 'opposing carrier corrections'
+               else if (hold_passes > 0) then
+                  relaxation_reason = 'hold after a reversal'
+               else if (last_composition_pass /= it_diff-1) then
+                  relaxation_reason = 'first plain correction'
+               else
+                  relaxation_reason = 'no resolved reversal'
+               endif
+               last_composition_pass = it_diff
+               damp_pass = hold_passes > 0
+               hold_passes = max(0, hold_passes-1)
+            endif
+            ! Krasnoselskii-Mann step: x_next = (1-w)x + w*g(x).
+            ! R10 and H3+ cooling can alternate the H2 front. Gain -1
+            ! becomes 1-2w. Positive contracting modes approach the same
+            ! fixed point more slowly (gain l becomes 1-w+w*l).
+            ! With He_diffusion, the element step carries w*comp_omega.
+            if (damp_pass .and. carrier_relaxation_ran                        &
+                .and. outer_ending == outer_running .and. hydro_info == 0 &
+                .and. .not. wind_restored) then
+               call composition_closed_at_fixed_energy(                   &
+                    relaxed_species_fraction(f_sp_update_entry(1:N,:),    &
+                         f_sp(1:N,:), composition_relaxation),            &
+                    relaxation_entry_count, trust_pass, .true.,           &
+                    carrier_entry_count, update_count_move,               &
+                    update_count_move_max, relaxation_closed,             &
+                    relaxation_count_move, relaxation_status)
+               write(*,'(A,I0,4(A,ES12.5),2A)')                          &
+                    ' (composition relaxation) pass ', it_diff,            &
+                    ' weight ', composition_relaxation,                    &
+                    ' element factor ', comp_omega,                        &
+                    ' move of n_tot + n_e ', relaxation_count_move,        &
+                    ' against bound ', trust_pass, ': ', trim(relaxation_status)
+            endif
+         endif
+
+         if (adaptive_weight) then
+            if (.not. damp_pass) then
+               trigger_species = 'none'
+               trigger_amplitude = 0.d0
+            endif
+            write(*,'(A,I0,A,L1,2A,A,F7.4,3A,ES12.4)') ' (adaptive composition) pass ', &
+                 it_diff, ' damped=', relaxation_closed, ': ',            &
+                 trim(relaxation_reason), ' score ',                      &
+                 reversal_score, ' trigger=', trim(trigger_species), ' max |d|/abundance=', trigger_amplitude
          endif
 
          ! The two most recent residuals of the composition at the fixed
@@ -9467,6 +9682,9 @@
                      ', trust', trust_pass, ')'
               end block
             end block
+            ! The balance just printed uses the composition kept for the
+            ! wind. Drift and bound locations come from the carrier solve
+            ! on the plain return, before whole-composition relaxation.
             ! THREE CELLS, AND THEY ARE THREE DIFFERENT QUESTIONS (the
             ! review of 2026-09-15).  Where the composition MOVED
             ! most, where the movement bound was HELD, and where the
@@ -9761,7 +9979,7 @@
       outer_ending = outer_pass_budget
       jfnk_info    = 1
       outer_ended_at_pass_cap = .true.
-      ! THE WIND REGION OF THE STATE HANDED BACK (user decision 2026-11-12).
+      ! THE WIND REGION OF THE STATE HANDED BACK.
       ! Under "Certification region: all" the state of the last pass is
       ! judged on the wind region as well; within tolerance there, the
       ! iteration ends as a wind-region acceptance (info 0, as an acceptance
@@ -10211,12 +10429,132 @@
       end subroutine rebuild_energy_at_held_pressure
 
 
+      subroutine composition_closed_at_fixed_energy(                 &
+                     f_sp_trial, count_entry, count_trust,         &
+                     carrier_ran, count_carrier_entry, count_move,        &
+                     count_move_max, closed, count_move_new_max,          &
+                     closure_text)
+      ! Close the relaxed composition trial on the conserved wind.
+      ! (a) Extend the physical fractions through the outflow ghosts.
+      !     The lower ghosts retain their reservoir composition.
+      !     The upper ghosts take cell N, the zero-gradient rule of the
+      !     plain path (binary_element_diffusion, carrier_outflow_ghost).
+      ! (b) Rebuild the molecular densities imposed by the chemistry.
+      !     Stale nmol_eq/nox_eq would re-impose the plain return's molecules.
+      ! (c) Solve the chemistry at fixed mass, momentum and energy.
+      ! (d) Recompute the primitives, particle counts and diffusivities.
+      ! (e) Check the particle-count movement from the update entry.
+      !     On success, refresh the carrier movement from its own entry.
+      ! A refusal restores the plain return, including the carrier state
+      ! and imposed molecular densities, for the next wind solve.
+      real*8,  intent(in) :: f_sp_trial(1:N,n_species)
+      real*8,  intent(in) :: count_entry(1:N), count_trust
+      logical, intent(in) :: carrier_ran
+      real*8,  intent(in) :: count_carrier_entry(1:N)
+      real*8,  intent(inout) :: count_move(1:N), count_move_max
+      logical, intent(out) :: closed
+      real*8,  intent(out) :: count_move_new_max
+      character(len=*), intent(out) :: closure_text
+      type(thermochemical_state) :: state_relaxed
+      type(carrier_module_state) :: carriers_relaxed
+      real*8  :: u_relaxed(3,1-Ng:N+Ng), move_new(1:N)
+      real*8, allocatable :: nmol_relaxed(:,:), nox_relaxed(:,:)
+      real*8  :: closure_increment
+      integer :: closure_cycles_now, closure_reason, jg
+      logical :: chem_closed
+
+      closed             = .false.
+      count_move_new_max = 0.0d0
+      move_new           = 0.0d0
+      closure_text       = ''
+      call save_thermochemical_state(state_relaxed, f_sp, p, T, heat,     &
+                                     cool, eta)
+      call save_carrier_module_state(carriers_relaxed)
+      u_relaxed = u
+      if (allocated(nmol_eq)) nmol_relaxed = nmol_eq
+      if (allocated(nox_eq))  nox_relaxed  = nox_eq
+
+      ! (a)
+      f_sp(1:N,:) = f_sp_trial
+      do jg = N+1, N+Ng
+         f_sp(jg,:) = f_sp(N,:)
+      enddo
+      ! (b)
+      rho = u(1,:)
+      call molecular_carrier_densities_from_state(rho, f_sp)
+      ! (c)
+      closure_cycles_now = 0
+      call equilibrate_chemistry_at_fixed_conserved_state(u, f_sp, p, T,   &
+                heat, cool, eta, chem_closed, closure_cycles_now,          &
+                closure_reason, closure_increment)
+      if (.not. chem_closed) closure_text = 'REFUSED: '//                  &
+           trim(chem_closure_reason_text(closure_reason))
+      ! (d)
+      if (chem_closed) then
+         rho = u(1,:)
+         call get_species_densities(rho,f_sp,nhi,nhii,nhei,nheii,         &
+                                    nheiii,nheiTR,nm,ne,n_tot)
+         call U_to_W(u,W)
+         rho = W(1,:);  v = W(2,:);  p = W(3,:);  E = u(3,:)
+         call comp_T_from_p(p,n_tot,ne,T)
+         if (.not. every_species_is_finite(f_sp) .or.                     &
+             .not. all(p(1:N) .gt. 0.0d0 .and. p(1:N) .le. huge(1.0d0)) .or.&
+             .not. all(T(1:N) .gt. 0.0d0 .and. T(1:N) .le. huge(1.0d0))) then
+            chem_closed  = .false.
+            closure_text = 'REFUSED: the closed state is not finite'
+         endif
+      endif
+      if (chem_closed) call carrier_diffusivities_of_state(rho, f_sp)
+      ! (e)
+      if (chem_closed) then
+         where (count_entry .gt. 0.0d0)
+            move_new = abs((n_tot(1:N) + ne(1:N))/count_entry - 1.0d0)
+         end where
+         count_move_new_max = maxval(move_new)
+         if (count_move_new_max .gt. count_trust) then
+            chem_closed  = .false.
+            closure_text = 'REFUSED: the move of n_tot + n_e from x_k'//   &
+                 ' exceeds the movement bound'
+         endif
+      endif
+      if (chem_closed) then
+         closed = .true.
+         if (carrier_ran) then
+            move_new = 0.0d0
+            where (count_carrier_entry .gt. 0.0d0)
+               move_new = abs((n_tot(1:N) + ne(1:N))/count_carrier_entry  &
+                              - 1.0d0)
+            end where
+            count_move     = move_new
+            count_move_max = maxval(move_new)
+         endif
+         write(closure_text,'(A,I0,A)') 'closed at the fixed conserved'//  &
+              ' state in ', closure_cycles_now, ' cycle(s)'
+         return
+      endif
+
+      ! THE RELAXED STATE PUT BACK, whole.
+      u = u_relaxed
+      call restore_thermochemical_state(state_relaxed, u(1,:), f_sp, p, T, &
+                                        heat, cool, eta)
+      call restore_carrier_module_state(carriers_relaxed)
+      if (allocated(nmol_relaxed)) nmol_eq = nmol_relaxed
+      if (allocated(nox_relaxed))  nox_eq  = nox_relaxed
+      rho = u(1,:)
+      call get_species_densities(rho,f_sp,nhi,nhii,nhei,nheii,            &
+                                 nheiii,nheiTR,nm,ne,n_tot)
+      n_part_cell1 = state_relaxed%n_part_cell1
+      call U_to_W(u,W)
+      rho = W(1,:);  v = W(2,:);  p = W(3,:);  E = u(3,:)
+      call comp_T_from_p(p,n_tot,ne,T)
+      end subroutine composition_closed_at_fixed_energy
+
       subroutine allocate_state_vectors
       ! Allocate the grid-sized state, flux and diagnostic vectors of the
       ! marching loop, now that the number of computational cells N is known.
       ! The bounds 1-Ng:N+Ng (and the leading 3 of the conservative /
-      ! primitive vectors) are the ones the declarations used to carry, and
-      ! the zero start reproduces the static storage they came from.
+      ! primitive vectors) are those of a static declaration at this N, and
+      ! the zero start matches static storage.
 
       allocate(Rres(3,1-Ng:N+Ng))
       allocate(R_plm(3,1-Ng:N+Ng), R_weno(3,1-Ng:N+Ng),                   &

@@ -530,8 +530,8 @@
       ! radial grid exists.
       !
       ! Without a profile every cell carries the scalar he_kzz, so the three
-      ! sites in binary_element_diffusion that used to read he_kzz see the
-      ! same number they saw before: for a uniform array the face average
+      ! sites in binary_element_diffusion that read the K_zz profile see
+      ! the scalar exactly: for a uniform array the face average
       ! 0.5*(a+a) is exactly a in IEEE double, and D + K_face is then the same
       ! sum of the same two operands as D + he_kzz.
       !

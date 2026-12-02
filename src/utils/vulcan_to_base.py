@@ -36,8 +36,8 @@ import argparse, math, os, pickle, re, sys
 # atomic mass unit: `mu_profile` below is a mean molecular weight in amu, built
 # from the species masses VULCAN uses (H2 = 2.016, He = 4.003, ...), so the mass
 # of one particle is mu * m_amu.  Multiplying it by the hydrogen ATOM mass
-# instead, as this file did until 2026-08-27, makes every particle 0.8% heavier
-# and the scale height 0.8% shorter (G was 6.67259e-8 until 2026-08-19).
+# instead would make every particle 0.8% heavier and the scale height 0.8%
+# shorter.
 KB, MAMU, G = 1.380649e-16, 1.66053906660e-24, 6.67430e-8
 MJ = 1.898e30
 

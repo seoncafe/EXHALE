@@ -26,8 +26,8 @@
    !    longer: atomic hydrogen from Lique (2015), helium from Jozwiak et
    !    al. (2024) and H2 from Le Bourlot, Pineau des Forets & Flower
    !    (1999), each reduced to the thermal v = 1 -> v' = 0 relaxation and
-   !    tabulated at its own coefficient below. Helium used to be absent for
-   !    want of a rate and is now present with its own.
+   !    tabulated at its own coefficient below. Helium is one of these
+   !    colliders, with its own rate.
    !    Electrons are left out: their rate coefficient is about two
    !    orders above the H2 one of Hollenbach & McKee (Burton et al.
    !    Table 7), but the molecular layer runs at an electron fraction of
@@ -559,7 +559,7 @@
    ! disposal, with A_max the largest total spontaneous decay rate over the
    ! whole bound ladder and the collisional side the v = 1 coefficient of
    ! each collider. Two things follow, and both are stated because the
-   ! comment that stood here asserted the opposite:
+   ! opposite is easy to assume:
    !
    !  * A FIRST-EVENT FRACTION IS NOT THE ENERGY FRACTION OF A CASCADE. A
    !    molecule born at v = 10 reaches v = 0 through many steps, each with

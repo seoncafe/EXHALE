@@ -36,8 +36,8 @@
    private :: sigma, sigma_HeI
 
    !--- Badnell total recombination fits (RR + DR) ------------------!
-   ! Modern replacement for the Aldrovandi & Pequignot (1973) power-law
-   ! recombination used previously (RR only, no dielectronic term).
+   ! Replaces the Aldrovandi & Pequignot (1973) power-law
+   ! recombination of ATES (RR only, no dielectronic term).
    ! Ported from ATES_extended (metals_solve.f90).
    !
    ! RR: Badnell 2006 (ApJS 167, 334), total ground-level fit
@@ -2824,9 +2824,9 @@
    ! 7e-15, first omitted term 9e-16 (relative); with the series through
    ! x^17 (k <= 14) for gamma(3,x) and x = 0.5: closed form 1.1e-14, first
    ! omitted term 4e-18. (Through x^8 alone the two errors of gamma(2,x)
-   ! cannot both be pushed below about 2e-13 at any switch.) The former
-   ! three-term series, used below 1e-2, stopped at x^4 and x^5: relative
-   ! truncation x^3/15 and x^3/12, 7e-8 and 8e-8 at their switch, a jump of
+   ! cannot both be pushed below about 2e-13 at any switch.) A
+   ! three-term series below 1e-2 would stop at x^4 and x^5: relative
+   ! truncation x^3/15 and x^3/12, 7e-8 and 8e-8 at that switch, a jump of
    ! that size there.
    pure double precision function lower_gamma_3(x)
    real*8, intent(in) :: x
@@ -3119,7 +3119,7 @@
    ! scaled fit (Sawey & Berrington was not read); its magnitude differs
    ! from Bray's table by +7% (1^1S - 2^3S), -4% (2^3S - 2^1S) and +2%
    ! (2^3S - 2^1P) at 5.62e3 K (MEASURED), which the scaling removes. The
-   ! alternative, extrapolating the former two-exponential fit below
+   ! alternative, extrapolating a two-exponential fit below
    ! Bray's table, has no data there. Its measured comparison with the
    ! adopted strengths is in
    ! ../EXHALE_v1.00/md/atomic_sources_hhe_20260925.md section 1.
@@ -3486,33 +3486,80 @@
    end function ioniz_HeI23S_H
 
 
-   ! TOTAL ionization rate coefficient of the He 2^3S metastable in
-   ! collisions with molecular hydrogen,
+   ! TOTAL loss rate coefficient of the He 2^3S metastable in collisions
+   ! with molecular hydrogen, used as its total ionization rate,
    !   He(2^3S) + H2 -> He(1^1S) + H2^+ + e^-   (Penning, 90%)
-   !                 -> H + HeH^+ + e^-         (associative, 10%),
-   ! as the Maxwell-Boltzmann average of the Cohen & Lane (1977) cross
-   ! sections.  Coefficients taken from the Garcia Munoz (2025) network file
-   ! (references/garcia_munoz_2025_network/SI_networkfile.txt, rows 202 and
-   ! 203, label 'cohenl77'), whose two amplitudes 4.86740e-12 and
-   ! 5.40822e-13 sum to the total written here and realise the same 0.9:0.1
-   ! split as the atomic channel:
-   !   k = a T^b exp(c/T)  [cm^3 s^-1].
-   ! It reproduces that paper's Table A.5 (8.94e-11, 6.48e-10, 1.48e-9,
-   ! 2.54e-9 cm^3 s^-1 at 500, 2000, 5000 and 10 000 K) to 0.13%.  Validity
-   ! follows the tabulation, 500-10 000 K; it is evaluated unclamped outside
-   ! that range, where it stays smooth and positive but carries no accuracy
-   ! claim.
+   !                 -> H + HeH^+ + e^-         (associative, 10%);
+   ! the 0.9:0.1 split (f_penning_HeI23S) is applied by the callers.
+   ! Units: cm^3 s^-1; T in K (gas temperature: a neutral-neutral
+   ! collision).  Elemental so it serves both the scalar calls in
+   ! System_HeH_mol::set_mol_coeffs and the array evaluation of the heating
+   ! term in ionization_equilibrium.
    !
-   ! This replaces a fit made here to the four Table A.5 points, which was
-   ! accurate but reproduced the TOTAL while the code then charged all of it
-   ! to the Penning channel, overstating H2^+ production from this reaction
-   ! by 1/0.9 = 1.111.
-   ! Units: cm^3 s^-1; T in K (gas temperature).  Elemental so it serves
-   ! both the scalar calls in System_HeH_mol::set_mol_coeffs and the array
-   ! evaluation of the heating term in ionization_equilibrium.
+   ! Two sources, joined in temperature:
+   ! (1) T <= 700 K: the measurement of Lindinger, Schmeltekopf &
+   !     Fehsenfeld (1974), J. Chem. Phys. 61, 2890.  They measured the
+   !     destruction of He(2^3S) by H2 in a variable-temperature flowing
+   !     afterglow between 300 and 900 K and represent their data by their
+   !     Eq. (2), k = 1.9e-9 exp(-dE/0.057 - dE/(k_B T)) cm^3 s^-1 with
+   !     dE in eV, dE(H2) = 72 meV (their Table III); they state it gives the
+   !     approximate rate constant over 273-900 K.  It returns 3.32e-11 at
+   !     300 K (Schmeltekopf & Fehsenfeld 1970, J. Chem. Phys. 53, 3173,
+   !     measured 3.18e-11 at room temperature; both quote an uncertainty
+   !     below 30%).  Below 273 K the 273 K value is held: no measurement
+   !     constrains the rate there, and the activation form would fall
+   !     steeply (factor 0.24 between 300 and 200 K) with nothing to
+   !     support it.
+   ! (2) T >= 900 K: the Maxwell-Boltzmann average of the Cohen & Lane
+   !     (1977, J. Chem. Phys. 66, 586) cross sections, k = a T^b exp(c/T),
+   !     from the Garcia Munoz (2025, A&A 698, A199) network file
+   !     (references/garcia_munoz_2025_network/SI_networkfile.txt, rows 202
+   !     and 203, label 'cohenl77'), whose two amplitudes 4.86740e-12 and
+   !     5.40822e-13 sum to the total written here.  It reproduces that
+   !     paper's Table A.5 (8.94e-11, 6.48e-10, 1.48e-9, 2.54e-9 cm^3 s^-1
+   !     at 500, 2000, 5000 and 10 000 K) to 0.13%.  Above 10 000 K it is
+   !     evaluated unclamped (smooth and positive, no accuracy claim).
+   ! (3) 700 K < T < 900 K: the weighted geometric mean of the two forms,
+   !     both evaluated at the local T, k = k_L74(T)^(1-w) k_CL77(T)^w with
+   !     w = (T - 700 K)/(200 K), where both are inside their stated ranges
+   !     (ln k is not linear in T there: 1.97782e-10 at 800 K, 1.3% below
+   !     the geometric mean of the endpoint values).  At 900 K the measured
+   !     form gives 2.12e-10 and the Cohen & Lane average 2.47e-10 (16%
+   !     apart, inside the 30% of the measurement); the join removes that
+   !     step.  Relative to the Cohen & Lane average alone (extrapolated below
+   !     500 K) this rate is 4.22 times larger at 200 K, 1.33 at 300 K, 1.13
+   !     at 500 K, 0.975 at 700 K and 0.956 at 800 K.
+   ! Validity: 300-10 000 K (measured 300-900 K, Table A.5 500-10 000 K);
+   ! 273-300 K is the authors' stated range of Eq. (2); below 273 K the
+   ! held value is an edge rule, not a measurement.
+   ! ASSUMPTION (ionizing yield 1): Lindinger et al. measured the total
+   ! destruction of He(2^3S) by all channels (Penning and associative
+   ! ionization, excitation transfer, collisional de-excitation); they note
+   ! that for the simple atoms and molecules of their study, except neon,
+   ! the non-ionizing channels are "usually considered to be negligible",
+   ! but the experiment does not determine the products.  The whole loss is
+   ! used here as ionization (Penning plus associative), as for the Cohen &
+   ! Lane ionization cross sections above 900 K.
    elemental double precision function ioniz_HeI23S_H2(T) result(k)
    real*8, intent(in) :: T
-   k = 5.408222d-12 * T**6.75388d-1 * exp(-6.96275d2/T)
+   real*8, parameter :: k0_L74 = 1.9d-9         ! Eq. (2) amplitude [cm^3 s^-1]
+   real*8, parameter :: E0_L74 = 0.057d0        ! Eq. (2) scale of dE [eV]
+   real*8, parameter :: dE_H2_L74 = 0.072d0     ! Table III, H2 [eV]
+   real*8, parameter :: T_floor_L74 = 273.0d0   ! lower end of Eq. (2) [K]
+   real*8, parameter :: T_join_lo = 700.0d0, T_join_hi = 900.0d0   ! [K]
+   real*8 :: T_L74, k_L74, k_CL77, frac_join
+
+   T_L74 = min(max(T, T_floor_L74), T_join_hi)
+   k_L74 = k0_L74*exp(-dE_H2_L74/E0_L74 - dE_H2_L74/(kb_eV*T_L74))
+   k_CL77 = 5.408222d-12 * T**6.75388d-1 * exp(-6.96275d2/T)
+   if (T .le. T_join_lo) then
+      k = k_L74
+   else if (T .ge. T_join_hi) then
+      k = k_CL77
+   else
+      frac_join = (T - T_join_lo)/(T_join_hi - T_join_lo)
+      k = exp((1.0d0 - frac_join)*log(k_L74) + frac_join*log(k_CL77))
+   endif
    end function ioniz_HeI23S_H2
 
 
@@ -3522,8 +3569,8 @@
    !   k(T) = 8.38e-10 T^1/2 exp(-55338/T)   [cm^3 s^-1],
    ! "based upon the cross sections of Taylor, Kingston & Bell (1979)" and
    ! "applicable in the range 1e3 <= T <= 1e5 K" (his words). The code
-   ! formerly divided Black's Table 3 cooling coefficient by the potential
-   ! (6.41e-21/7.6388e-12 = 8.391e-10, 0.13% above his printed rate). The
+   ! uses his printed rate, not Black's Table 3 cooling coefficient divided
+   ! by the potential (6.41e-21/7.6388e-12 = 8.391e-10, 0.13% above his printed rate). The
    ! 55338 K of the exponent is his fit's threshold (4.7687 eV, against
    ! 55328 K for the potential e_th_HeTR). The energy removed per
    ! ionization is the potential e_th_HeTR_erg (radiative_cooling_of_cell).
@@ -4417,8 +4464,8 @@
    !
    ! fine_structure_line_transfer below therefore multiplies the
    ! line-centre depth of each cell by sqrt(pi) before any argument is
-   ! formed (since 2026-09-07; until then the LINE-CENTRE column was passed,
-   ! and the beta returned was too large by a factor rising from 1 in the
+   ! formed (passing the LINE-CENTRE column instead would make the
+   ! returned beta too large by a factor rising from 1 in the
    ! thin limit through 2.11 at the branch point to 1.77 asymptotically:
    ! 1.12 at the largest line-centre depth any shipped case reaches, 0.14
    ! in [O I] 63um at the base of the hot Uranus gate, below 0.1% of the
@@ -4433,8 +4480,8 @@
    tau_c = sqrt(pi)*exp(0.25d0*a*a)
    ! The thin branch is (1/2)(1 - e^-x)/x with its quotient from
    ! one_minus_exp_over_x (utilities.f90), free of the cancellation of the
-   ! closed form below x = 1e-2 (the former closed form, used from x = 1e-8,
-   ! carried a relative error of eps/x, up to 2e-8, and a staircase in tau
+   ! closed form below x = 1e-2 (the closed form, used from x = 1e-8,
+   ! would carry a relative error of eps/x, up to 2e-8, and a staircase in tau
    ! of that size). A non-positive or undefined x returns the limit 1/2.
    if (.not. (x .gt. 0.0d0)) then
       line_escape_probability_one_face = 0.5d0
@@ -5869,8 +5916,8 @@
    ! range, is carried on. This is exact where the top column is fully
    ! thermalized or fully coronal; for a mixture the fraction still
    ! coronal can only grow with n_e, so the continuation errs toward too
-   ! little cooling at densities far beyond the table. Holding Lambda, the
-   ! former clamp, made the volume emission of thermalized channels keep
+   ! little cooling at densities far beyond the table. Holding Lambda, a
+   ! clamp, would make the volume emission of thermalized channels keep
    ! growing as n_e.
    pure double precision function density_saturation_log(l_below, l_top, dln)
    real*8, intent(in) :: l_below, l_top, dln

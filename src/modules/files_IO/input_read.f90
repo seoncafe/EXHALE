@@ -102,7 +102,7 @@
 
 
    subroutine refuse_retired_outer_pass_variable
-   ! THE PASS CAP IS AN INPUT KEY (user decision 2026-11-12). A run whose
+   ! THE PASS CAP IS AN INPUT KEY. A run whose
    ! environment still names EXHALE_OUTER_PASSES -- set to anything, the
    ! empty string included -- was written for the variable and would
    ! otherwise run silently with the key's cap. Called first in the
@@ -190,7 +190,8 @@
       'Oxygen chemistry', 'Molecular carrier transport',                   &
       'Ionization transport', 'He 2^3S transport',                             &
       'Coupled carrier solve',                                             &
-      'Composition update holds',                                          &
+      'Composition relaxation', 'Composition update holds',               &
+      'Restart composition',                                             &
       'Oxygen transport',                                                  &
       'Stellar FUV B1 flux', 'Stellar FUV B3 flux',                        &
       'Stellar FUV B4 flux',                                               &
@@ -235,7 +236,7 @@
    ! Read every line of the selected input file into memory.
    ! The core block below is matched by LABEL: each key is anchored at the
    ! start of the left-trimmed line and terminated by its value separator
-   ! (':', '?', whitespace, or '='), so the physical line order no longer
+   ! (':', '?', whitespace, or '='), so the physical line order does not
    ! matters and blank / '#'-comment lines are ignored. Legacy positional
    ! files parse unchanged because their lines are self-labeling (e.g.
    ! "Planet radius [R_J]: 1.401"); within a line the value is still taken by
@@ -498,7 +499,7 @@
 		legacy_hhe_rates   = .false.  ! default: Badnell/Milne + Voronov H/He rates
 		atomic_rate_set_k22 = .false. ! default: EXHALE's own atomic H/He rates
 		use_sec_ion        = .true.   ! default: SvS85 secondary ionization ON
-		sec_ion_immediate  = .true.   ! default: applied from step 0 (2026-10-09)
+		sec_ion_immediate  = .true.   ! default: applied from step 0
 		use_low_energy_partition = .false. ! default: 10.2-30 eV electrons heat
 		use_he_rec_coupling = .true.  ! default: He rec. photons ionize/heat H
 		use_h_rec_escape    = .true.  ! default: escaping H ground captures
@@ -642,16 +643,16 @@
 					error stop 1
 				endif
 			else if (lbl_match(line, 'Secondary_ionization')) then
-				! SvS85 secondary ionization (default ON, applied from step 0
-				! since 2026-10-09, update log stage 3 section 127).
+				! SvS85 secondary ionization (default ON, applied from step 0;
+				! update log stage 3 section 127).
 				! "Secondary_ionization: False"     -> off entirely
 				! "Secondary_ionization: True"      -> on from step 0 (default)
 				! "Secondary_ionization: Immediate" -> the same
 				! "Secondary_ionization: Staged"    -> on once the marching has
 				!    settled without it (state change over a monitor window
-				!    below march_change_th; EXHALE_main), the earlier default
-				!    kept as an option: the cold-start runaway it was made for
-				!    no longer occurs (MEASURED 2026-10-09: wasp_full and
+				!    below march_change_th; EXHALE_main). Immediate coupling on a
+				!    high-gravity cold start can drive the run to nonfinite values;
+				!    use Staged then (MEASURED 2026-10-09: wasp_full and
 				!    wasp_full_newton from their cold ICs with the coupling on
 				!    from step 0, 20000 steps, no NaN; the Newton finish at
 				!    log10 Mdot 13.29 as with staging).
@@ -817,6 +818,57 @@
 					write(*,*) '  block from the pass at which the'
 					write(*,*) '  alternation stops approaching a joint'
 					write(*,*) '  fixed point). Aborting.'
+					error stop 1
+				endif
+			else if (lbl_match(line, 'Restart composition')) then
+				! "Restart composition: blended|loaded", DEFAULT blended -- the
+				! hydrogen partition of the base cells a stationary restart
+				! with an open base face starts from (step 2b, EXHALE_main.f90).
+				! blended: n(H I)/n(H2) of cells 1..nb blended from this run's
+				! ghost to the loaded interior. loaded: the loaded partition is
+				! kept where the state file's ghost stands within
+				! |ln(r_gf/r_g)| <= 0.3 of this run's, else blended. For a
+				! restart that continues the same solution whose lower boundary
+				! moved only by the coupling update (the closure sets it for
+				! its iterations k >= 1). It sets the initial guess only; the
+				! certification decides acceptance either way. Without an open
+				! face or a stationary restart the key has no effect and is not
+				! refused. A word that is neither stops the run.
+				str = get_word(line, 3)
+				if (str .eq. 'loaded' .or. str .eq. 'Loaded') then
+					restart_composition_loaded = .true.
+				else if (str .eq. 'blended' .or. str .eq. 'Blended') then
+					restart_composition_loaded = .false.
+				else
+					write(*,*) '(input_read) ERROR: "Restart composition: '//trim(str)//'"'
+					write(*,*) '  is not a value this key takes. It takes blended'
+					write(*,*) '  (the base-cell n(H I)/n(H2) is blended from the'
+					write(*,*) '  ghost, the default) or loaded (the loaded partition'
+					write(*,*) '  is kept where the two ghosts agree). Aborting.'
+					error stop 1
+				endif
+			else if (lbl_match(line, 'Composition relaxation')) then
+				! Whole-composition weight; He_diffusion uses this weight
+				! times comp_omega for the element part of the update.
+				str = get_word(line, 3)
+				ios = 1
+				relax_when_oscillating = get_word(line,4) == 'when' .and. &
+				    get_word(line,5) == 'oscillating' .and. len_trim(get_word(line,6)) == 0
+				if (len_trim(str) > 0 .and.                                    &
+				    (len_trim(get_word(line,4)) == 0 .or. relax_when_oscillating) .and. &
+				    verify(trim(str),'0123456789.+-EeDd') == 0) then
+					read(str,*,iostat=ios) composition_relaxation
+				endif
+				if (ios /= 0) composition_relaxation = 0.d0
+				if (.not.(composition_relaxation > 0.d0 .and. &
+				    composition_relaxation <= 1.d0)) then
+					write(*,*) '(input_read) ERROR: "',trim(line),'"'
+					write(*,*) '  Use one finite weight in (0,1], optionally followed by when oscillating. Aborting.'
+					error stop 1
+				endif
+				if (relax_when_oscillating .and. composition_relaxation == 1.d0) then
+					write(*,*) '(input_read) ERROR: "Composition relaxation: 1 when oscillating" has no damping.'
+					write(*,*) '  Use Composition relaxation: 1 or an adaptive weight below 1. Aborting.'
 					error stop 1
 				endif
 			else if (lbl_match(line, 'Composition update holds')) then
@@ -1464,8 +1516,8 @@
 				str = get_word(line, 3);  read(str,*) resid_th
 				write(*,'(A,ES9.2)') ' (input_read) Residual-based convergence, tol =', resid_th
 			else if (lbl_match(line, 'Certification region')) then
-				! "Certification region: all|wind", DEFAULT all (user
-				! decision 2026-11-12) -- the cells on which the stationary
+				! "Certification region: all|wind", DEFAULT all
+				! -- the cells on which the stationary
 				! certification judges the elemental transport and carrier
 				! balances. all: every applicable physical cell, and the
 				! stationary outer iteration runs until the whole column is
@@ -1880,7 +1932,7 @@
    ! the oxygen chemistry, the only consumer of those two.
    ! Serial, once, before any parallel sweep: the opt-in cell-dump paths of
    ! the constrained chemical equilibrium and the Newton validation switch
-   ! (2026-09-12: both used to be read lazily inside the sweep).
+   ! (read here, not lazily inside the parallel sweep).
    call cce_dump_paths_read()
    call newton_solver_read_environment()
 
@@ -1966,8 +2018,8 @@
          write(*,*) '  turn the oxygen chemistry off.'
          error stop 1
       endif
-      ! The H/He element operator is now compatible with the oxygen
-      ! chemistry and no longer refused: project_elements scales every
+      ! The H/He element operator is compatible with the oxygen
+      ! chemistry and is not refused: project_elements scales every
       ! H-bearing species by the same rH, and the metal ion columns with it,
       ! so an element that is partly in OH, H2O or CO keeps its ratio to
       ! hydrogen and the mass closure m_1 n_H + m_He n_He = rho still holds.
@@ -2567,7 +2619,7 @@
       ! evaluated on and the alternation of the stationary outer iteration
       ! are all conditioned on "a transported row exists"
       ! (ionization_equilibrium, transported_rows_exist), so the molecular
-      ! network is no longer what lets them run.
+      ! network is not what lets them run.
       if (thereis_mol .and. .not. carrier_transport) then
          write(*,*) '(input_read) ERROR: "Ionization transport: True" in a'
          write(*,*) '  molecular gas ("Molecular chemistry: True") needs'
@@ -2590,8 +2642,8 @@
       ! set and the same rate coefficients the local sweep's rows take
       ! through cx_add_to_fvec. The stage the flow carries and the
       ! composition the sweep returns therefore answer one H+ and He+
-      ! balance of a cell, which is what the refusal that stood here
-      ! protected while the terms were missing.
+      ! balance of a cell, so the combination is accepted here
+      ! without a refusal.
       ! "On stall" hands the same registry the same unknowns once the
       ! alternation stalls, so it is refused for the same reason.
       if (carrier_in_newton .or. carrier_newton_on_stall) then
@@ -2712,6 +2764,34 @@
       write(*,*) '  balance, or drop "Coupled carrier solve" and march.'
       write(*,*) '  Aborting.'
       error stop 1
+   endif
+
+   if (composition_relaxation < 1.d0) then
+      if (.not.(use_newton_solver .or. stationary_evaluate_only)) then
+         write(*,*) '(input_read) ERROR: "Composition relaxation" below 1 requires "Solver: Newton".'
+         write(*,*) '  Select "Solver: Newton" or use "Composition relaxation: 1". Aborting.'
+         error stop 1
+      endif
+      if (.not.thereis_mol) then
+         write(*,*) '(input_read) ERROR: "Composition relaxation" below 1 requires "Molecular chemistry: True".'
+         write(*,*) '  Select "Molecular chemistry: True" or use "Composition relaxation: 1". Aborting.'
+         error stop 1
+      endif
+      if (.not.carrier_transport) then
+         write(*,*) '(input_read) ERROR: "Composition relaxation" below 1 requires "Molecular carrier transport: True".'
+         write(*,*) '  Select "Molecular carrier transport: True" or use "Composition relaxation: 1". Aborting.'
+         error stop 1
+      endif
+      if (composition_update_holds_pressure) then
+         write(*,*) '(input_read) ERROR: "Composition relaxation" below 1 requires "Composition update holds: energy".'
+         write(*,*) '  Select "Composition update holds: energy" or use "Composition relaxation: 1". Aborting.'
+         error stop 1
+      endif
+      if (carrier_in_newton .or. carrier_newton_on_stall) then
+         write(*,*) '(input_read) ERROR: "Composition relaxation" below 1 requires "Coupled carrier solve: False".'
+         write(*,*) '  Select "Coupled carrier solve: False" or use "Composition relaxation: 1". Aborting.'
+         error stop 1
+      endif
    endif
 
    ! A CARRIER TRANSPORT WITH NOTHING TO TRANSPORT.
@@ -2951,8 +3031,8 @@
    ! A key matches a line ONLY as a label: anchored at the start of the
    ! left-trimmed line and terminated by a value separator (':', '?',
    ! whitespace, '=', or end-of-line). This makes line order irrelevant and
-   ! removes the old substring-collision hazards (e.g.
-   ! "Newton solver:" no longer false-matches the "Solver" key). The one
+   ! avoids substring-collision hazards (e.g.
+   ! "Newton solver:" does not false-match the "Solver" key). The one
    ! remaining prefix collision, "Wind-AE seed out" vs "Wind-AE seed" (they
    ! share a whitespace-separated prefix), is resolved by testing the longer
    ! key first in the keyword loop above (longest / most-specific first).

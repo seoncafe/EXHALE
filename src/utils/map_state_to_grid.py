@@ -546,7 +546,8 @@ def shift_text(shift):
 
 
 def rewrite_coupling(header, tgt_path, src_path, shift, n_new, n_ghost_extrap,
-                     ext_note='', grid_line='', reservoir_line=''):
+                     ext_note='', grid_line='', reservoir_line='',
+                     ghost0_shift=None):
     out = []
     for h in header:
         # The comment body's tokens, '#' removed first: '#t_phys[s] v',
@@ -597,7 +598,8 @@ def rewrite_coupling(header, tgt_path, src_path, shift, n_new, n_ghost_extrap,
             out.append(h)
     out.append(f'# mapped: onto the cell centers of {os.path.abspath(tgt_path)} from {os.path.abspath(src_path)} '
                f'by map_state_to_grid.py; largest relative center shift of the physical cells '
-               f'{shift_text(shift)}; '
+               f'{shift_text(shift)}; relative shift of the ghost-0 center '
+               f'{shift_text(ghost0_shift)}; '
                f'{n_ghost_extrap} ghost row(s) extrapolated linearly in ln r; an initialization seed, not a continuation'
                + ext_note)
     return out
@@ -784,8 +786,14 @@ def main():
     n_ghost_extrap = int(np.sum(lr_new < lr_old[0]) + np.sum(lr_new > lr_old[-1]))
     if r_new.size == r_h.size:
         shift = float(np.max(np.abs(r_new[ph_new] - r_h[ph_new])/r_new[ph_new]))
+        # The ghost-0 row (j = 0, the face-adjacent lower ghost) is the
+        # source's own row only where its center is the source's; load_IC
+        # reads this shift before it trusts the ghost-0 composition
+        # ("Restart composition: loaded").
+        ghost0_shift = float(abs(r_new[NGHOST - 1] - r_h[NGHOST - 1])/r_new[NGHOST - 1])
     else:
         shift = float('nan')
+        ghost0_shift = float('nan')
 
     # The target physical rows whose centers lie below the source's first
     # physical center, i.e. between the base face and that center (the rule
@@ -1042,7 +1050,8 @@ def main():
     for n, hdr, arr, p, res in (('Hydro_ioniz', hdr_h, b, src_file('Hydro_ioniz'), res_h),
                                 ('Ion_species', hdr_s, d, src_file('Ion_species'), res_s)):
         hdr = rewrite_coupling(hdr, tgt, p, shift, r_new.size, n_ghost_extrap,
-                               held_note + ext_note + res_note, tgt_grid_line, res)
+                               held_note + ext_note + res_note, tgt_grid_line, res,
+                               ghost0_shift=ghost0_shift)
         dst = os.path.join(out, n + ('_IC' if as_ic else '') + '.txt')
         with open(dst, 'w') as f:
             f.write('\n'.join(hdr) + '\n')

@@ -237,7 +237,7 @@
       if (len_trim(state_certification_reason) .gt. 0)                    &
          why = ' cert_reason='//trim(state_certification_reason)
       ! A wind certification claim carries its radius, directly after the
-      ! cert_reason token (user decision 2026-11-12).
+      ! cert_reason token.
       if (state_is_certified .and.                                        &
           trim(state_certification_reason) .eq. 'certified_in_wind') then
          write(wbuf,'(ES23.16)') state_certification_wind_r

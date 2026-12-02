@@ -28,8 +28,8 @@ import argparse, math, os, re, sys
 
 # Same constants as parameters.f90 -- this driver integrates the same column as
 # lower_column.f90, so the two must not drift. MH is the hydrogen ATOM, because
-# it multiplies a dimensionless mean molecular weight (it was the proton mass
-# 1.6726e-24 and G was 6.67259e-8 until 2026-08-19).
+# it multiplies a dimensionless mean molecular weight (not the proton
+# mass 1.6726e-24); G is the CODATA 2018 value.
 KB, MH, G = 1.380649e-16, 1.67353284e-24, 6.67430e-8
 MJ = 1.898e30
 

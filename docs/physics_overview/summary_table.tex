@@ -146,8 +146,8 @@ Key & Default & What it selects, and where \\
 \midrule
 \texttt{du\_th [PLM,WENO3]:} & $10^{-3}$ &
   Threshold on the cell-centered spread \eqref{eq:du} at which PLM hands over
-  to WENO3; a second, smaller value makes the run two-stage. Stops nothing
-  since 2026-10-09: the marching stops on the face spread below
+  to WENO3; a second, smaller value makes the run two-stage. Stops nothing:
+  the marching stops on the face spread below
   $4\times10^{-4}$ and $\chi$ \eqref{eq:chi} below $10^{-4}$
   (\texttt{EXHALE\_main.f90}). \\
 \texttt{Escape radius [R\_p]:} & mandatory &
@@ -161,8 +161,8 @@ Key & Default & What it selects, and where \\
   (\texttt{steady\_residual.f90}). \\
 \texttt{Solver:} & marching only &
   Optional \texttt{Newton [<switch>]} hands over to the stationary solve once the
-  face mass-flux spread falls below the switch, default $0.1$ (a $du$
-  threshold, default $10^{-2}$, until 2026-10-10; \texttt{EXHALE\_main.f90}). \\
+  face mass-flux spread falls below the switch, default $0.1$
+  (\texttt{EXHALE\_main.f90}). \\
 \texttt{Stall:} & $10^{-6}$, 2000 steps &
   Plateau detector of the PLM stage; \texttt{N\_stall} is also the length of
   the stall net of the marching stop (\texttt{EXHALE\_main.f90}). \\
@@ -193,7 +193,7 @@ Key & Default & What it selects, and where \\
   (\texttt{Cool\_coeff.f90}, \texttt{mol\_rates.f90}). \\
 \texttt{Secondary\_ionization} & on, from step 0 &
   Secondary ionization by fast photoelectrons above 30\,eV; \texttt{Staged}
-  (the default until 2026-10-09) applies it once the marching has settled,
+  applies it once the marching has settled,
   \texttt{False} not at all
   (\texttt{electron\_energy\_degradation.f90}). \\
 \texttt{Low-energy electron partition:} & \texttt{none} &
@@ -288,6 +288,11 @@ Key & Default & What it selects, and where \\
   What the composition update of the stationary alternation holds beside
   $\rho$ and $v$: the conserved energy, or the pressure
   (\texttt{EXHALE\_main.f90}). \\
+\texttt{Composition relaxation:} & 1 &
+  Weight $w$ of the Krasnoselskii--Mann update $(1-w)x_k+wg_k$ of the
+  stationary alternation; \texttt{w when oscillating} applies it only on a
+  carrier reversal and three passes after it
+  (Sec.~\ref{sec:steady:partitioned}, \texttt{EXHALE\_main.f90}). \\
 \texttt{Coupled carrier solve:} & off &
   \texttt{True}: $n(\mathrm{H_2})$ (and the diffused element fractions) as
   Newton unknowns beside the three hydrodynamic ones from the first pass;
@@ -390,8 +395,7 @@ stationary solve by the pseudo-time control rather than by merit descent, and
 (\texttt{steady\_newton.f90}, Sec.~\ref{sec:steady}).  The other variables the
 source reads (\texttt{EXHALE\_MAXSTEPS}, a deterministic step cap used to
 compare runs at one step count, the thread counts, and the diagnostic
-switches, dumps, fault injections and control experiments, 187 names in all
-on 2026-10-05) change no equation of a production run and are not
+switches, dumps, fault injections and control experiments) change no equation of a production run and are not
 listed.
 
 \begin{thebibliography}{99}
@@ -505,6 +509,9 @@ Cook, A.~W. 2009, Phys. Fluids, 21, 055109
 \bibitem[De Fazio(2014)]{DeFazio2014}
 De Fazio, D. 2014, Phys. Chem. Chem. Phys., 16, 11662
 
+\bibitem[De Fazio et al.(2019)]{DeFazio2019}
+De Fazio, D., Aguado, A., \& Petrongolo, C. 2019, Front. Chem., 7, 249
+
 \bibitem[Dalgarno et al.(1999)]{Dalgarno1999}
 Dalgarno, A., Yan, M., \& Liu, W. 1999, ApJS, 125, 237
 
@@ -603,6 +610,10 @@ Kurganov, A., \& Tadmor, E. 2000, J. Comput. Phys., 160, 241
 \bibitem[Li \& Liao(2022)]{LiLiao2022}
 Li, Z., \& Liao, H.-L. 2022, SIAM J. Numer. Anal., 60, 2253
 (read as arXiv:2201.00527)
+
+\bibitem[Lindinger et al.(1974)]{Lindinger1974}
+Lindinger, W., Schmeltekopf, A.~L., \& Fehsenfeld, F.~C. 1974,
+J. Chem. Phys., 61, 2890
 
 \bibitem[Locci et al.(2022)]{Locci2022}
 Locci, D., Cecchi-Pestellini, C., \& Micela, G. 2022, PSJ, 3, 1

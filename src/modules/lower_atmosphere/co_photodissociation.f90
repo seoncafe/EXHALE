@@ -62,7 +62,7 @@
       !
       !     sigma_CO_band = 1.0160e-17 cm^2
       !
-      ! The former 912-1110 A normalization is recorded in
+      ! The comparison with a 912-1110 A normalization is recorded in
       ! ../EXHALE_v1.00/md/b3b_co_destruction_design_20260906.md sec. 7.1.
       !
       ! FLAT F_LAMBDA IS ASSUMED FOR BOTH SPECTRUM TYPES, and that is a

@@ -89,8 +89,8 @@
       ! 29 R_p), with the code's own non-resonant ion-neutral coefficients
       ! of that time and the resonant charge-exchange channel they exclude
       ! added at sigma = 2e-15 cm^2 (md/collisional_validity.md section 1).
-      ! STALE (2026-10-07): those non-resonant coefficients carried a rigid
-      ! core that is now removed (md/Update_EXHALE_stage3.md section 115);
+      ! NOT RE-MEASURED: those non-resonant coefficients included a rigid
+      ! core that the current ones omit (md/Update_EXHALE_stage3.md section 115);
       ! the numbers below were not re-measured, and the derivation note
       ! md/AK_ambipolar_stage_drift_derivation_20261006.md section 10 holds
       ! the full-system estimate:

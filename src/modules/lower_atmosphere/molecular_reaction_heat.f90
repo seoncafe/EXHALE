@@ -7,16 +7,16 @@
       ! closed molecular cycle, dissociative recombination returns the
       ! fragment kinetic share to the gas: I(H2)-D0(H2) = 10.95 eV for
       ! H2 -> H2+ -> H3+ -> H2 + H. The channel is on by default; the
-      ! former-cycle and hot-Uranus heating comparison is in
+      ! hot-Uranus measurement of this heat is in
       ! ../EXHALE_v1.00/md/Update_EXHALE_stage1.md section 141.5.
-      ! `Molecular reaction heat: False` selects the earlier ledger.
+      ! `Molecular reaction heat: False` selects the ledger without it.
       !
       ! An atomic run cannot reach this module -- the caller gates on
       ! thereis_mol -- so every non-molecular result is unchanged to the bit
       ! either way.
       !
-      ! Earlier hot-Uranus heating ratios and radial extent are in the
-      ! same record, section 141.5.
+      ! Hot Uranus, same record: on the fixed column A the collisional heat is 2.37x the photoelectric heat over
+      ! 1.00-1.05 r_base; the coupled column C includes it, heat_mol_chem 81% of total heating at 1.02 r_base, 55% at 1.05.
       !
       ! HOW IT IS BUILT.  Not as a list of reaction enthalpies -- a list can
       ! disagree with itself -- but from ONE table of species formation

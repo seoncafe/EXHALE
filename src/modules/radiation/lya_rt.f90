@@ -134,7 +134,7 @@
    subroutine lya_rt_allocate_arrays
    ! Allocate the grid-sized module arrays once the number of cells N is
    ! known; called from EXHALE_main right after input_read. The zeros are
-   ! the initializers the declarations used to carry.
+   ! the initial values of these arrays.
 
    allocate(jint_arr(1-Ng:N+Ng), jstar_arr(1-Ng:N+Ng))
 
@@ -670,10 +670,10 @@
       ! over the Sobolev length. |dv/dr| in cgs = (v0/R0)|d v_in/d r|.
       ! (1 - exp(-tau_S))/tau_S is the Sobolev (1960) escape probability on
       ! the RADIAL ray, evaluated by one_minus_exp_over_x (utilities.f90):
-      ! 1 at tau_S -> 0 and 1/tau_S at large tau_S. The former closed form
-      ! (1 - exp(-min(tau_S,200)))/max(tau_S,1e-30) carried a relative error
-      ! of eps/tau_S and returned 0 instead of 1 for tau_S below about
-      ! 1e-16, where 1 - exp(-tau_S) rounds to zero; the angle average over
+      ! 1 at tau_S -> 0 and 1/tau_S at large tau_S. The closed form
+      ! (1 - exp(-min(tau_S,200)))/max(tau_S,1e-30) is not used: it carries a
+      ! relative error of eps/tau_S and returns 0 instead of 1 for tau_S below
+      ! about 1e-16, where 1 - exp(-tau_S) rounds to zero; the angle average over
       ! the direction dependence of
       ! the Sobolev depth in a spherical flow is not taken. Neufeld (1990)
       ! is a static solution and supplies nothing for this channel: his

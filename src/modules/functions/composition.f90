@@ -368,10 +368,10 @@
       !
       ! x2 <= 1 needs no clamp here: q <= h2_mixing_ratio_ceiling() is
       ! established at startup (input_read, "q_H2_base above the mixture
-      ! ceiling"), and x2 = 1 is exactly that ceiling.  The clamp this
-      ! function used to carry silently turned an impossible request into a
+      ! ceiling"), and x2 = 1 is exactly that ceiling.  A clamp in this
+      ! function would silently turn an impossible request into a
       ! fully molecular base and let the run continue, so the input error it
-      ! concealed reached the wind as a base state nobody had asked for.
+      ! concealed would reach the wind as a base state nobody had asked for.
       h2_bound_fraction = 0.5d0*base_h2_nuclei_fraction()/(1.0d0 + HeH)
       end function h2_bound_fraction
 

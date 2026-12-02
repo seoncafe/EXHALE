@@ -216,6 +216,10 @@
 	! network, not of the oxygen cycle: H2 is carrier 1 in both.
 	if (thereis_mol) then
 		if (carrier_transport) then
+			if (composition_relaxation < 1.d0)                           &
+				write(outfile,'(A,F6.4,A,A)') '- Composition relaxation ',   &
+				     composition_relaxation, ': wind receives (1-w) entry + w return', &
+				     trim(merge(' when oscillating','                 ',relax_when_oscillating))
 			if (thereis_oxychem) then
 				write(outfile,*) &
       '- Molecular carriers (H2, OH, H2O, CO) are TRANSPORTED: implicit'// &
@@ -267,6 +271,17 @@
       '- Molecular carriers are a LOCAL steady state ("Molecular carrier'//&
       ' transport: False"): the chemistry alone, not a model of a base'
 		endif
+	endif
+	! Stated only when it is not the default.
+	if (restart_composition_loaded) then
+		write(outfile,*) &
+      '- "Restart composition: loaded": a stationary restart with an open'//&
+      ' base face keeps the loaded n(H I)/n(H2) of the base cells where'
+		write(outfile,*) &
+      '  the state file''s ghost stands within |ln(r_gf/r_g)| <= 0.3 of'//  &
+      ' this run''s, and blends it from the ghost elsewhere; the initial'
+		write(outfile,*) &
+      '  guess only, the certification decides acceptance as without it.'
 	endif
 	if (ionization_transport) then
 		write(outfile,*) &
@@ -348,8 +363,8 @@
 	! Photoelectron secondary ionization. Immediate application is the
 	! default; "Staged" delays the coupling until the marching state settles
 	! without it. A run stopped before that point never applies the coupling.
-	! This staging excluded every molecular regression case from the physics
-	! until 2026-09-02.
+	! Staging therefore leaves a short relaxation snapshot, such as a
+	! regression case, without the coupling.
 	if (.not. use_sec_ion) then
 		write(outfile,*) &
          ' - Photoelectron secondary ionization: off'
@@ -727,7 +742,7 @@
 	endif
 	! Lower boundary: one characteristic condition at the face, so the report
 	! states WHERE it is and WHAT the reservoir says, not which ghost closure
-	! is selected -- there is no longer a choice of closure to report.
+	! is selected -- there is no choice of closure to report.
 	write(outfile,*) '- Base boundary: characteristic condition at the'//   &
 		' face r_edg(0), which is the base level'
 	write(outfile,23) '    reservoir (p, s) at r = ', r_base_level,         &
@@ -852,7 +867,7 @@
 	! The stellar energy per unit face area the wind takes, xi_w F
 	! (parameters.f90, dayside_dilution): the column models at the matching
 	! surface take the same (photochem_to_lower_profile.py, --face-geometry
-	! wind; user decision 2026-10-10).
+	! wind).
 	call put_r('dayside_dilution', dayside_dilution())
 	call put_r('a_tau', a_tau)
 	call put_r('Mstar', Mstar)
@@ -1182,8 +1197,8 @@
 	! which is the whole point of the option. The four band fluxes are the
 	! photon input the oxygen photochemistry actually ran on; the first of
 	! them, fuv_band_LW_flux, is the 912-1201 A interval shared with the H2
-	! Lyman-Werner absorber.  There was a fifth, fuv_band_B1_flux, for the
-	! 1110-1201 A band merged into it on 2026-09-06.
+	! Lyman-Werner absorber; the 1110-1201 A interval belongs to that
+	! band, and no separate B1 flux is written.
 	write(u,'(A,L1)')     'mol_ir_bands              ', mol_ir_bands
 	write(u,'(A,L1)')     'carrier_transport         ', carrier_transport
 	write(u,'(A,L1)')     'carrier_in_newton         ', carrier_in_newton
@@ -1192,6 +1207,8 @@
 	! a run whose composition update held the conserved energy.
 	if (composition_update_holds_pressure)                              &
 		write(u,'(A)')     'composition_update_holds  pressure'
+	if (composition_relaxation < 1.d0)                                  &
+		write(u,'(A,ES24.16)') 'composition_relaxation    ', composition_relaxation
 	write(u,'(A,L1)')     'ionization_transport      ', ionization_transport
 	! Written only for the non-default value; a file without the line is a
 	! run whose He 2^3S population is the local root of each cell.

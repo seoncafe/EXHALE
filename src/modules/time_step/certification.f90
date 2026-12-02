@@ -293,7 +293,7 @@
       real*8, parameter, public :: cert_regime_layer_r = 1.10d0
 
       ! WHICH CELLS A SPECIES ROW IS GATED IN, and what the number is.
-      ! "Certification region: all" (the default, user decision 2026-11-12):
+      ! "Certification region: all" (the default):
       ! every applicable physical cell, at the wind tolerance below. A cell
       ! is applicable to a carrier row where the carrier is not absolutely
       ! absent (carrier_row_entry; the carrier operator solves cells 1..N,
@@ -349,7 +349,7 @@
       ! the wind (certification_admit_wind_verdict).
       !
       ! THE CANDIDATE GATING, measured beside the one in force and deciding
-      ! nothing (user decision of 2026-09-24, to be taken on a side-by-side
+      ! nothing (to be judged on a side-by-side
       ! reading): the carrier and elemental transport rows gated at every
       ! cell from this one outward, against the tolerance each kind takes
       ! in the wind (cert_tol_carrier_at and cert_tol_element_at at
@@ -795,9 +795,9 @@
       ! stationary restart or the direct steady route) makes no claim either,
       ! but its state is the solver's last iterate, not a relaxation
       ! snapshot: it is written with the reason 'stationary_solve_failed'
-      ! and the run exits 3 (user decision 2026-10-10; until then it was
-      ! written as a "relaxation snapshot" and exited 0, which hid the
-      ! failure from scripts). Set by the caller that knows the solve's info.
+      ! and the run exits 3 (a "relaxation snapshot" label with exit
+      ! 0 would hide the failure from scripts). Set by the caller that
+      ! knows the solve's info.
       logical, save :: stationary_solve_failed = .false.
 
       contains
@@ -1401,8 +1401,8 @@
       logical,          intent(in)    :: is_carrier
       real*8,           intent(in)    :: res(1:N), scale(1:N)
       logical, optional, intent(in)   :: absent(1:N)
-      ! A CARRIER ABSENT AND UNSOURCED ON A REGION (user decision
-      ! 2026-11-12). sustained(j) is the abundance the row's own sources
+      ! A CARRIER ABSENT AND UNSOURCED ON A REGION.
+      ! sustained(j) is the abundance the row's own sources
       ! (production and incoming transport) could sustain in cell j against
       ! its loss frequency (chemical loss and outgoing transport over n_c),
       ! over the absence floor (carrier_residual, sustained_out); a species
@@ -2891,7 +2891,7 @@
       ! one pass over its own cells (h3p_cooling_domain_map_of_state).
       !
       ! THEY ARE INFORMATIONAL AND DO NOT INVALIDATE BY THEMSELVES
-      ! (2026-09-06): the extrapolating branch below the
+      ! -- the extrapolating branch below the
       ! tabulated collider range is the exact collisional limit of the same
       ! model, not a guess outside it, so a cell counted there is described
       ! by the model and not merely clamped to its edge. The count is
@@ -2900,7 +2900,7 @@
       ! limit of its own model has to say so where it is counted.
       !
       ! THE CO DESTRUCTION MODEL IS THE SECOND SUCH CLOSURE
-      ! (2026-09-06). Its row destroys CO and never forms it, which holds
+      ! of this kind. Its row destroys CO and never forms it, which holds
       ! where tau_dest << tau_res << tau_form; the cells where that ordering
       ! fails are counted here. They are informational for the same reason:
       ! where the destruction is too slow to matter the omitted formation is
@@ -3174,8 +3174,8 @@
          ! Where the wind window has standing, the base boundary upwinds
          ! the contact on the sign of the window's mass flux and not on the
          ! matched face velocity, whose sign on a converged state is set by
-         ! the boundary's own pressure residual (user decision of
-         ! 2026-09-19). That choice presumes the window and the base face
+         ! the boundary's own pressure residual (an adopted rule).
+         ! That choice presumes the window and the base face
          ! carry the flux in one direction; the base face mass flux the
          ! Riemann solve assembled for this same state is the local
          ! measure, so a disagreement is stated here instead of assumed

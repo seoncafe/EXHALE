@@ -99,7 +99,7 @@
    subroutine excited_H_allocate_arrays
    ! Allocate the grid-sized module arrays once the number of cells N is
    ! known; called from EXHALE_main right after input_read. The zeros are
-   ! the initializers the declarations used to carry.
+   ! the initial values of these arrays.
 
    allocate(jlya_rt_grid(1-Ng:N+Ng))
    allocate(Tdiag(1-Ng:N+Ng), nhidiag(1-Ng:N+Ng), nediag(1-Ng:N+Ng))
@@ -311,7 +311,7 @@
    ! The rate coefficients come from hydrogen_n2_rates so that the statistical
    ! weights g1s/g2s/g2p are evaluated once, at module scope, and cannot be
    ! shadowed by a dummy argument of this routine (Fortran is case-insensitive,
-   ! and the dummies used to be called G2s/G2p).
+   ! so a dummy named G2s/G2p would shadow them).
    !
    ! chem_n2 is the chemical H(n=2) production of the molecular network
    ! [cm^-3 s^-1]; see n2_rate_matrix for what it is and how it is split
@@ -544,7 +544,7 @@
    ! THE FIELD IS THE RUN'S OWN SPECTRUM: stellar_flux_eV is the power law for
    ! "Spectrum type: Power-law", the photospheric blackbody for "Planck" and
    ! the loaded table for "Load". No band is built from a type the input did
-   ! not select, so this integral is no longer a blackbody in a power-law
+   ! not select, so this integral is never a blackbody in a power-law
    ! run.
    !
    ! Undiluted: excited_H_update applies dayside_dilution() to the result.

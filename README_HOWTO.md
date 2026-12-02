@@ -1035,6 +1035,16 @@ band uses the incident flux with no H I resonance scattering so it is an upper
 bound, and the Damkohler and diffusive-time columns of `Oxygen_chemistry.txt`
 say where the answer is chemistry and where it is transport. Default off.
 
+`Composition relaxation: 0.5` sets the weight w of the whole composition
+returned to the wind (0 < w <= 1, default 1). A weight below 1 requires the
+stationary molecular carrier alternation: `Solver: Newton`,
+`Molecular chemistry: True`, `Molecular carrier transport: True`,
+`Composition update holds: energy` and `Coupled carrier solve: False`.
+A half step suppresses an alternating mode of gain -1.
+Positive contracting modes converge more slowly to the same steady state.
+Use `Composition relaxation: 0.5 when oscillating` to damp a reversal of comparable
+corrections for a transported species. The same weight applies to the next three updates.
+
 **A coupled steady solve on a molecular layer must carry the H2 row.**
 
 ```
@@ -1450,17 +1460,21 @@ the bracket is extended outward from it, so the root does not depend on it
 (LHS 1140 b at deep He/H 0.65: 1200.515 K from 400 K and from 1100 K).
 
 **The wind calculation used by the closure.** The batch configuration
-`wind_route` defaults to `march`; `jfnk` is the optional stationary route.
-The marching adapter prepares a fixed WENO3 physical trajectory, removes
-stationary controls, and requires the marching driver's accepted status and
-a bound K=3 checker report before using the returned state. It verifies the
-input profile name, binary/tool/input identities and restart manifest; a
-resumable phase continues its committed history rather than recreating it.
-The marching flux measurement uses the single `r >= 2 R_p` window. This
-repository has no included marching driver: supply an explicit compatible
-`march_driver` or select `wind_route: jfnk`; it does not silently substitute
-Newton for a missing driver. The checker exit status and output admission,
-not a stationary solver's status 3, decide the marching result.
+`wind_route` defaults to `jfnk`, the stationary solve of each iteration's
+wind (with the PTC settings of `exhale_env`, which default to
+`EXHALE_PTC=1`, `EXHALE_PTC_JFNK=1`, `EXHALE_PTC_DTAU0=1.0`). The `march`
+route is taken only when the configuration selects it and names an existing
+`march_driver`; this repository contains no marching driver, and
+`wind_route: march` without one is refused. The marching adapter prepares a
+fixed WENO3 physical trajectory, removes stationary controls, and requires
+the marching driver's accepted status and a bound K=3 checker report before
+using the returned state. It verifies the input profile name,
+binary/tool/input identities and restart manifest; a resumable phase
+continues its committed history rather than recreating it. The marching flux
+measurement uses the single `r >= 2 R_p` window. The adapter does not
+substitute the stationary solve for a missing driver. The checker exit status
+and output admission, not a stationary solver's status 3, decide the marching
+result.
 
 **Acceptance of the closure** (`run_closure`, `element_flux_closure.py`).
 An iteration converges when both elemental residuals are at or below `--tol`

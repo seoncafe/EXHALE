@@ -125,7 +125,7 @@
       ! VALIDITY.  (5) is the NEUTRAL atomic-hydrogen viscosity; Coulomb
       ! collisions raise the ion viscosity above the ionization front and
       ! that regime is NOT covered by (5).  The conductivity is the mixture
-      ! value (4') since 2026-09-30, which carries the electron (Spitzer)
+      ! value (4'), which carries the electron (Spitzer)
       ! term, the neutral H and He terms and the H2 term of (4''), so the
       ! ionized wind IS covered by it.  The terms are included for the dense,
       ! largely neutral base region (r <~ 1.1 R_p), which is where the

@@ -14577,6 +14577,1268 @@ ran on larger grids (an out-of-bounds read that only a bounds-checked build stop
 are now discarded when the grid changes (\texttt{discard\_rates\_of\_another\_grid}), 207 and 210
 assertions pass with bounds checking.
 
+\subsection{188. The C2P momentum scale of the step-doubling estimate and the refusal of a bisected sampled pass, ported to v1.00 and v1.10 (2026-11-14/15)}\label{188-the-c2p-momentum-scale-of-the-step-doubling-estimate-and-the-refusal-of-a-bisected-sampled-pass-ported-to-v100-and-v110-2026-11-1415}
+
+Records:
+\texttt{EXHALE\_v1.00/scratch\_port\_C2P\_20261114/INSTALL\_RECORD.txt},
+\texttt{EXHALE\_v1.10/scratch\_port\_C2P\_20261114/INSTALL\_RECORD.txt}. Source of both changes: EXHALE\_v1.20
+(\texttt{scratch\_ledger\_20261111/F1\_F2\_correction.patch}, reviewed 2026-11-11;
+\texttt{scratch\_order1bb\_20261111/measure\_C2P/C2P\_final.patch}, installed in v1.20 on 2026-11-14,
+record \texttt{EXHALE\_v1.20/scratch\_install\_C2P\_20261114/INSTALL\_RECORD.txt}). Both patches applied with
+line offsets only, no fuzz, in the order F1/F2 then C2P. A profiler-only correction followed on
+2026-11-15 (item (d)).
+
+\textbf{(a) Refusal of a sampled pass shortened by a positivity bisection.} The step-doubling estimate
+compares two trajectory endpoints at t + H: one step of H and two successive steps of H/2 (the
+first half pass ends at t + H/2). A positivity bisection inside any pass shortens the interval
+that pass integrates and breaks this prescribed common-interval comparison; before the
+correction such a macrostep was still compared, and the full pass, which is the state the run
+keeps, was adopted while the clock advanced by H. Such a pass now refuses the whole sampled
+macrostep (\texttt{as\_reject\_bisected\_sampled\_pass} = 11 in \texttt{attempted\_step.f90}, set in the marching
+loop of \texttt{EXHALE\_main.f90} when \texttt{n\_err\_passes\ =\ 3} and \texttt{n\_dt\_halve\ \textgreater{}\ 0}); the controller restores
+its entry state and retakes it at 0.5 H. Outside a sampled macrostep the bisected dt is the
+step\textquotesingle s dt and the clock advances by it, as before. The same patch corrects the comment of the
+carrier enthalpy column sum in \texttt{EXHALE\_main.f90}: the sum is -A\_0 q(0), nonzero where a handoff
+states the base partition of a carrier (H2 in the lower-profile runs), not zero. The same
+boundary-flux identity applies in v1.00, v1.10 and v1.20 (v1.10\textquotesingle s carrier routines are
+identical to v1.20\textquotesingle s; v1.00\textquotesingle s differ in other respects). The refusal was not exercised by any
+run or test of this port (no bisection occurred, and no unit row exists).
+
+\textbf{(b) C2P momentum scale.} As installed in v1.20: the hydrodynamic class of the estimate
+assumes order p = 1 (was 3), retained-step factor 2, reduction 0.9 e\^{}(-1/2) on a refusal of that
+class; the momentum row is measured against \texttt{wind\_mass\_flux\_fraction} (1e-3) times the outward
+wind mass flux M\_ref = rho v r\^{}2 at cell max(N-20, 1) (\texttt{outward\_wind\_mass\_flux}, the cell of the
+Mdot report), divided by r\_j\^{}2; mass and energy rows keep err\_atol + err\_rtol \textbar u\textbar; M\_ref \textless= 0
+leaves the momentum row on the relative scale; a nonfinite M\_ref or a scale that is not a finite
+normal positive number stops the run with the cell named (these stop paths were not exercised).
+Files: \texttt{src/modules/time\_step/attempted\_step.f90}, \texttt{src/EXHALE\_main.f90} (comment of the
+estimate call), \texttt{src/tests/attempted\_step/attempted\_step\_tests.f90}.
+
+The estimate is taken only with \texttt{Run\ mode:\ phys} (every 20 steps by default); a run in the
+default \texttt{Run\ mode:\ init}, which includes every default regression case and every shipped v1.00
+example, never takes it.
+
+\textbf{(c) Port snapshot: tested executables, tests, function check.} After the port,
+\texttt{attempted\_step.f90} and \texttt{attempted\_step\_tests.f90} are byte-identical in v1.00, v1.10 and v1.20.
+Tested port executables (lart2, ifx 2026.1.1, MKLROOT set, \texttt{make\ -q} clean, no warnings): v1.10
+\texttt{1195a5c4...} (before \texttt{3ae802a8...}), v1.00 \texttt{d3ac353e...} (before \texttt{0ce71ed7...}).
+\texttt{src/tests/attempted\_step/run.sh} (gfortran 16.2, -fcheck=all) in each tree: 57 unit rows and 7
+whole-binary rows on \texttt{hydrostatic\_column}, 64 of 64, with the same measured values as in v1.20.
+Function check in v1.10 (299 steps, CFL 0.15, 12 threads, lart2, entry states of
+\texttt{EXHALE\_v1.20/test\_states/}): He/H 2.09: 14 estimates, 0.219429 to 0.219433, no refusal, 327
+outer attempts. He/H 14: each of the 14 sampled steps refused once (first estimate 1.14237,
+retry at 0.8421 H gives 0.811183), 369 outer attempts. Against the v1.20 function check: same
+counts; estimates within 4.6e-6 relative, intervals within 5.3e-8 relative, physical clock at
+step 299 within 2.3e-8 s; final profiles within 2.6e-14 dex in T and rho and 1e-8 cm/s in v.
+These trajectories were measured in v1.10, not in v1.00: v1.00\textquotesingle s controller and estimate code
+are textually identical to v1.10\textquotesingle s, but its chemistry and transport routines differ, so its
+trajectories are not implied to be numerically identical.
+
+\textbf{Behavior from an analytic initial condition (earlier v1.20 experiment, not remeasured here)}
+(\texttt{EXHALE\_v1.20/scratch\_c2p\_from\_rest\_20261114/REPORT\_from\_rest.txt}; the estimator of v1.00 and
+v1.10 was textually identical to v1.20\textquotesingle s before C2P). In v1.20, in phys mode while the wind
+builds up from an analytic initial condition, C2P took 1.2 to 1.4 times the wall time of the
+previous scale to reach a given physical time (WASP-121 b 1.27 over the first 1e3 s, 1.18 to the
+established wind; molecular hot Uranus 1.23 to 1.44 over the first 1.8e4 s; hydrostatic column
+1.40), and 1.02 once the wind was established; no stall was observed in 50,000 accepted steps.
+At matched physical times (old runs rerun to the nearest step, \textbar Delta t\textbar{} \textless= 0.5 s) the profiles
+differed by at most 1e-4 dex (WASP-121 b, hot Uranus) and 2.6e-3 dex at a moving front
+(hydrostatic column, where 0.5 s of motion alone is of that order). These are v1.20 numbers;
+they are not a performance or accuracy measurement of v1.00 or v1.10.
+
+\textbf{Regression with the tested port executables} (\texttt{run\_check.sh\ check}, 16 default cases,
+single-threaded; v1.10 on lart2, v1.00 on lart1, both Xeon Gold 6154; goldens not refreshed).
+Harness status in both trees: REGRESSION FAIL, exit 1. No case takes an error estimate (all run
+in initialization mode), so neither change executes in them. 9 cases pass within 1e-3
+(\texttt{wasp\_full}, \texttt{wasp\_he23off}, \texttt{wasp\_full\_newton}, \texttt{lower\_profile}, \texttt{hydrostatic\_column},
+\texttt{hp\_zero\_seed}, \texttt{hp\_trace\_seed}, \texttt{hp\_front}, \texttt{iontrans\_metals}) and 7 molecular cases fail.
+Columns above 1e-3 with the harness metric (adv\_mass\_row against its largest golden value):
+
+{\def\LTcaptype{none} % do not increment counter
+{\small
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+case & v (worst, row) & other columns above 1e-3 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{mol\_base\_handoff}, \texttt{mol\_sec\_ion} & 4.3e-2, 184 & cool 2.1e-2 (row 345); adv\_mass\_row 2.3e-2 (row 184) \\
+\texttt{mol\_metals} & 1.8e-1, 182 & adv\_mass\_row 1.1e-1 (row 183) \\
+\texttt{mol\_lyman\_werner} & 1.1e-3, 45 & none \\
+\texttt{mol\_diffusion} & 3.5e-2, 184 & cool 2.0e-3 (row 345); adv\_mass\_row 2.1e-2 (row 184) \\
+\texttt{mol\_ir\_bands} & 7.5e-1, 183 & adv\_mass\_row 1.1e-1 (row 183) \\
+\texttt{mol\_carrier} & 8.7e-3 (v1.10), 6.0e-3 (v1.00), 181 & cool 1.7e-3 (row 379) \\
+\end{longtable}
+}
+}
+
+The velocity differences sit in the quasi-hydrostatic layer at \textbar v\textbar{} \textless{} 0.5 cm/s
+(\texttt{mol\_lyman\_werner}: 8.60 against 8.59 cm/s at row 45), with a largest speed of about 1e6 cm/s;
+the cooling differences are about 1.4e-15 erg cm\^{}-3 s\^{}-1. Largest T, rho, v differences against
+the golden, \texttt{Hydro\_ioniz.txt}: within 1.9e-6 dex (T), 3.4e-6 dex (rho) and 2.2 cm/s in every
+molecular case; \texttt{Hydro\_ioniz\_adv.txt}: the same except T in \texttt{mol\_lyman\_werner} (5.5e-5 dex),
+\texttt{mol\_metals} (3.8e-6) and \texttt{mol\_ir\_bands} (3.9e-6). \texttt{iontrans\_metals} is identical to its golden
+in v1.10; in v1.00 its harness maxima against the golden are 3.364e-5 (\texttt{Hydro\_ioniz.txt}, row
+422, cooling column) and 7.589e-5 (\texttt{Ion\_species.txt}, row 411, column 13), and its largest
+absolute velocity difference is 7.4 cm/s (row 418); these are differences against the golden,
+not measured movements by the port.
+
+Attribution. In both trees \texttt{wasp\_full}, \texttt{mol\_carrier}, \texttt{mol\_diffusion} and \texttt{lower\_profile} give
+outputs identical in their data to those stored from the section-187 regression run. In v1.10,
+\texttt{mol\_base\_handoff} run with the executable before the port and with the tested port executable
+(lart1, its harness step cap and environment, private copies of the case) gives identical data
+in all columns of all four output files, velocity, cooling and adv\_mass\_row included: in this
+representative case the golden differences predate the port. The other flagged cases were not
+run with the executable before the port; for them the conclusion that the port does not cause
+the flags rests on the code (no ported code executes in init mode) and on that one case. The
+goldens are not refreshed: the 7 molecular cases fail \texttt{make\ check} until they are.
+
+\textbf{(d) Profiler follow-up (2026-11-15).} \texttt{EXHALE\_main.f90} of v1.00 and v1.10 now adds the time
+of a step that leaves the marching loop before the ordinary timer update (the step-cap exit and
+the other exits placed before it) to the profile total (\texttt{tp\_step\_pending}, from v1.20). Profiling
+is active only with \texttt{EXHALE\_PROFILE=1}. Checked on lart1 with a one-step run capped by
+\texttt{EXHALE\_MAXSTEPS=1} and profiling on (\texttt{hydrostatic\_column} inputs): "full step total" 0.000 s
+with the tested port executables, 0.139 s (v1.10) and 0.141 s (v1.00) with the new ones, the
+output files identical. Current executables (lart1, full rebuild, \texttt{make\ -q} clean on lart1 and
+lart2, no warnings): v1.10 \texttt{60f4e2c8...}, v1.00 \texttt{e08fe22a...}. attempted\_step tests 64 of 64 in
+both trees, and \texttt{wasp\_full} with profiling off gives outputs identical to those of the tested
+port executables.
+
+\subsection{189. v1.20: reuse of the density-free spectral basis of the stellar field across the passes of one coupled-source entry (2026-11-14/15)}\label{189-v120-reuse-of-the-density-free-spectral-basis-of-the-stellar-field-across-the-passes-of-one-coupled-source-entry-2026-11-1415}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_order4\_20261114/} (\texttt{VERIFICATION\_PROTOCOL.txt},
+\texttt{VERIFICATION\_RESULT.txt}, \texttt{port/PORT\_RECORD.txt} sections 1-17, \texttt{port/final\_install.patch});
+reviews in \texttt{EXHALE\_v1.20/md/briefs/} (\texttt{review\_order4\_verification\_result\_20261115\_codex.md},
+\texttt{review\_order4\_final\_form\_20261115\_codex.md},
+\texttt{review\_order4\_r2\_speed\_correction\_20261115\_codex.md}). This is order 4 of the marching
+acceleration plan (\texttt{EXHALE\_v1.20/md/marching\_acceleration\_implementation\_plan\_20261110.md},
+section 5). The change exists in v1.20 only.
+
+\textbf{(a) What is reused.} In the coupled composition-temperature loop of a marching step every pass
+forms the attenuated XUV field of every cell. The field routine of one cell is now three steps:
+the attenuated spectrum (\texttt{attenuated\_spectrum\_of\_cell}), the density-free spectral integrals of
+that spectrum (\texttt{spectral\_basis\_of\_cell}, type \texttt{spectral\_basis\_t}: heating rows, ionization rows,
+primary and metal contractions, absorbed-power sums of every absorber), and the assembly of the
+rates, heating channels and efficiency from the basis and the current densities and photoelectron
+partition (\texttt{photoionization\_rates\_of\_spectral\_basis}), all in \texttt{util\_ion\_eq.f90}. There is one
+copy of this physics; the public routine \texttt{photoionization\_field\_at\_cell\_HHe} and the reuse path
+\texttt{photoionization\_field\_from\_spectral\_basis} call the same three routines. On pass k \textgreater= 2 of an
+entry an interior cell may take the basis its own earlier pass formed; the partition, the density
+assembly and the heating are formed from the current arguments in every call, so only the
+spectral weights carry a lag. The new module
+\texttt{src/modules/radiation/field\_spectral\_basis\_reuse.f90} holds the stored bases, the admission
+test and the counts; the hooks are in \texttt{ionization\_equilibrium.f90} (the HHe field loop, now
+\texttt{schedule(dynamic,4)}) and \texttt{EXHALE\_main.f90} (begin and end of a coupled pass, the report).
+
+\textbf{(b) The bound.} With the cell mean of the attenuation A = exp(-t\_out) (1 - exp(-t))/t, t\_out
+the star-ward and t the cell\textquotesingle s own optical depth of a bin, and w the opacity-weighted width,
+every bin obeys \textbar d ln(opa\_pf A)\textbar{} \textless= \textbar d t\_out\textbar{} + \textbar d t\textbar/2 + \textbar d ln w\textbar{} \textless= M\_hat, with
+
+M\_hat = 1e-18 {[} sum\_a sigma\_max,a \textbar dN\_a\textbar{} + (1/2) sum\_a sigma\_max,a \textbar d(n\_a w)\textbar{} {]} + \textbar d ln w\textbar,
+
+N\_a the star-ward column, n\_a the own density and sigma\_max,a the largest cross section of
+absorber a (\texttt{scalar\_attenuation\_bound}). A cell reuses only when M\_hat \textless= ln(1 + eps\_F), eps\_F =
+\texttt{spectral\_basis\_reuse\_eps} = 1e-9, so every stored spectral weight lies within a factor
+1 + eps\_F of the current one. The bound concerns the spectral weights; it is not a relative
+accuracy statement for a signed combination (the H2 heating), for a quantity with a vanishing
+denominator, or for the accepted state of the step.
+
+\textbf{(c) When a cell recomputes.} Pass 1 of every entry (a new step, a refused, restored or sampled
+attempt); ghost cells; later ghost fixed-point applications of a sweep (which also invalidate
+every basis at the end of the sweep); an entry with the fixed-point probe or the geometric
+extrapolation, and a probe pass; a\_tau \textgreater{} 0; photon-fraction heating; an active low-energy
+partition; a change of branch (photoelectron partition, H2 present, Pm2 wanted); an underflowed
+bin or a nonfinite value in the generating basis; nonfinite current inputs; M\_hat above the
+limit. A stored basis is never rewritten by a reuse. \texttt{spectral\_basis\_reuse\_on} (a compile-time
+logical, .true.) = .false. builds the recomputation control. There is no new input key, output
+file or environment variable; \texttt{run.log} ends with a short block of the decision counts.
+
+\textbf{(d) Verification of the approximation} (frozen protocol, lart1, the builds of the reviewed
+scratch tree). Four LHS 1140 b states, He/H 2.09, 1.2, 14 and 0.1 (ionization transport,
+molecular carriers, metals, CFL 0.15, the C2P estimator), candidate against the recomputation of
+every pass at matched physical times to 2100 s, with the rules of the revision-8 CFL study and
+an inner allowance widened by the fixed-step difference of the two maps. Order-4 verdict PASS in
+all four cases (total PASS, field lag PASS, the earlier evaluations reproduced). Candidate minus
+control, largest over the verdict clocks and cells, in units of the tolerance tau of each
+quantity: velocity 7.4e-6 (He/H 2.09), 3.9e-6 (1.2), 2.6e-6 (14), 2.5e-6 (0.1); every other
+quantity at most 1.42e-7; the fixed-step map difference at most 1.3e-5. He/H 1.2 passes by the
+frozen addendum rule with the h0/16 level; its main evaluation is NOT RESOLVED for the control
+and the candidate alike (as in the CFL study), and in He/H 14 and 0.1 the CFL 0.30/0.212
+comparison runs stay NOT RESOLVED as before. The final \texttt{Hydro\_ioniz} states at 2100 s differ by
+at most 1.3e-10 relative outside the velocity column and 2.2e-7 (absolute, cm/s scale of the
+slow cells; 3.3e-7 relative) in it. Held-state diagnostics (64 runs, all eight states valid):
+one source update, candidate minus control, at most 2.7e-15 dex in log T, species at most
+2.8e-10 relative. Event tests cover the probe, the extrapolation, a\_tau \textgreater{} 0, photon-fraction
+heating, the active low-energy partition (every call recomputes, outputs equal to the control),
+repeated ghost applications, refused entries, and an atomic and a molecular configuration
+without ionization transport.
+
+\textbf{(e) The installed form against the verified one.} The verified candidate was a scratch form
+with a duplicated assembly; the installed form has one copy. Direct field test of the installed
+form (15 input cases): a fresh and a reused basis give the same outputs bit for bit; the new
+routine against the former production routine differs by at most 4.0e-16 of the group scale.
+Reuse on and reuse off of the installed form against the verified candidate and control: the same
+attempts, refusals, passes and verdict lines in the four states over 1000 steps and in the event
+and extra configurations; T and rho within 1.9e-13 dex; single-step dt differences up to 7.9e-8
+relative in He/H 14 and 0.1 (rounding entering the step-size controller). The recompute path
+first measured 1.3-2.8 \% slower than the former routine because it formed the density-free
+absorbed-power sums and the finiteness tests on every call; a basis formed for one call now holds
+the absorbed power of its own composition from the cell\textquotesingle s own opacity (the same sum in another
+order) and is never reusable, and the finiteness test of a stored basis is one test of the sum of
+magnitudes. One field call, single thread: former routine 11.8-12.0 us, public routine now
+11.2-11.4 us, forming a stored basis 12.1 us, reusing one 1.07 us.
+
+\textbf{(f) Speed} (lart1, 12 threads, 1000 adopted steps from the entry state, three rotated
+repetitions, no other EXHALE process of this account; median of the profile\textquotesingle s full step total,
+in s):
+
+{\def\LTcaptype{none} % do not increment counter
+{\small
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-12\tabcolsep)/6\relax}@{}}
+\toprule\noalign{}
+He/H & production before & reuse off & reuse on & reuse gain & total gain \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+2.09 & 53.90 & 53.97 & 50.47 & 6.47 \% & 6.35 \% \\
+1.2 & 56.49 & 56.00 & 52.58 & 6.12 \% & 6.93 \% \\
+14 & 50.99 & 50.90 & 47.35 & 6.98 \% & 7.15 \% \\
+0.1 & 63.84 & 63.46 & 60.92 & 4.01 \% & 4.58 \% \\
+\end{longtable}
+}
+}
+
+In these runs each coupled step took two passes and every interior cell of pass 2 reused
+(He/H 2.09: 550000 reused, 550000 recomputed in pass 1, 8816 ghost-cell and 2000 other
+recomputations), except He/H 0.1, where 97500 of 625000 pass-2 requests recomputed because of an
+underflowed bin in the generating spectrum.
+
+\textbf{(g) Installation and regression.} \texttt{final\_install.patch} applied to \texttt{EXHALE\_v1.20/src} and
+\texttt{Makefile} on 2026-11-15 (production lines: \texttt{util\_ion\_eq.f90} +652/-380,
+\texttt{field\_spectral\_basis\_reuse.f90} +361, \texttt{ionization\_equilibrium.f90} +30/-1, \texttt{EXHALE\_main.f90}
++12, \texttt{Makefile} +1; test folder \texttt{src/tests/spectral\_basis\_field/}). The build on lart1 (ifx
+2026.1.1, no warnings) gave the executable \texttt{d12ec090...}, equal to the tested scratch build; with
+the comment and message corrections of section 190 the installed executable is \texttt{b8d51238...}.
+Installed tests: \texttt{spectral\_basis\_field} 65 of 65 assertions; \texttt{attempted\_step} and \texttt{q9\_checks}
+(\texttt{FC=ifx}) pass every assertion (the whole-binary rows of \texttt{attempted\_step} were skipped). Regression with the installed executable (16 default cases, single-threaded, in a private copy
+of the case directories, \texttt{port/regression\_installed/}): every case ran to its completion marker
+with finite outputs. Against the outputs of the production executable before this change
+(\texttt{b11dd52a...}), every column of \texttt{Hydro\_ioniz}, \texttt{Ion\_species} and their \texttt{\_adv} copies differs by
+at most 2.7e-8 of the column maximum (the largest in the \texttt{adv\_mass\_row} residual of the molecular
+cases; every other column at or below 2.2e-9). Against the goldens the 7 molecular cases exceed
+1e-3 in the velocity of slow cells near the base (rows 45 and 181-184, largest relative 0.75 at
+\texttt{mol\_ir\_bands} row 183, -0.0955 against -0.0240 cm/s); the former production executable exceeds
+in the same rows by the same amounts to nine digits, so these differences predate this change
+(section 188, item (c)). The goldens are not refreshed.
+
+\textbf{(h) Not exercised.} The self-field path (\texttt{xuv\_self\_field\_passes} \textgreater{} 1), the H-only field, the
+imposed-stage rounding repair at field level (no field-level test is possible without a code
+change; the argument is from the code), and injected NaN, Inf or overflow inputs of the
+finiteness tests.
+
+\subsection{190. Stale fixture of the q9 imposed-sweep tests; wording of the bisected-pass refusal; two v1.20 comments (2026-11-15)}\label{190-stale-fixture-of-the-q9-imposed-sweep-tests-wording-of-the-bisected-pass-refusal-two-v120-comments-2026-11-15}
+
+\textbf{(a) q9 fixture (v1.00, v1.10, v1.20).} \texttt{src/tests/q9\_checks/invalid\_imposed\_sweep.f90} and
+\texttt{zero\_helium\_imposed\_sweep.f90} built an invalid imposed composition with a helium stage deficit
+of 5 eps. Since section 186 a closing-stage deficit within \texttt{imposed\_stage\_sum\_rounding\_bound(4)}
+(21 eps) is repaired as rounding, so the fixture was no longer invalid and 9 assertions failed.
+The fixture now sets the 2\^{}3S fraction from \texttt{imposed\_stage\_sum\_rounding\_bound(4)} so that the He I
+ground singlet is twice that bound below zero (see the comment at the assignment), which is
+outside the repaired interval. The test files are identical in the three trees. Every
+assertion passes in each tree (\texttt{FC=ifx\ bash\ src/tests/q9\_checks/run.sh}; the script\textquotesingle s default
+compiler is gfortran, which cannot read the ifx module files of a production build). A
+divide-by-zero flag raised in \texttt{low\_energy\_electron\_degradation.f90} during these tests comes from
+a masked vectorized operation whose result is not used; no change.
+
+\textbf{(b) Wording of the bisected-pass refusal (v1.00, v1.10, v1.20).} The comment above the refusal
+in \texttt{EXHALE\_main.f90}, the comment of code 11 in \texttt{attempted\_step.f90} and the verdict text said
+that the pass "does not end at t + H", which is imprecise for the first half pass (it ends at
+t + H/2). They now say that the pass does not cover its prescribed interval (H or H/2); the
+verdict text reads "the pass took positivity bisection(s), so it does not cover its
+prescribed interval (H or H/2)". The refusal itself is unchanged. \texttt{attempted\_step.f90} is
+identical in the three trees (\texttt{2ca05da5...}).
+
+\textbf{(c) Two v1.20 comments} in \texttt{EXHALE\_main.f90} take the v1.10 wording: the staged secondary
+ionization "is enabled once the marching has settled outside the PLM and lambda-ramp stages (the
+stage flip below)", and the reference to the \texttt{thereis\_mol} check names the check after
+\texttt{input\_read} instead of line numbers. \texttt{EXHALE\_main.f90} of v1.20 and v1.10 now differ only by
+the hooks of section 189.
+
+Executables after (b) and (c) (lart1, ifx 2026.1.1, no warnings, \texttt{make\ -q} clean): v1.20
+\texttt{b8d51238...}, v1.10 \texttt{f206da2f...}, v1.00 \texttt{98765ba8...}. The \texttt{attempted\_step} tests pass every assertion in each tree (whole-binary rows skipped). The goldens are not refreshed; the 7 molecular cases fail \texttt{make\ check} in the three trees
+until they are (sections 188 and 189).
+
+\subsection{191. v1.20: the cell composition solve on its free fractions only; guard of the finite-difference Newton stage in the three trees (2026-11-15)}\label{191-v120-the-cell-composition-solve-on-its-free-fractions-only-guard-of-the-finite-difference-newton-stage-in-the-three-trees-2026-11-15}
+
+\textbf{(a) Free fractions only (v1.20).} In a molecular cell the composition system has 28 unknowns,
+of which in an interior cell 14 are identity rows of absent metals, 8 are transported fractions
+imposed on the solve and 6 are free C/N/O stages (lower ghost cells: reservoir rows, 14 free).
+\texttt{composition\_with\_prescribed\_fractions} (\texttt{newton\_solver.f90}) solves the free fractions only, with
+hybrd1 followed by the Newton stage; the prescribed values are rebuilt in every residual
+evaluation, and the prescribed rows are checked to be exactly zero at the end (status 0
+otherwise). The wrapper \texttt{molecular\_fractions\_with\_prescribed\_data} (\texttt{ionization\_equilibrium.f90})
+takes the row layout from \texttt{ionization\_row\_layout}. The residual callback is the module procedure
+\texttt{chemical\_residual\_of\_free\_fractions}, which reads a threadprivate mapping set and released around
+the solve (a nested call stops the run); an internal-procedure callback was not used because it
+makes the gfortran executable need an executable stack. The compile-time switch
+\texttt{composition\_fraction\_reduction\_on} is \texttt{.true.}. The Newton stage after hybrd1 is kept: its
+correction is at most 3.3e-4 of its limit, and a correction from the exit QR factors of hybrd1
+was tried and rejected (outliers of 1e9-1e10).
+
+\textbf{(b) Guard of \texttt{newton\_fd} (v1.00, v1.10, v1.20).} The finiteness tests use \texttt{ieee\_is\_finite}, the
+zero test is exact and componentwise, and the norm is \texttt{enorm}. The file
+\texttt{src/modules/nonlinear\_system\_solver/newton\_solver.f90} of v1.00 and v1.10 is identical
+(\texttt{cecce9b0...}). Five regression cases (\texttt{mol\_carrier}, \texttt{hp\_front}, \texttt{hydrostatic\_column},
+\texttt{mol\_base\_handoff}, \texttt{wasp\_he23off}) give numerically equal \texttt{Hydro\_ioniz.txt} and
+\texttt{Ion\_species.txt} (and \texttt{\_adv} twins) with the executables before and after the guard in v1.00
+and v1.10; \texttt{q9\_checks} 54 and \texttt{attempted\_step} 57 assertions pass in each (whole-binary rows
+skipped).
+
+\textbf{Measured (v1.20, (a) alone, four LHS 1140 b states, 1000 steps, 12 threads, lart2, 5
+repetitions):} step time 50.66 -\textgreater{} 45.67, 53.03 -\textgreater{} 47.08, 46.72 -\textgreater{} 40.58, 61.09 -\textgreater{} 54.60 s for
+He/H 2.09 / 1.2 / 14 / 0.1. The finite-difference share of the composition solve that remains is
+2.3-3.2 \% of the step, so an analytic Jacobian of this solve was not pursued.
+
+\textbf{Recorded, not changed:} in the three trees a metal with 0 \textless{} n \textless= 1e-30 cm\^{}-3 is counted
+absent while its identity rows can still receive charge-exchange terms
+(\texttt{System\_HeH\_mol\_metals.f90}, \texttt{ion\_residual\_core.f90}); note in
+\texttt{EXHALE\_v1.20/scratch\_order5\_combined\_20261115/F1\_NOTE.md}.
+
+\subsection{192. v1.20: derivatives of the carrier chemistry source by forward-mode differentiation (2026-11-15)}\label{192-v120-derivatives-of-the-carrier-chemistry-source-by-forward-mode-differentiation-2026-11-15}
+
+The Jacobian of the carrier chemistry source with respect to the carrier densities was a forward
+difference. It is now formed with dual numbers (\texttt{dual\_number\_arithmetic.f90}, 11 partial
+derivatives, \texttt{positive\_part}, \texttt{value\_of}): the row expressions were moved to \texttt{*\_body.inc} include
+files compiled once for real and once for dual arguments, and
+\texttt{carrier\_source\_and\_density\_derivatives} returns the source and its derivatives. The
+finite-difference step routines were removed. The measured derivative error is 1.6e-12 to 2e-11,
+where the forward difference of the previous code had 3e-5 to 6e-3
+(\texttt{EXHALE\_v1.20/scratch\_order5\_carrier\_jacobian\_20261115/R3\_RESULT.txt}). At a
+clip (\texttt{positive\_part}, a limited fraction) the derivative is the one-sided derivative from the
+admissible side; it is not always the value the forward difference took there. The trial projector
+of the Newton does not enforce the O/C budgets (molecular branch) or the hydrogen budget with
+frozen H2 (stages branch); the limiter restores them on the returned state, as before.
+
+Tests added: \texttt{src/tests/carrier\_source\_kinks/} (88 assertions and 49 of the projected trial),
+\texttt{src/tests/charge\_exchange\_rows/dual\_stage\_sources.f90}; \texttt{carrier\_reference\_scales} adapted.
+
+\textbf{Measured (lart1, same four states, sections 191(a) and 192 together, 3 repetitions):} 50.63 -\textgreater{}
+40.72, 52.86 -\textgreater{} 41.54, 47.30 -\textgreater{} 38.76, 61.03 -\textgreater{} 48.64 s (-19.6 / -21.4 / -18.1 / -20.3 \%). Against
+the previous installed executable the runs have the same attempts, refusals, passes and verdicts;
+T and rho differ by at most 6e-14 dex and species by at most 1.5e-10 of the column maximum.
+
+Executable after sections 191 and 192 (lart1, ifx 2026.1.1, no warnings): v1.20 \texttt{6c870b33...};
+after 191(b): v1.10 \texttt{c80cd843...}, v1.00 \texttt{a2917ec5...}. Patch and backups:
+\texttt{EXHALE\_v1.20/scratch\_order5\_combined\_20261115/} (\texttt{final\_install\_r2.patch}).
+
+\subsection{193. Convergence of the carrier Newton on two normalized residuals (v1.00, v1.10, v1.20; 2026-11-15)}\label{193-convergence-of-the-carrier-newton-on-two-normalized-residuals-v100-v110-v120-2026-11-15}
+
+\textbf{Rule.} The carrier Newton (\texttt{solve\_carriers}, \texttt{diffusive\_photochemistry.f90}) has converged when
+the largest row residual divided by the full row terms (\texttt{rnorm}: time term, face-flux and
+advective magnitudes, magnitude of the net source) is at or below \texttt{newton\_floor} = 1e-8 and the
+largest row residual divided by the physical row terms (\texttt{rnormp}: the same transport magnitudes,
+gross production plus loss, no time term) is at or below \texttt{carrier\_accept\_tol} = 1e-8. Before, the
+loop-top test required \texttt{rnorm} \textless= 1e-12 (\texttt{newton\_tol}, removed), and iterations continued below
+1e-8 until a line search failed or the iteration stalled. Both numbers are normalized residuals;
+the rule is a declared nonlinear accuracy, not a bound on the error of the carrier fractions.
+
+\textbf{Form.} One predicate \texttt{carrier\_newton\_converged(rnorm,\ rnormp)} is used at the top of every
+iteration and by \texttt{carrier\_newton\_status}, which classifies the iterate the loop ends on (before
+the element limiter): converged, unreachable at the substep, line search failed, stagnated,
+iteration cap. A failed line search or a stall stops the iteration and is not a convergence
+unless the iterate meets the predicate. \texttt{carrier\_stall\_class}, the limiter, the residual of the
+returned state, \texttt{carrier\_returned\_state\_verdict} with its round-off exception, and the retry are
+unchanged; the status is recorded and printed and does not decide acceptance.
+
+\textbf{Measured, v1.20} (against the executable of section 192):
+
+\begin{itemize}
+\tightlist
+\item
+  Four LHS 1140 b states, 1000 steps: same attempts, refusals and verdicts; written T and rho
+  within 4e-14 dex. Step time (lart4, shared host, 3 repetitions) 39.94 -\textgreater{} 32.43, 40.28 -\textgreater{} 31.19,
+  37.94 -\textgreater{} 37.23 (ranges overlap), 47.40 -\textgreater{} 37.94 s for He/H 2.09 / 1.2 / 14 / 0.1.
+\item
+  Molecular hot Uranus from rest (\texttt{mol\_carrier} input, \texttt{Run\ mode:\ phys}), end clock exactly
+  1e4 s, 7055 steps, compared with a build with tightened tolerances: T 1.2e-12 dex, rho 1.6e-12
+  dex, species 1.7e-10 dex; 983 refused attempts in each run; Newton iterations 29988 -\textgreater{} 21922.
+  This is mostly a regime of small state changes.
+\item
+  \texttt{iontrans\_metals}, where the previous rule did contract further below 1e-8: Newton iterations
+  22971 -\textgreater{} 9080, final log T within 4.4e-12 dex.
+\end{itemize}
+
+\textbf{Measured, v1.10 and v1.00} (each against its own previous executable, equal step counts,
+clock differences at most 4e-8 s): v1.10 evolving case within the limits fixed beforehand, Newton
+30010 -\textgreater{} 21947; \texttt{iontrans\_metals} within 4.4e-12 dex, Newton 22970 -\textgreater{} 9080. v1.00: the evolving
+case and the \texttt{mol\_carrier} / \texttt{hp\_*} cases are identical to the previous executable (in this
+molecular fixture only H2 is transported and every solve ends after one iteration);
+\texttt{iontrans\_metals} Newton 22962 -\textgreater{} 9080.
+
+Tests: 22 assertions added to \texttt{src/tests/carrier\_returned\_state\_acceptance} (thresholds below, at
+and one ulp above; small \texttt{rnorm} with large \texttt{rnormp}; the last update of the cap; a stall at the
+threshold with \texttt{rnormp} above it; loss of the predicate after the limiter; round-off-limited
+rows). They exercise the predicate, the status function and the verdict; the loop itself has no
+constructed fixture. Acceptance 76, retry 187, constraint attribution 26 assertions pass in each
+tree.
+
+Not run with these executables: the 16-case regression; LHS 1140 b states and timing in v1.10 and
+v1.00.
+
+Executables (lart4, ifx 2026.1.1, no warnings, \texttt{make\ -q} clean): v1.20 \texttt{ce9dabd1...}, v1.10
+\texttt{d55b9dad...}, v1.00 \texttt{36d96961...}. Patches, backups and records: each tree\textquotesingle s
+\texttt{scratch\_order5\_carrier\_floor\_20261115/} (\texttt{floor\_exit\_install.patch}, \texttt{INSTALL\_RECORD.txt},
+\texttt{FLOOR\_EXIT\_RESULT.md}).
+
+\subsection{194. Predicted starting interval of a sampled macrostep (v1.00, v1.10, v1.20; 2026-11-15/16)}\label{194-predicted-starting-interval-of-a-sampled-macrostep-v100-v110-v120-2026-11-1516}
+
+\textbf{Cause of the refusals.} In the LHS 1140 b states He/H 14 and 0.1 every sampled macrostep was
+refused once and retaken. Every refusal is set by the momentum row of cell 1 (estimate 1.142 and
+2.285 of the limit); the raw difference scales as H\^{}1.97-1.98. This is consistent with a leading
+splitting defect between the hydrodynamic stage and the thermal operators applied after it, with
+a measured sensitivity to the boundary treatment inside the stages (holding it leaves 65.2 \% and
+67.0 \% of the difference). The unsampled steps run at 1.069 and 1.512 times the interval at which
+the estimate would equal the limit under the quadratic model. A symmetric composition of the
+operators was recorded as the more fundamental remedy and not pursued.
+
+\textbf{Rule.} The first trial of a sampled macrostep starts at \texttt{sample\_start\_fraction} (at most one)
+times the nominal interval of the step (the CFL or prescribed interval, before the bound that
+follows a refusal, which is applied after the fraction). After an accepted, resolved estimate e
+of an adopted sampled step taken at the fraction f of its nominal interval, the next fraction is
+min(1, max(0.2, f * 0.9 e\^{}(-1/(p+1)))), the interval the refusal rule would choose from the
+nominal interval under e proportional to H\^{}(p+1). \texttt{integration\_error\_interval\_law} is the one
+copy of 0.9 e\^{}(-1/(p+1)), used by the refusal rule and by the prediction. The fraction is
+committed only when the step is adopted. It is reset to one at the start of every run (it is not
+written to the restart state, so each chunk starts at the nominal interval) and whenever the
+operator of the step changes: the PLM to WENO3 switch, the start and end of the lambda
+continuation and every change of \texttt{recon\_lambda}, and both secondary-ionization activations. The
+sampled tolerance, the refusal codes, the retry budget and the unsampled steps are unchanged; a
+refusal that no longer happens also no longer sets the bound on the following step, so unsampled
+intervals can differ from before. The rule gives no bound on the unsampled steps.
+
+\textbf{Measured, v1.20} (on the base of section 192; the installed combination with section 193 has
+no long run):
+
+\begin{itemize}
+\tightlist
+\item
+  1000 steps: He/H 2.09 and 1.2 identical step clocks; He/H 14 and 0.1 refusals 50 -\textgreater{} 1,
+  attempts 1250 -\textgreater{} 1103; step time (lart2, exclusive) 38.58 -\textgreater{} 33.90 and 47.90 -\textgreater{} 42.28 s,
+  unchanged within 0.6 \% in the other two (measured with revision 1, which has the same
+  trajectories as the installed revision 2).
+\item
+  Common clock 2100 s, He/H 14 / 0.1, new minus previous at identical clocks: profiles at most
+  1.9e-5 of the tolerance, wind -8.1e-7 / +9.3e-7, supply +7.7e-3 / +2.4e-3. The evaluation with
+  the rules of the fixed-interval comparison gives PASS for both, conditional on the inherited
+  temporal reference and inner-solve allowance (not remeasured for the current source).
+\item
+  Hydrostatic column from rest at exactly 2400 s: refusals 362 -\textgreater{} 300; profiles within 9e-7 dex.
+\item
+  Two chunks of 500 steps (He/H 0.1): one refusal in each chunk (observed, not a bound).
+\item
+  Builds with the clock instrument follow the plain builds line by line (step clock and state
+  checksum) over the compared steps.
+\end{itemize}
+
+\textbf{Measured, v1.10 and v1.00} (each against its own previous executable): identical step clocks
+in He/H 2.09 (400 steps); refusals 20 -\textgreater{} 1 in He/H 14 and 0.1 with end states within 3.2e-9 dex
+at equal step counts; the fraction restarts at one in each chunk. No matched-time comparison and
+no timing in these two trees.
+
+Tests: \texttt{attempted\_step} 73 assertions in each tree (prediction formula for p = 1 and p = 3,
+reset). The reset at the reconstruction switch and at the lambda changes was shown by diagnostic
+runs in v1.20; the secondary-ionization resets were inspected, not exercised.
+
+Executables (lart4, ifx 2026.1.1, no warnings, \texttt{make\ -q} clean): v1.20 \texttt{abc04404...}, v1.10
+\texttt{282606a5...}, v1.00 \texttt{6b43d6ef...}. Patches, backups and records: each tree\textquotesingle s
+\texttt{scratch\_order5\_sample\_interval\_20261115/}; the cause analysis is in
+\texttt{EXHALE\_v1.20/scratch\_order5\_refusals\_20261115/REFUSAL\_ANALYSIS.md}. The goldens are not
+refreshed (sections 188 and 189).
+
+\subsection{195. EXHALE\_v1.20: ports of sections 184-186, the thermal acceptance correction, and the C2P momentum scale of the step-doubling estimate (2026-11-12 to 2026-11-14)}\label{195-exhale_v120-ports-of-sections-184-186-the-thermal-acceptance-correction-and-the-c2p-momentum-scale-of-the-step-doubling-estimate-2026-11-12-to-2026-11-14}
+
+Entry written at the C2P installation and entered here at the close of the series. Records: \texttt{EXHALE\_v1.20/scratch\_port\_sections\_184\_185\_20261112/PORT\_RECORD.txt},
+\texttt{EXHALE\_v1.20/scratch\_port\_section\_186\_20261113/PORT\_RECORD.txt},
+\texttt{EXHALE\_v1.20/scratch\_thermal\_acceptance\_20261113/CHANGE\_RECORD.txt},
+\texttt{EXHALE\_v1.20/scratch\_install\_C2P\_20261114/INSTALL\_RECORD.txt}.
+
+\textbf{(a) Ports of sections 184-186 into \texttt{EXHALE\_v1.20/src} (2026-11-12 and 2026-11-13).}
+Source edits only; the first \texttt{EXHALE\_v1.20/EXHALE.x} that contains them is the build of (b).
+
+\begin{itemize}
+\tightlist
+\item
+  Section 184: the comments of \texttt{carrier\_transport\_stop\_on\_failure} and
+  \texttt{carrier\_transport\_stops\_suppressed} (\texttt{diffusive\_photochemistry.f90}) state that the marching
+  loop writes \texttt{.false.} at startup; \texttt{element\_inventory\_report} skips helium only when no cell
+  carries a helium species; \texttt{regional\_convergence.f90} defines the field ids once from
+  \texttt{n\_species} (\texttt{n\_cell\_fields} = 46, \texttt{field\_mass\_inventory} = 47, \texttt{field\_thermal\_energy\_inventory}
+  = 48, \texttt{field\_mass\_flow} = 49, \texttt{n\_regional\_fields}, \texttt{field\_velocity}, \texttt{n\_fluid\_fields}) and
+  \texttt{regional\_state\_sample} of \texttt{EXHALE\_main.f90} and the regional-convergence test driver take
+  them from there; \texttt{regional\_state\_sample} uses \texttt{gamma\_ad} (bitwise equal to 5/3, atomic gas
+  only, since the regional keys are refused in a molecular run) and counts the hydrogen nuclei
+  as \texttt{f\_sp(isp\_HI)\ +\ f\_sp(isp\_HII)}; the unused import of \texttt{carrier\_verdict} is removed; the
+  "Do only PP" comment describes the one adopted step. The v1.10 wording of the staged
+  secondary-ionization comment was not taken (section 184 changes it only in v1.00).
+\item
+  Section 185: H3+ cooling outside its published temperature intervals is reported in the
+  certification map and does not refuse a state; a nonfinite argument still refuses
+  (\texttt{certification.f90}); README.md and README\_HOWTO.md carry the same rule.
+\item
+  Section 186 (three-way merge of \texttt{EXHALE\_main.f90} and \texttt{backup/regression/run\_check.sh}, no
+  conflict; the other changed sources, tests, scripts and documents copied from v1.10): the input keys
+  "Certification region: all\textbar wind", "Wind start radius {[}R\_p{]}" and "JFNK max iterations" (the
+  cap of the outer passes, replacing \texttt{EXHALE\_OUTER\_PASSES}, whose presence now stops the run
+  before anything is created); acceptance of a certified stored pair at outer pass 0; a wind
+  label (\texttt{certified\_in\_wind}) for a state that holds only on the wind region; carrier rows that
+  are absent in the selected region; the rounding bound of the imposed closing stage (new test
+  \texttt{src/tests/imposed\_closure\_rounding/}). Regression inputs: \texttt{carrier\_model\_a\_newton}
+  "JFNK max iterations: 12", \texttt{iontrans\_metals} 90 (its \texttt{outer\_passes} file removed). A stale
+  line reference in the \texttt{regional\_state\_sample} comment was corrected to
+  \texttt{EXHALE\_main.f90:970-972}.
+\item
+  Checks of the ports (lart2): \texttt{ifx\ -syntax-only\ -warn\ unused} over every Makefile source and
+  the drivers, no error or warning before or after (remark sets equal apart from line numbers
+  and three intended subnormal-literal remarks of the new driver); every source compiled with
+  production and debug flags; certification driver 210 of 210 (debug and production), closing
+  stage rounding test 17 of 17, regional convergence 25 of 25 scenarios, state mapper 234 of
+  234. Not exercised by these checks: the shell tests that run EXHALE.x and
+  \texttt{LHS1140b/tools/test\_march\_case.py} (its states are not in v1.20).
+\end{itemize}
+
+\textbf{(b) Thermal acceptance correction installed in \texttt{EXHALE\_v1.20/src} (2026-11-13).}
+The correction of section 187 (acceptance of the semi-implicit energy solve on the step\textquotesingle s own
+balance N(T), not on the stored energy) was found and reviewed in v1.20 and installed there
+first. \texttt{energy\_semi\_implicit.f90}, \texttt{caloric\_eos.f90} and \texttt{tests/thermal\_acceptance/} are
+byte-identical in v1.00, v1.10 and v1.20. Also installed in v1.20: the comments of
+\texttt{attempted\_step.f90} and \texttt{certification.f90} named in section 187 (the summed source-energy
+identity gate keeps its scale, now \texttt{max(scal,\ as\_scale\_floor)}, after the import of
+\texttt{energy\_scale\_floor} was removed), \texttt{tests/energy\_update}, \texttt{docs/physics\_overview/thermal.tex},
+and the certification test driver repair (\texttt{discard\_rates\_of\_another\_grid}). The comment of
+\texttt{identity\_scale} in \texttt{attempted\_step.f90} was corrected afterwards: the scale is a stored-energy
+scale summed over the cells, not the row norm of the energy solve (\texttt{thermal\_balance\_norm}).
+Executable after the install: \texttt{EXHALE\_v1.20/EXHALE.x} sha256 \texttt{12f9a8de...} (ifx 2026.1.1,
+lart2). Tests before the install (scratch tree): thermal acceptance 120 of 120 (debug and
+production objects); energy update 10, conduction floor 23, coupled source 29, certification
+207 + 3 shell checks; attempted step 57 of 57 (gfortran).
+Measured effect in v1.20 (order 3, revision 8, matched pair, He/H 1.2 at CFL 0.30): the
+normalized amplitude of the base mass flux over 1740-1860 s falls from 3.7e-3 to 4.5e-6.
+
+\textbf{(c) C2P momentum scale of the step-doubling estimate (installed 2026-11-14, user decision
+of 2026-11-14 after stage 2 of order 3).} Files: \texttt{src/modules/time\_step/attempted\_step.f90},
+\texttt{src/EXHALE\_main.f90} (comment), \texttt{src/tests/attempted\_step/attempted\_step\_tests.f90}; the
+reviewed patch \texttt{scratch\_order1bb\_20261111/measure\_C2P/C2P\_final.patch} applied without
+conflict.
+
+\begin{itemize}
+\tightlist
+\item
+  The hydrodynamic class of the estimate assumes order p = 1 (was 3): the RK3 stages are
+  composed at first order (Lie splitting) with the source, chemistry and conduction operators,
+  and the compared step is the complete split step. Measured on the deciding momentum rows: the
+  difference of the two trajectories scales as H\^{}(1.974 to 1.995) over 2132 retry pairs, and the
+  held-state ladders give a class-norm order of 0.93 to 1.01 at eight late entry states
+  (\texttt{scratch\_order1b\_20261110/}). The retained-step factor of the class becomes 2 (was 8/7) and a
+  refusal by it reduces the interval by 0.9 e\^{}(-1/2) (was 0.9 e\^{}(-1/4)). The electron fraction
+  and temperature class keeps p = 3; species and elements keep p = 1.
+\item
+  The momentum row is measured against a fraction of the wind mass flux:
+  scale = eps M\_ref / r\_j\^{}2 in code units, with eps = \texttt{wind\_mass\_flux\_fraction} = 1e-3 and
+  M\_ref = rho v r\^{}2 at cell max(N-20, 1) of the two-half-step state (\texttt{outward\_wind\_mass\_flux},
+  the cell of the Mdot report). The mass and energy rows keep err\_atol + err\_rtol \textbar u\textbar. A wind
+  flux that is zero or negative leaves the momentum row on the relative scale; a scale that is
+  not a finite normal positive number, or a nonfinite M\_ref, stops the run with the cell named.
+\item
+  Build: \texttt{EXHALE\_v1.20/EXHALE.x} sha256 \texttt{b11dd52a36198541d482b4ecc4107be0c59498be62d2a9b5706958f0f7d13111}
+  (ifx 2026.1.1, MKLROOT set, lart2; incremental, \texttt{attempted\_step.o} and \texttt{EXHALE\_main.o}
+  recompiled; \texttt{make\ -q} clean). The C2P code is identical to that of the measured tree
+  \texttt{scratch\_order3\_20261111/rev8/trees/tree\_C2P\_final/src}; the remaining differences of the
+  three files against that tree are the ports of (a) and the comment of (b).
+\item
+  Unit tests (\texttt{src/tests/attempted\_step/run.sh}, gfortran 16.2, -fcheck=all): 57 of 57, and
+  the 7 rows that run the new EXHALE.x on \texttt{hydrostatic\_column} pass.
+\item
+  Function check, 299 steps from the entry states of \texttt{test\_states/}, CFL 0.15, 12 threads,
+  lart2, estimate every 20 steps: He/H 2.09: 14 estimates, 0.219429 to 0.219433, no refusal;
+  He/H 14: 14 of 14 sampled steps refused once (first estimate 1.14237, estimate of the retry
+  0.811183), 369 outer attempts for 299 steps. Against the revision-8 control runs (CFL 0.15,
+  same entry states, executable with the same C2P code and the order-3 records) over the same
+  steps: estimates, refusal counts, intervals and the physical clock at step 299 are identical.
+\end{itemize}
+
+\textbf{(d) Regression state after (c)} (\texttt{run\_check.sh\ check}, 16 default cases, single-threaded,
+lart2, 2026-11-14, \texttt{EXHALE.x} \texttt{b11dd52a...}). Every default case runs in initialization mode,
+where no error estimate is taken; every output is identical in its data to the outputs after
+(b). Against the goldens of 2026-11-09: 9 cases pass within 1e-3 (\texttt{wasp\_full}, \texttt{wasp\_he23off},
+\texttt{wasp\_full\_newton}, \texttt{lower\_profile}, \texttt{hydrostatic\_column}, \texttt{hp\_zero\_seed}, \texttt{hp\_trace\_seed},
+\texttt{hp\_front}, \texttt{iontrans\_metals}); the 7 molecular cases fail only in the velocity column of
+\texttt{Hydro\_ioniz.txt} and \texttt{Hydro\_ioniz\_adv.txt}, at speeds of -0.38 to 0.49 cm/s in the
+quasi-hydrostatic layer (rows 181-184; \texttt{mol\_lyman\_werner} row 45, 8.60 against 8.59 cm/s),
+with a largest speed of about 1e6 cm/s:
+
+{\def\LTcaptype{none} % do not increment counter
+{\small
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+case & largest relative difference & max abs(dlog10 T), abs(dlog10 rho), abs(dv) {[}cm/s{]} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{mol\_base\_handoff}, \texttt{mol\_sec\_ion} & 4.3e-2 & 1.9e-6, 3.0e-6, 2.2 \\
+\texttt{mol\_metals} & 1.8e-1 & 1.6e-6, 3.4e-6, 0.76 \\
+\texttt{mol\_lyman\_werner} & 1.1e-3 & 1.3e-6, 3.4e-6, 1.9 \\
+\texttt{mol\_diffusion} & 3.5e-2 & 1.9e-6, 3.0e-6, 2.2 \\
+\texttt{mol\_ir\_bands} & 7.5e-1 & 1.6e-6, 3.4e-6, 0.89 \\
+\texttt{mol\_carrier} & 8.7e-3 & 1.8e-6, 1.7e-6, 2.1 \\
+\end{longtable}
+}
+}
+
+The executable before (b) reproduces the goldens of these seven cases within 6.4e-5 cm/s and
+3e-10 dex, so the differences come from the thermal correction. The goldens are not refreshed.
+
+\textbf{(e) Regression state after order 5 (sections 191-194).} \texttt{run\_check.sh\ check}, 16 default
+cases, single-threaded, 2026-11-16, final executables v1.20 \texttt{abc04404...} (lart2), v1.10
+\texttt{282606a5...} (lart2), v1.00 \texttt{6b43d6ef...} (lart4); records in each tree\textquotesingle s
+\texttt{scratch\_order5\_close\_20261116/regression\_final/}. In each tree the same 9 cases pass within
+1e-3 and the same 7 molecular cases fail with the same largest relative differences as in (d)
+and in section 188 (v1.00 \texttt{mol\_carrier} 6.0e-3). The values at the deciding rows agree with
+those after the C2P installation to 7 significant digits or better in v1.20 and to all printed
+digits in v1.10 and v1.00 except \texttt{mol\_carrier} of v1.10 (9 digits agree). \texttt{iontrans\_metals} has no
+reference for its \texttt{\_adv} pair in any tree (2 files not compared).
+
+\subsection{196. One rule for an absent metal element in the equations of a cell (v1.00, v1.10, v1.20; 2026-11-16)}\label{196-one-rule-for-an-absent-metal-element-in-the-equations-of-a-cell-v100-v110-v120-2026-11-16}
+
+Records: each tree\textquotesingle s \texttt{scratch\_absent\_metal\_20261116/} (\texttt{absent\_metal\_install.patch},
+\texttt{INSTALL\_RECORD.txt}, \texttt{pre\_install\_backup/}, the refused revision 1 in \texttt{rev1/}); report
+\texttt{EXHALE\_v1.20/scratch\_absent\_metal\_20261116/ABSENT\_METAL\_RESULT.md}; reviews
+\texttt{EXHALE\_v1.20/md/briefs/review\_absent\_metal\_20261116\_codex.md} and
+\texttt{review\_absent\_metal\_rev2\_20261116\_codex.md}. Found by reading during order 5
+(\texttt{EXHALE\_v1.20/scratch\_order5\_combined\_20261115/F1\_NOTE.md}).
+
+\textbf{Defect.} \texttt{absent\_element\_density} = 1e-30 cm\^{}-3 makes \texttt{metal\_rows} write the two rows of an
+element at or below it as the identity rows x = 0, and the row layout and the turnover scale
+treat it the same way. \texttt{metal\_fractions} nevertheless handed the stage densities n\_X x of that
+element to the electron count and to charge exchange, which then added k n\_X n\_partner to the
+identity rows; the analytic Jacobian of \texttt{System\_HeH\_metals} carried the matching entries. The
+condition is 0 \textless{} n\_X \textless= 1e-30 cm\^{}-3; an element left out of \texttt{metals.inp} (density exactly 0) was
+exact. Measured before the change, the same in the three trees (unit fixture, Mg at 1e-31
+cm\^{}-3 with H+ present): identity row at x = 0 equal to 3.44e-34, full-solve roots of +2.2e-34,
++2.0e-34 and -1.1e-33 in the three systems, Jacobian entries 4.8e-34. In v1.20 the reduced
+composition solve of section 191 then failed its exact check in every cell: a 301-step
+molecular run with Mg at an abundance of 1e-45 classed all 1022112 roots as class 2 after three
+hybrd1 starts each (80.4 s). With the oxygen carrier chemistry on, the same mixture existed for
+the free oxygen family: OH and H2O were formed from the true family total, and a family of
+exactly zero left the OH/H2O rows identically zero (undetermined).
+
+\textbf{Rule.} \texttt{chemical\_row\_layout::present\_element\_density(n)} returns n above
+\texttt{absent\_element\_density} and 0 at or below it (finite nonnegative n). Every element density that
+the rows of a cell\textquotesingle s ionization and chemistry system receive is formed from it:
+\texttt{metal\_fractions} (stage densities, hence n\_e, charge exchange, gross rates and the advected
+post-process systems), the analytic Jacobian of \texttt{System\_HeH\_metals} (the literal 1.0d-30 there
+is now the parameter), the charge-exchange turnover bound and the oxygen nuclei of the reduced
+network (\texttt{constrained\_chemical\_equilibrium.f90}), and the free oxygen family as a whole
+(\texttt{System\_HeH\_mol\_metals.f90}, \texttt{System\_HeH\_mol.f90}, the H closure, oxygen cap, simplex
+distance, ghost reservoir closure and \texttt{impose\_transported\_fractions} of
+\texttt{ionization\_equilibrium.f90}). The OH/H2O rows of an absent family are identity rows and are
+marked so in the layout; prescribed (transported) OH/H2O fractions are not altered, their pinned
+rows follow the identity and replace it, and the fraction multiplies a zero family density inside
+the cell rows. The decay-spectrum diagnostic \texttt{measure\_molecular\_decay\_rates} skips the identity
+rows of an absent family. No key, option or output was added.
+
+\textbf{Scope.} The threshold is a numerical truncation of the local rows of the cell, not a removal
+of nuclei. The stored state keeps the true inventory (an absent element as neutral atoms at its
+true density; an absent oxygen family as O I, or with OH/H2O at the imposed fractions when they
+are prescribed), and cooling, heating, opacity, the budgets and the output read it unchanged.
+The charge exchange of the carrier transport (\texttt{diffusive\_photochemistry.f90},
+\texttt{charge\_exchange\_stage\_sources}) is a different equation on a different reservoir (all O nuclei
+of the carrier step) and stays outside the rule.
+
+\textbf{Measured after the change.} Unit suite \texttt{src/tests/ionization\_imposed\_fractions} (new drivers
+\texttt{absent\_element\_rows.f90}, and in v1.20 \texttt{absent\_element\_reduced\_solve.f90}): 301 of 301 in
+v1.20 and 293 of 293 in v1.10 and v1.00 (before: 268 and 263). Mg values above all exactly 0.
+Oxygen family at 1e-31 and at 1e-30 cm\^{}-3 with x\_OH = 1/2, x\_H2O = 0 and with a mixed
+composition: the largest difference of any row from the zero-family reference goes from 5.5e-2
+to 0 with solved carriers and from 2.3e-33 (2.3e-32 at 1e-30) to 0 with prescribed carriers;
+full solves return x\_OH = x\_H2O = 0 (solved) or the imposed 0.5 (prescribed) with zero O ions.
+Boundary: exactly 1e-30 is absent, \texttt{nearest(1e-30,\ 2)} is present, for Mg and for the oxygen
+family. The v1.20 Mg run: all 1022112 roots class 1, 22.6 s. Other suites on the candidates
+without failure (charge\_exchange\_rows, charge\_exchange\_detailed\_balance, acceptance\_scale,
+acceptance\_classes, ghost\_reservoir\_chemistry, constrained\_network\_layout,
+molecular\_ion\_constraints, imposed\_closure\_rounding). \texttt{wasp\_full}, \texttt{mol\_metals} and
+\texttt{iontrans\_metals}, candidate against the previous executable, single-threaded: the non-comment
+rows of \texttt{Hydro\_ioniz.txt}, \texttt{Ion\_species.txt} and, where written, the \texttt{\_adv} pair are identical in
+the three trees.
+
+\textbf{Not verified by a run.} No EXHALE run with the oxygen chemistry on and a family at or below
+the threshold (unit fixtures only); the constrained continuation with an absent family (read
+from source only).
+
+\textbf{Executables} (lart4, ifx 2026.1.1, \texttt{make\ -B\ -j\ 4}, 0 warnings, \texttt{make\ -q} 0; equal to the
+reviewed candidates): v1.20 \texttt{7f37518255526e60dd45520918e260917d0558710d1d507fb5ea23139ff695b9},
+v1.10 \texttt{c9e747a4e7bb2fe1d7380bdc22db29ede05a30c63b423206da8338512cb6dd1d}, v1.00
+\texttt{fbe31ceee6f9ce446d10416f2c8c7a516d15ecc77fb52cf42cc15ed7c13a1b5e}.
+
+\subsection{197. Golden refresh of the seven molecular regression cases at the close of the series (v1.00, v1.10, v1.20; 2026-11-16)}\label{197-golden-refresh-of-the-seven-molecular-regression-cases-at-the-close-of-the-series-v100-v110-v120-2026-11-16}
+
+Records: each tree\textquotesingle s \texttt{scratch\_golden\_refresh\_20261116/} (\texttt{run\_check\_in\_tree.sh},
+\texttt{console\_check.txt}, \texttt{console\_golden.txt}, the previous goldens whole in \texttt{golden\_before/}).
+
+The 16 default cases were run in each tree\textquotesingle s own case directories with the installed executables
+of section 196 (v1.20 \texttt{7f375182...}, v1.10 \texttt{c9e747a4...}, v1.00 \texttt{fbe31cee...}; lart2,
+single-threaded, 2026-11-16). Against the goldens of 2026-11-09: the same 9 cases pass within
+1e-3 and the same 7 molecular cases differ, with the largest relative differences and the values
+at the deciding rows of section 195 (e) to every printed digit. The differences are those of
+section 195 (d): the velocity column of \texttt{Hydro\_ioniz.txt} and \texttt{Hydro\_ioniz\_adv.txt} at speeds
+below 0.5 cm/s in the quasi-hydrostatic layer (\texttt{mol\_lyman\_werner} 8.60 against 8.59 cm/s),
+attributed there to the thermal acceptance correction of section 187.
+
+Refreshed with \texttt{run\_check.sh\ golden} for \texttt{mol\_base\_handoff}, \texttt{mol\_metals}, \texttt{mol\_lyman\_werner},
+\texttt{mol\_diffusion}, \texttt{mol\_ir\_bands}, \texttt{mol\_sec\_ion} and \texttt{mol\_carrier} in each tree; the 28 state
+files of each tree\textquotesingle s new goldens are byte-equal to the outputs of that run. The goldens of the
+other 9 default cases are not refreshed (movement below 1e-3) and remain those of section 182.
+\texttt{iontrans\_metals} still has no reference for an \texttt{\_adv} pair (its route writes none). No second
+full run was made after the snapshot.
+
+\subsection{198. Echo formats of q\_H2 and He/H in the input reader (v1.20 on 2026-11-23; v1.00 and v1.10 since 2026-11-20)}\label{198-echo-formats-of-q_h2-and-heh-in-the-input-reader-v120-on-2026-11-23-v100-and-v110-since-2026-11-20}
+
+Records: the commits only (v1.20 \texttt{cdcc206}, 2026-11-23; v1.00 \texttt{0086c9d6} and v1.10 \texttt{9e405ce6},
+2026-11-20); no record directory and no run for this change.
+
+\textbf{Change.} The echo lines of \texttt{src/modules/files\_IO/input\_read.f90} that print a hydrogen mixing
+ratio q\_H2 (requested, ceiling, base, the \texttt{base.inp} and profile values, the molecular-base
+report) or He/H (the ceiling report and \texttt{base.inp}) were written with F6.3, F8.5 or F10.6. F8.5
+cannot show a value of 100 or more (the LHS 1140 b sequence starts at He/H 1e5), and F10.6 and
+F6.3 print a small q\_H2 as zero. These fields are now ES13.6. Printed text only: no value that
+the solver uses changes. The same lines reached v1.00 and v1.10 in their commit of 2026-11-20 and
+v1.20 in its commit of 2026-11-23, so the three readers print alike.
+
+\subsection{199. Summation order of the H2 rotational loss of the electron degradation (v1.00, v1.10, v1.20; 2026-11-23)}\label{199-summation-order-of-the-h2-rotational-loss-of-the-electron-degradation-v100-v110-v120-2026-11-23}
+
+Records: the commits only (v1.00 \texttt{73517483}, v1.10 \texttt{f03d62a9}, v1.20 \texttt{cdcc206}, "Order H2
+rotational sum"); no record directory.
+
+\texttt{rotational\_loss} of \texttt{src/utils/electron\_degradation\_spencer\_fano.py} (the net H2 rotational
+energy loss of a degrading electron, from the MCCC N -\textgreater{} N+-2, v = 0 cross sections weighted by
+the rotational populations) added the transitions of each \texttt{Ni=N} directory in the order
+\texttt{os.listdir} returned the files. That order depends on the file system and set the rounding of
+the sum. The transitions are now collected as (N\_final, file) and summed sorted by (N,
+N\_final). The value is the same up to rounding; the size of the rounding change was not
+recorded. Same three-line change in the three trees.
+
+\subsection{\texorpdfstring{200. Extrapolation of the composition in the stationary composition-flow alternation: \texttt{Composition\ extrapolation:\ none\textbar{}secant\textbar{}anderson\ \textless{}m\textgreater{}} (v1.20 only; 2026-11-25/26)}{200. Extrapolation of the composition in the stationary composition-flow alternation: Composition extrapolation: none\textbar secant\textbar anderson \textless m\textgreater{} (v1.20 only; 2026-11-25/26)}}\label{200-extrapolation-of-the-composition-in-the-stationary-composition-flow-alternation-composition-extrapolation-nonesecantanderson-m-v120-only-2026-11-2526}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_alternation\_acceleration\_20261125/} (\texttt{DESIGN\_claude\_20261125.txt},
+\texttt{DESIGN\_codex\_20261125.txt}, \texttt{DESIGN\_adopted\_20261125.txt}, \texttt{RESULT\_replay\_20261125.txt},
+\texttt{REVIEW\_codex\_implementation\_20261125.txt}, \texttt{CHANGE\_alternation\_extrapolation\_20261125.diff},
+\texttt{FIXES\_after\_review\_20261125.diff}, \texttt{CHANGE\_growing\_oscillation\_20261126.diff}, \texttt{replay/});
+\texttt{EXHALE\_v1.20/scratch\_anderson\_20261126/} (\texttt{DESIGN\_20261126.txt}, \texttt{RESULT\_20261126.txt},
+\texttt{REVIEW\_codex\_20261126.txt}, \texttt{CHANGE\_20261126.diff}, \texttt{unit\_test/}, \texttt{test\_builds/}, \texttt{replay/}).
+
+\textbf{Why.} In the LHS 1140 b He/H sequence (packet \texttt{LHS1140b/models/ew\_sequence\_lart1\_20261125\_cont},
+since moved, section 210) the stationary alternation of the hydrodynamic solve and the
+composition update needed 125 outer passes to certify the k00 state at He/H 22.2 and was not
+certified within 150 at He/H 21.2. The measured ratio of successive composition increments was
+negative, lambda = -0.88 to -0.91: an oscillating mode of the fixed-point map, not a slow drift.
+
+\textbf{Secant step (2026-11-25).} With x\_k the composition at the entry of the composition half of
+pass k and g\_k = G(x\_k) the composition the element and carrier relaxations return, r\_k = g\_k -
+x\_k, the step is gamma = \textless dr, r\_k\textgreater/\textless dr, dr\textgreater, x\_\{k+1\} = g\_k - kappa gamma (g\_k - g\_\{k-1\}), 0 \textless{}
+kappa \textless= 1 (Anderson mixing of depth 1). The inner product uses the transported carrier columns
+scaled by their column maximum and the element mass fractions scaled by the reservoir value,
+physical cells only. The candidate is an affine combination of g\_k and g\_\{k-1\}, so nucleus
+totals and mass closure are kept. It is taken only on a clean pass (hydro info 0, no restored
+wind, carrier relaxation not ended on the movement bound), with lambda \textless{} 1, a falling residual
+and two aligned residuals (\textbar r\_k - q r\_\{k-1\}\textbar{} \textless= 0.1 \textbar r\_k\textbar); kappa is shortened for a factor cap
+(20), positivity (no fraction below half of its relaxed value) and the particle movement bound.
+The extrapolated composition is closed again at the held variable; a refused closure, a
+nonfinite state or a move beyond the bound puts back g\_k, and a hydrodynamic solve that fails on
+an extrapolated composition restores the last converged wind and halves the factor cap. The
+amendment of 2026-11-26 also admits a growing oscillation, -3 \textless= lambda \textless{} -1, when the ratio is
+measured on the plain map (x\_k = g\_\{k-1\} within 1e-6 \textbar r\_\{k-1\}\textbar); -3 is a numerical bound, the
+measured ratios reached -1.06.
+
+\textbf{Anderson mixing of depth m (2026-11-26).} The same map and pairs; up to m \textless= 3 earlier pairs
+give the difference columns dR, dG; gamma minimizes \textbar r\_k - dR gamma\textbar{} by an SVD (LAPACK dgesvd)
+with columns dropped above condition number 1e4; the step is g\_k - kappa dG gamma, refused when
+the fit residual exceeds 0.5 \textbar r\_k\textbar{} and shortened for a weight sum above 20, positivity and the
+movement bound. Depth 1 is the secant step without its extra tests. New module
+\texttt{src/modules/nonlinear\_system\_solver/composition\_mixing.f90} (\texttt{anderson\_coefficients},
+\texttt{mixed\_composition\_formed}, the two kappa bounds), added to \texttt{SRC} of the \texttt{Makefile}; the
+candidate of both methods is formed as g\_k + kappa s by \texttt{mixed\_composition\_formed} (review
+defect D1: the expanded sum lost a trace species of 2\^{}-80).
+
+\textbf{Key.} \texttt{Composition\ extrapolation:\ none\textbar{}secant\textbar{}anderson\ \textless{}m\textgreater{}} (\texttt{m} 1 to 3), default \texttt{none}; any
+other word, a missing or larger depth, \texttt{Composition\ update\ holds:\ pressure} and \texttt{Coupled\ carrier\ solve:\ True} stop the run at input. With \texttt{none} the new code is skipped. Files:
+\texttt{src/EXHALE\_main.f90} (\texttt{composition\_extrapolated\_by\_secant}, \texttt{composition\_closed\_after\_extrapolation},
+the Anderson block), \texttt{input\_read.f90}, \texttt{parameters.f90}, \texttt{write\_setup\_report.f90}, the new
+module, \texttt{Makefile}.
+
+\textbf{Measured} (lart2, 12 threads, k00 fixtures of the sequence; key changed only):
+
+\begin{itemize}
+\tightlist
+\item
+  Key \texttt{none}, He/H 22.2, ten passes: the pass lines equal those of the stored run.
+\item
+  Secant: certified on all cells at pass 13 at He/H 22.2 (plain: 125) and at 21.2 (plain: not
+  certified at 150), and at pass 13 at He/H 17; the 22.2 state differs from the stored plain
+  certified state by at most 1.1e-6 dex in rho, T, v, p and 1.4e-5 dex in a species (H3+); the
+  width-matched He 10830 EW is 1.1052 percent-angstrom for both.
+\item
+  Anderson (passes to certification on all cells): He/H 5: secant 19 passes and refused (exit 3),
+  depth 2 17, depth 3 14 (15 with the final build); He/H 22.2, 21.2, 17: depth 2 9, 9, 9, depth 3
+  8, 8, 10. Depth 3 at 22.2 against the stored plain certified state: rho 1.4e-6, T 6.0e-7,
+  species 8.5e-5 dex. No closure refused and no solve failed on a mixed composition in these
+  runs. The forced-path test builds (never installed) exercised the column drop, the weight-sum,
+  positivity and movement bounds, refused closures, a failed solve after a mixed composition and
+  the history drops.
+\end{itemize}
+
+\textbf{Reviews.} Codex: secant APPROVE WITH REQUIRED FIXES (fixes applied, final build byte-equal to
+the installed one of 2026-11-25, \texttt{5b847449...}; the growing-oscillation amendment then
+\texttt{cbc920fd...}); Anderson APPROVE WITH REQUIRED FIXES, then APPROVE after D1/D2. The supplementary
+check of the review found that \texttt{anderson\_coefficients} called with fewer rows than retained
+columns would read singular values LAPACK does not define; EXHALE supplies zero or at least ten
+rows with at most three columns, so the path is unreachable; it is not changed in the installed
+module.
+
+\textbf{Installed.} v1.20 only (the extrapolators are a v1.20 feature): \texttt{EXHALE.x} \texttt{47f1fdc6...} on
+2026-11-26 (Anderson). Not run: \texttt{anderson\ 1}, kNN (coupled closure) replays of the Anderson
+branch, He/H below 5 at the time of the record. From 2026-11-30 the sequence ran \texttt{none} (section
+207), from 2026-12-02 \texttt{anderson\ 3} together with the adaptive relaxation (section 208).
+
+\subsection{\texorpdfstring{201. Composition of a stationary restart: \texttt{Restart\ composition:\ blended\textbar{}loaded} (v1.00, v1.10, v1.20; 2026-11-26)}{201. Composition of a stationary restart: Restart composition: blended\textbar loaded (v1.00, v1.10, v1.20; 2026-11-26)}}\label{201-composition-of-a-stationary-restart-restart-composition-blendedloaded-v100-v110-v120-2026-11-26}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_composition\_carryover\_20261126/} (\texttt{DIAGNOSIS\_20261126.txt}
+sections 1-9, \texttt{BRIEF\_*.txt}, \texttt{REVIEW\_codex\_20261126.txt}, \texttt{REVIEW\_codex\_gate\_rule\_20261126.txt},
+\texttt{REVIEW\_codex\_key\_20261126.txt}, \texttt{CHANGE\_v120\_key.diff}, \texttt{CHANGE\_v100\_key.diff},
+\texttt{CHANGE\_v110\_key.diff}, the withdrawn \texttt{name\_gate\_version/} and
+\texttt{CHANGE\_v120\_face\_step\_gate\_NOT\_ADOPTED.diff}, \texttt{runs/}, \texttt{replay/}).
+
+\textbf{Cause.} Every coupling iteration k01 of the LHS 1140 b sequence started with the carrier
+balance H2 row at 0.37 in cell 51. Step (2b) of the stationary restart route of
+\texttt{EXHALE\_main.f90} replaces n(H I)/n(H2) of the base cells 1..nb (nb = 50) by a geometric blend
+toward the ghost ratio, ln r(j) = ln r\_g + (j/(nb+1)) (ln r\_j - ln r\_g), whenever the base face
+is open. The blend was written for seeds produced under another boundary (closed face); it is
+not idempotent, and on a state that already solves this boundary model it lowered n(H I)/n(H2)
+by up to a factor 2.85 (trial\_0012 k01, cell 22) and left an 11 percent step between cells 50
+and 51; the solve then spent its passes undoing it. The decisive test: trial\_0012 k00 reloaded
+from its own output still showed 0.374 at cell 51 on pass 1 (blended), and certified on pass 1
+in 2 s without the blend.
+
+\textbf{Change.} \texttt{Restart\ composition:\ blended\textbar{}loaded}, default \texttt{blended} (the behavior before). With
+\texttt{loaded}, step (2b) keeps the loaded partition when the face partition written with the state,
+r\_gf (the raw ghost-0 row of the loaded \texttt{Ion\_species} half, captured by \texttt{load\_IC.f90}), and this
+run\textquotesingle s ghost ratio r\_g are finite and positive and g = \textbar ln(r\_gf/r\_g)\textbar{} \textless= 0.3 (factor 1.35 in the
+ratio; empirical, stated at the code; the blend is kept otherwise). It sets only the initial
+guess; certification decides. One log line prints the two raw ghost densities, r\_g, g, s =
+\textbar ln(r\_1/r\_g)\textbar{} (diagnostic) and the decision. A mapped seed is trusted only if every \texttt{\#\ mapped:}
+line states a zero physical-cell shift, no extrapolated ghost row and a zero relative shift of
+the ghost-0 center; \texttt{src/utils/map\_state\_to\_grid.py} now writes that clause (three trees).
+\texttt{src/utils/element\_flux\_closure.py} writes \texttt{Restart\ composition:\ loaded} for jfnk iterations
+k \textgreater= 1 of a closure and strips the key otherwise (v1.00, v1.20); the v1.10 closure writes no key
+(no same-case v1.10 continuation could be demonstrated from stored data), the key stays
+available by hand. Also fixed in the three trees: the blend notice printed
+n(H I)/max(n(H2), 1e-300) for cell nb+1, i.e. 7.6e299 for a cell without H2; it prints 0 now.
+Files: \texttt{EXHALE\_main.f90}, \texttt{load\_IC.f90}, \texttt{input\_read.f90}, \texttt{parameters.f90},
+\texttt{write\_setup\_report.f90} (three lines in \texttt{EXHALE\_setup.out} with \texttt{loaded} only),
+\texttt{element\_flux\_closure.py}, \texttt{map\_state\_to\_grid.py}.
+
+\textbf{Why the measure g.} A gate on the boundary-model name (first version) was withdrawn after the
+review, and a gate on the face step s does not separate a free-partition hot-Uranus state from an
+imposed one (s 1.06 against 1.07), while g does (1.048 against 0). On 479 LHS 1140 b restarts g
+had a median of 0.015 for k01+ iterations (95th percentile 0.31).
+
+\textbf{Measured} (lart2, 12 threads). v1.20 trial\_0012 and trial\_0011 k01 with \texttt{loaded}: certified on
+all cells at passes 7 and 6 (blended: 14 passes; trial\_0011 refused with the installed binary).
+The certified states from the blended and the kept start agree to 4.7e-7 relative in rho, v, p,
+T and 2.7e-5 in a species. Hot Uranus (\texttt{mol\_base\_handoff}) reloads in the three trees: imposed
+state kept (g \textasciitilde{} 0) and certified in v1.00 and v1.20; free state blended (g 1.048) and certified.
+Open: v1.10 hot-Uranus imposed reload with the partition kept returns JFNK info 2 (the same
+state blended certifies; a real remapped seed kept the partition and returned info 0, so the
+outcome depends on rounding of the start); a v1.20 k00 seeded from another trial with g 0.015
+kept its partition and stalled (refused at pass 7) where the blend certified at pass 13, which is
+why \texttt{loaded} is written only for k \textgreater= 1 of the same case. The regression matrix was not run
+(default path unchanged; checked on trial\_0012 k00 against the installed binary).
+
+\textbf{Reviews.} Codex: the name gate (defects), the gate rule (option 1 adopted by the user), the key
+(APPROVE WITH REQUIRED FIXES; all four defects fixed: closure precedence, capture only with
+\texttt{loaded} and no division, ghost-0 provenance, v1.10 closure).
+
+\textbf{Binaries} (ifx 2026.1.1, \texttt{make\ -q} 0): v1.20 \texttt{22a75ba9...} (installed), v1.00 \texttt{3621ab88...},
+v1.10 \texttt{4e6c4666...}.
+
+\subsection{\texorpdfstring{202. Photochem Clima: range guard and restart of the deep-temperature solve (\texttt{photochem\_exhale.patch}; 2026-11-27)}{202. Photochem Clima: range guard and restart of the deep-temperature solve (photochem\_exhale.patch; 2026-11-27)}}\label{202-photochem-clima-range-guard-and-restart-of-the-deep-temperature-solve-photochem_exhalepatch-2026-11-27}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_clima\_heh1p10\_20261127/DIAGNOSIS\_20261127.txt};
+\texttt{EXHALE\_v1.20/scratch\_photochem\_clima\_fix\_20261127/} (\texttt{RESULT\_20261127.txt}, \texttt{REVIEW\_codex2\_20261127.txt},
+\texttt{photochem\_exhale.patch.\{before,rev1,new\}}, \texttt{build\_fix.sh}, \texttt{logs/}, \texttt{rep\_k00\_default\_rev2/},
+\texttt{fresh\_clone/}).
+
+\textbf{Failure.} Trial\_0008 (He/H 1.1003) of \texttt{ew\_sequence\_lart1\_20261127b} stopped in the k00
+chemistry before any chemistry was solved: the deep-temperature fixed point
+(\texttt{radiative\_convective\_column.py}, \texttt{deep\_temperature\_in\_chemical\_equilibrium}) evaluates Clima\textquotesingle s
+\texttt{surface\_temperature\_bg\_gas} first at the 400 K default guess, and all six starts (240-800 K)
+failed. In \texttt{AdiabatClimate\_simple\_solver} (\texttt{photochem/src/clima/clima\_adiabat.f90}) MINPACK
+hybrd starts with a trust radius of about 300 in the log10 unknowns, i.e. the full Newton step;
+the net flux is nearly flat below the root (5.19e5 at 200 K, 5.17e5 at 400 K, 1.5e4 mW m\^{}-2 at
+1173 K), so starts of 375-500 K sent the first trial to T\_surf = 1e6 to 7e19 K, beyond the
+heat-capacity data (10-6000 K), and hybrd cannot reject a failed evaluation. Numerics only: the
+boundary fluxes do not enter the climate solve, and the physical range brackets without fault.
+
+\textbf{Change} (Clima solver, revision 2 after review): a trial is refused before its profile if a
+temperature is not finite, if T\_surf is at or above the upper end of the heat-capacity data of
+all species, or, when T\_trop is solved for, if T\_trop is below the lower end; a nonfinite
+residual row is a failed evaluation; the returned point must have every row finite before the
+1e-7 test. After a failed evaluation at a trial point hybrd restarts from its last accepted
+point with initial trust radius 0.1 \textbar x\textbar, then 0.01 \textbar x\textbar. The residual equations and the
+acceptance test are unchanged on the retained range; the restart changes the path only. New test
+\texttt{tests/clima/test\_python.py::test\_temperature\_solve\_refuses\_nonfinite\_values}. Files:
+\texttt{EXHALE\_v1.20/photochem/src/clima/clima\_adiabat.f90}, \texttt{tests/clima/test\_python.py};
+\texttt{src/utils/photochem\_exhale.patch} regenerated (eleven changed files and one added; sha256
+\texttt{91e12997...} at the record), \texttt{src/utils/setup\_photochem.sh} (33 checks), \texttt{README\_photochem.md}
+section 7, one clause in \texttt{README\_HOWTO.md}. The same two Photochem files are in
+\texttt{photochem\_v0.9.3/} (identical to \texttt{EXHALE\_v1.20/photochem/} again; not rebuilt there).
+
+\textbf{Measured} (lart2): trial\_0008 k00 with the default 400 K guess now completes (20 bar at
+1137.0 K, chemistry steady, T\_match 243.376 K); its profile agrees with the frozen build started
+from 1000 K to 1.5e-5 relative. T\_deep at He/H 1.7007-0.8 from guesses 300-1000 K spreads by at
+most 2.0e-4 K and equals the frozen build to 1e-6 K at the same guess. A fresh clone patched by
+\texttt{setup\_photochem.sh} is identical to \texttt{EXHALE\_v1.20/photochem/} (33/33 checks). Photochem tests:
+Clima 3 passed; photochem 30 passed, 1 failed (\texttt{test\_packaged\_solar\_spectrum} needs NumPy 2, as
+before); equilibrate guards 22 passed; Fortran \texttt{test\_adiabat} output byte-identical to the earlier
+record. Remaining start failures (residual 1.1e-7 to 3.7e-7 above the 1e-7 test, and info 4 from
+some starts where the flux is flat) are not range-related and are unchanged.
+
+\textbf{Not in the sequence.} The frozen Photochem cache used by the LHS 1140 b drivers
+(\texttt{frozen\_photochem\_cache\_20261117/}) was not rebuilt; the drivers pass \texttt{-\/-climate-t-deep-guess}
+near the seed\textquotesingle s T\_deep instead. Review: Codex APPROVE WITH REQUIRED FIXES, then APPROVE.
+
+\subsection{203. Dependence of the LHS 1140 b closure on the matching pressure (measurement only; 2026-11-27)}\label{203-dependence-of-the-lhs-1140-b-closure-on-the-matching-pressure-measurement-only-2026-11-27}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_match\_pressure\_20261127/} (\texttt{RESULT\_20261127.txt},
+\texttt{DIFFUSION\_MISMATCH\_20261127.txt}, \texttt{REVIEW\_codex\_eddy\_form\_20261128.txt}, \texttt{p1e-6/}, \texttt{p5e-7/},
+\texttt{p2e-6/}, \texttt{failed\_p2e-6\_base\_bc\_not\_followed/}, \texttt{run\_closure\_case.sh}, \texttt{run\_ew\_case.sh}).
+
+He/H 1.1831, s = 2.4688 (trial\_0007 of \texttt{ew\_sequence\_lart1\_20261127b}), binary \texttt{47f1fdc6...}; only
+\texttt{-\/-p-match} of the adapter and \texttt{Base\ BC:\ pressure} changed (EXHALE refuses two different base
+levels when only the first is changed).
+
+{\def\LTcaptype{none} % do not increment counter
+{\small
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-16\tabcolsep)/8\relax}@{}}
+\toprule\noalign{}
+p\_match & status & F\_H {[}g/s{]} & F\_He {[}g/s{]} & Mdot {[}g/s{]} & T\_match & atomic H {[}g/s{]} & EW\_kernel {[}\%A{]} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1e-6 bar & converged at k = 1 & 3.9212e7 & 9.5617e7 & 1.3520e8 & 243.0 K & -3.824e7 & 1.1052 \\
+5e-7 bar & converged at k = 1 & 3.7079e7 & 8.7355e7 & 1.2480e8 & 253.4 K & -3.450e7 & 1.0227 \\
+2e-6 bar & k00 refused (rc 3, info 1) & - & - & - & - & - & - \\
+\end{longtable}
+}
+}
+
+Halving p\_match lowers Mdot by 7.7 percent and the width-matched EW by 0.083 percent-angstrom
+(7.5 percent, 2.9 sigma of the observation). A consistent coupling would not depend on p\_match
+while the column and the wind overlap; the cause was not established. The H2
+half-dissociation level lies at 1.109 R\_p, 6.6e-9 bar, two decades in pressure above all three
+matching levels, and the negative atomic share of the hydrogen flux (-93 to -97.5 percent of F\_H)
+does not depend on p\_match. Most of that atomic inflow is eddy transport of atoms down to the
+column (-2.94e7 g/s at face 1 from the state\textquotesingle s own gradient of q\_H with K\_zz = 1e9 cm\^{}2 s\^{}-1; a
+first estimate of a 40 m gradient length used D instead of K\_zz and is withdrawn in
+\texttt{DIFFUSION\_MISMATCH\_20261127.txt}). About 1e7 g/s of it was traced to the eddy term of the H2
+carrier acting on the particle mixing ratio instead of the mass fraction; fixed in section 204.
+
+\subsection{204. Eddy mixing of the molecular carriers on the amount per unit mass; drift donor switch from the assembled slopes (v1.00, v1.10, v1.20; 2026-11-28)}\label{204-eddy-mixing-of-the-molecular-carriers-on-the-amount-per-unit-mass-drift-donor-switch-from-the-assembled-slopes-v100-v110-v120-2026-11-28}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_eddy\_mass\_fraction\_20261128/} (\texttt{RESULT\_20261128.txt},
+\texttt{RESULT\_20261128\_first\_pass.txt}, \texttt{CHANGE\_eddy\_mass\_fraction\_v120.diff}, \texttt{face\_breakdown.py},
+\texttt{p1e-6\_A1b*/}, \texttt{p5e-7\_A1b*/}, \texttt{reg\_*}, \texttt{replay\_k01\_*}); diagnosis
+\texttt{EXHALE\_v1.20/scratch\_match\_pressure\_20261127/DIFFUSION\_MISMATCH\_20261127.txt}; review
+\texttt{REVIEW\_codex\_implementation\_20261128.txt} (cited in the RESULT) and
+\texttt{scratch\_match\_pressure\_20261127/REVIEW\_codex\_eddy\_form\_20261128.txt}.
+
+\textbf{Defect.} The carrier face flux of \texttt{diffusive\_photochemistry.f90} applied the same coefficient
+n\_f (D\_f + K\_f)/dr to the gradient of the particle mixing ratio X = wc f. Eddy mixing exchanges
+parcels and moves no net mass in the barycentric frame; applied to X it carries the net mass
+flux -n K m\_u dmbar/dr wherever the mean molecular mass varies (7.2e7 g/s at the LHS 1140 b
+match, about half of Mdot), while the element operator mixes the mass fraction. Molecular
+diffusion stays on X.
+
+\textbf{Change.} J = -n\_tot,f D\_f (X\_r - X\_l)/dr - n\_rho,f K\_f (f\_r - f\_l)/dr - B (wl X\_l + wr X\_r),
+with f = n\_c/n\_rho (n\_rho = rho/m\_H) the carrier unknown: \texttt{carrier\_face\_coefficients} returns
+Agrd (molecular) and Aedd = n\_rho,f K\_f/dr (arithmetic face mean, so a uniform f carries exactly
+zero eddy flux), and Aedd is passed beside Agrd through every caller (interval relaxation,
+certification and base-face record, enthalpy flux, carrier residual, solve and Jacobian-action
+report). The central/donor choice of the drift is now made from the slopes
+\texttt{carrier\_face\_flux} itself assembles (new \texttt{central\_drift\_is\_monotone}: central iff dJ/df\_l \textgreater= 0
+and dJ/df\_r \textless= 0); the first-pass switch and a rearranged inequality failed with unequal wc and
+at the rounded cutoff (review A1/A2). The drift term itself is unchanged. Tests: new suite
+\texttt{src/tests/carrier\_eddy\_mixing/} (26 assertions), five carrier suites updated; all pass in the
+three trees (gfortran -O0 -fcheck=all).
+
+\textbf{Measured.} LHS 1140 b He/H 1.1831, s = 2.4688, fixed binary (tightened closures):
+
+{\def\LTcaptype{none} % do not increment counter
+{\small
+\begin{longtable}[]{@{}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}>{\raggedright\arraybackslash}p{\dimexpr(\linewidth-14\tabcolsep)/7\relax}@{}}
+\toprule\noalign{}
+quantity & 1e-6 bar before & 1e-6 bar after & change & 5e-7 bar before & 5e-7 bar after & change \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+F\_H {[}g/s{]} & 3.9212e7 & 4.0277e7 & +2.7\% & 3.7079e7 & 3.8044e7 & +2.6\% \\
+F\_He {[}g/s{]} & 9.5617e7 & 9.9808e7 & +4.4\% & 8.7355e7 & 9.1184e7 & +4.4\% \\
+Mdot {[}g/s{]} & 1.3520e8 & 1.4047e8 & +3.9\% & 1.2480e8 & 1.2960e8 & +3.8\% \\
+EW\_kernel {[}\%A{]} & 1.1052 & 1.1447 & +0.0395 & 1.0227 & 1.0595 & +0.0368 \\
+\end{longtable}
+}
+}
+
+The p\_match dependence does not shrink (EW -7.4 percent for half the pressure, before -7.5), so
+the eddy form is not its cause. The eddy terms of species and element now follow the same law;
+the remaining species-element gap at face 1 (1.15e7 against 1.58e7 g/s) is in the drift (open:
+the barycentric factor m\_He/mbar \textasciitilde{} 1.17 of a near-binary H2-He mixture, and D\_eff against Blanc\textquotesingle s
+D). Regression copies (single-threaded, no golden refreshed): \texttt{mol\_carrier} moves by up to 12.2
+percent in H I at 1.0017 R\_p, 0.78 percent in rho, 0.62 percent in T; \texttt{hp\_*} by 1.34 percent in H I
+at the base cell; v1.00 and v1.10 \texttt{mol\_carrier} move by the same amounts.
+
+\textbf{Closure recipe.} With the default movement bound the stationary alternation of the fixed
+operator cycles at the H2 front (worst row 0.07 -\textgreater{} 0.90 in 12 passes); with the existing
+\texttt{EXHALE\_CARRIER\_TRUST\_HOLD=0.005} the replay of the certified state converges steadily (7.1e-2 -\textgreater{}
+6.6e-4 in 12 passes). The sequence drivers set it from here on (section 210).
+
+\textbf{Binaries.} v1.20 \texttt{923b2dc9...} (A1b), v1.00 \texttt{90cb950d...}, v1.10 \texttt{b815510d...}. Noticed and
+not changed: \texttt{trace\_face\_coefficients} (\texttt{binary\_element\_diffusion.f90}) mixes the metal ratio
+n\_X/n\_H, which is not mass-specific where He/H varies.
+
+\subsection{205. Collapse of the He 10830 EW below He/H 0.39 in the LHS 1140 b sequence: diagnosis (2026-11-29)}\label{205-collapse-of-the-he-10830-ew-below-heh-039-in-the-lhs-1140-b-sequence-diagnosis-2026-11-29}
+
+Record: \texttt{EXHALE\_v1.20/scratch\_ew\_heh\_sensitivity\_20261129/} (\texttt{RESULT\_20261129.txt},
+\texttt{summary\_vs\_heh.txt}, \texttt{fig1\_pair\_profiles.png} to \texttt{fig4\_summary\_vs\_heh.png}, scripts,
+\texttt{rates\_driver.f90}). Read-only analysis of the states of \texttt{ew\_sequence\_lart1\_20261128}.
+
+Below He/H \textasciitilde0.39 the He+ ions no longer destroy the trace H2 that leaks through the H2
+dissociation front, and an H2 tail reaches the whole absorbing layer (x\_H2 = 2 n\_H2/n\_H at 3 R\_p:
+1.8e-5 for He/H 0.62-0.415, then 7.2e-5, 5.2e-4, 2.7e-3, 7.7e-3 at 0.386, 0.373, 0.360, 0.347).
+In that tail He+ + H2 -\textgreater{} H+ + H + He (R17) becomes the dominant He+ sink (share at 3 R\_p 0.01 -\textgreater{}
+0.87), so He+ and with it He(2\^{}3S), made only by He+ recombination, drop. At fixed s = 8.6517 a
+3.5 percent decrease of He/H (0.3598 -\textgreater{} 0.3473) raises x\_H2(3 R\_p) by 2.8x, lowers He+ by 20-32
+percent and the vertical He(2\^{}3S) column by 21 percent, and the EW by 14.4 percent; d ln EW/d
+ln(He/H) = 4.4 there against \textasciitilde1 at He/H 0.6. The line is optically thin (tau\_0 \textless= 0.14), the
+front is resolved (about 100 cells), and Mdot changes by 0.2 percent. The response was traced to
+the R17 rate in the layer (2800-3900 K): the code used the Arrhenius branch 1e-9 exp(-5700/T) =
+1.3e-10 to 2.3e-10 cm\^{}3 s\^{}-1, 1000-2000 times the measured two-body rate, a branch the code
+itself called an extrapolation above 700 K. Section 206 measured its effect and replaced it.
+
+\subsection{206. R17 (He+ + H2 -\textgreater{} H+ + H + He): the Arrhenius estimate replaced by the measured v = 0 rate and a Boltzmann-weighted v = 1 term (v1.00, v1.10, v1.20; 2026-11-29)}\label{206-r17-he--h2---h--h--he-the-arrhenius-estimate-replaced-by-the-measured-v--0-rate-and-a-boltzmann-weighted-v--1-term-v100-v110-v120-2026-11-29}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_r17\_rate\_sensitivity\_20261129/} (\texttt{RESULT\_20261129.txt},
+\texttt{LITERATURE\_codex\_r17\_20261129.txt}, \texttt{CHANGE\_r17\_v1\_branch\_20261129.txt} with revisions 1-3,
+\texttt{CHANGE\_r17\_v1\_branch\_v120.diff}, \texttt{REVIEW\_codex\_r17\_v1\_branch\_20261129.txt}, \texttt{v1\_branch/},
+\texttt{analysis/}).
+
+\textbf{Sensitivity} (fixed s = 8.6517, He/H 0.3598 -\textgreater{} 0.3473, one line of \texttt{rk\_R17\_Hep\_H2\_diss}
+changed): the Arrhenius branch at x1 gives EW\_kernel 1.1085 -\textgreater{} 0.9482 (d lnEW/d ln(He/H) 4.4); x0.1
+gives 1.3998 -\textgreater{} 1.2913 (2.3); x0 gives 2.2142 -\textgreater{} 2.1622 (0.67). The branch sets both the steep
+response and the EW level (x0: +100 percent at He/H 0.3598).
+
+\textbf{Source check.} Moses \& Bass (2000) list the term as "Estimate, see text" with no temperature
+range (their Table A2, R596); Koskinen et al. (2022) R17 takes it from there. De Fazio, Aguado \&
+Petrongolo (2019, Front. Chem. 7, 249) Table 4 give quantum rate constants for He+ + H2(v0 = 0,
+1; j0 = 0) on the dissociative channel, 50-2000 K, accuracy \textasciitilde2 percent; read from the publisher
+PDF.
+
+\textbf{New rate} (user option 1): k(R17) = (1 - x) max(1.1e-13 (300/T)\^{}0.24 - k(R23), 0) + x (1 - x)
+k\_v1(T), x = exp(-5987.0 K/T) (the H2 v = 1 energy already in \texttt{h2\_vibrational\_relaxation}), k\_v1
+from De Fazio et al. Table 4 linear in ln T, held flat outside 50-2000 K; v \textgreater= 2 omitted
+explicitly (4.6 percent at 3900 K for a harmonic ladder). 7.9e-14 at 1000 K, 1.26e-13 at 2000 K,
+2.0e-13 to 2.8e-13 at 2800-3900 K, i.e. 670-840 times below the old value there; unchanged at
+300 K. The validity statements (LTE vibrational population an assumption with either sign of
+error, rotation j0 = 0 only, measured fit interval 80-408 K) are written at the code. Files:
+\texttt{src/modules/lower\_atmosphere/mol\_rates.f90} (header, comment block, function; three trees
+identical), \texttt{src/tests/physics\_probe/helium\_ion\_h2\_dissociative\_charge\_transfer.f90} (11
+assertions; the old code fails 7) and \texttt{physics\_probe/README.md} section 47,
+\texttt{docs/physics\_overview/molecules\_metals.tex}, \texttt{summary\_table.tex} (bibitem DeFazio2019),
+\texttt{docs/EXHALE\_physics\_and\_algorithms.pdf}; v1.00 also \texttt{docs/methodology\_comparison.tex} and its
+PDF (EXHALE/Frelikh 0.90, 0.96, 1.43 at 1000, 1300, 2000 K). Every consumer calls the one
+function (\texttt{System\_HeH\_mol} and its Jacobian, \texttt{molecular\_reaction\_heat},
+\texttt{constrained\_chemical\_equilibrium}, \texttt{post\_process\_adv}, \texttt{write\_output}).
+
+\textbf{Tests.} \texttt{ghost\_reservoir\_chemistry} statement (3) held only for the old rate; it is asserted on
+a consistent fixture and only on a state whose pinned solve passes status, finiteness and
+residual (13 PASS in the three trees). \texttt{ionization\_imposed\_fractions}: from its difficult start
+the bare solvers return info 4, or an off-simplex root for the atomic systems, also before this
+change; the test now starts the full solves in the physical basin with admissibility assertions
+and checks that the production attempt order recovers a root from the difficult start (326 PASS
+in v1.00 and v1.10, 350 in v1.20).
+
+\textbf{Regression movement} (scratch copies, single-threaded; no golden refreshed): near the base He+
+rises \textasciitilde100x (R17 was its main sink there); in the upper molecular layer H2 survives 1.2-2.9 dex
+more and H3+ 1.2-3.8 dex; rho and T move by at most 0.017 dex, Mdot by under 0.5 percent;
+\texttt{lower\_profile} bitwise identical. Every molecular case now fails the stored goldens at 1e-3.
+
+\textbf{Reviews.} Codex: NOT APPROVED (four items), then items 1 and 4 approved, items 2-3 approved
+after the added assertions (revisions 2 and 3); "R17 remains approved for the guarded sequence".
+\textbf{Binaries} (revision 1, unchanged by revisions 2-3): v1.20 \texttt{fa23cc7e...}, v1.10 \texttt{2838f080...},
+v1.00 \texttt{ac21141c...}.
+
+\subsection{\texorpdfstring{207. Relaxation of the composition handed to the wind: \texttt{Composition\ relaxation:\ \textless{}w\textgreater{}} (v1.00, v1.10, v1.20; 2026-11-30)}{207. Relaxation of the composition handed to the wind: Composition relaxation: \textless w\textgreater{} (v1.00, v1.10, v1.20; 2026-11-30)}}\label{207-relaxation-of-the-composition-handed-to-the-wind-composition-relaxation-w-v100-v110-v120-2026-11-30}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_h2p\_front\_stall\_20261130/} (\texttt{DIAGNOSIS\_codex\_20261130.txt},
+\texttt{RESULT\_codex\_damping\_20261130.txt}, \texttt{IMPL\_codex\_relaxation\_20261130.txt},
+\texttt{REVIEW\_claude\_relaxation\_20261130.txt}, \texttt{CHANGE\_relaxation\_v1\{00,10,20\}.diff},
+\texttt{pass\_history.tsv}, \texttt{stall\_*/}, \texttt{anchor\_*/}, \texttt{impl/}).
+
+\textbf{Diagnosis.} Below He/H \textasciitilde0.75 (\texttt{ew\_sequence\_lart1\_20261130c}, failures at He/H 0.3738, 0.5606,
+0.6541) the stationary alternation stalled with a period of two passes at the H2 front:
+trial\_0006 k00, cell 181 (1.1064 R\_p), the hydro solve moves T by more than 210 K at nearly frozen
+ion fractions (2115 -\textgreater{} 1892 -\textgreater{} 2108 K), and the following composition update changes H2+ and H3+
+by a factor of 2-3 and reverses the sign of the local net heating. R10 (H+ + H2 -\textgreater{} H2+ + H)
+supplies 87 percent of the H2+ production there and the H3+ cooling follows H3+. A mode of gain
+-1 of the outer map, not a fault of the inner chemistry (the composition half closed its rows to
+2.9e-5 on the held wind).
+
+\textbf{Change.} The composition returned by the composition half, g(x\_k), is mixed with the entry
+composition x\_k at fixed conserved wind: x\_\{k+1\} = (1 - w) x\_k + w g(x\_k), on the amounts per
+unit mass f\_sp of the physical cells (a Krasnoselskii-Mann step: the fixed point is unchanged, a
+mode of gain l becomes 1 - w + w l, zero at w = 0.5 for l = -1; contracting modes slow down).
+The mixed composition is closed at fixed energy (dependent species, sources, finiteness, the
+particle movement bound); a refusal restores the plain return. With He diffusion the element
+part carries w times its own relaxation factor; the log prints both, the count move and the
+bound. Default 1 bypasses all of it. With w \textless{} 1 the run requires \texttt{Solver:\ Newton}, molecular
+chemistry with carrier transport, \texttt{Composition\ update\ holds:\ energy}, \texttt{Coupled\ carrier\ solve:\ False} and, in v1.20, \texttt{Composition\ extrapolation:\ none}; other input stops with a message naming
+the key and remedy. Setup report and \texttt{EXHALE\_resolved.out} get a line only for w \textless{} 1. Files:
+\texttt{EXHALE\_main.f90}, \texttt{parameters.f90}, \texttt{input\_read.f90}, \texttt{write\_setup\_report.f90},
+\texttt{README\_HOWTO.md}, \texttt{docs/EXHALE\_user\_manual.tex} and PDF, \texttt{src/tests/composition\_relaxation/}.
+
+\textbf{Measured} (lart3, 12 threads): the stalled trial\_0006 k00 replayed from its pass-135 entry: w =
+1, 150 passes, last worst row 0.423, not certified; w = 0.5, certified on all cells in 70
+passes (9.80e-6), then the full closure converged at k = 3 with EW\_kernel 1.0863. The certified
+anchor trial\_0003 k01 (He/H 0.7475): w = 1 and w = 0.5 states agree to 4e-7 relative in rho, v,
+T and the EW to 3e-7. w = 1 against the installed binaries: stage files byte-identical (three
+passes) in the three trees; forced refusal restores the plain return byte for byte (v1.20).
+
+\textbf{Review.} Claude: NOT APPROVED (comments, records, messages, tests, docs; no arithmetic), then
+APPROVED (Follow-up 1). Implementation by Codex. \textbf{Binaries:} v1.20 \texttt{3ea0d879...}, v1.00
+\texttt{0568274e...}, v1.10 \texttt{bfeaf0bd...}.
+
+\subsection{\texorpdfstring{208. Adaptive form \texttt{Composition\ relaxation:\ \textless{}w\textgreater{}\ when\ oscillating}; F6.4 echo of the weight (v1.00, v1.10, v1.20; 2026-12-01/02)}{208. Adaptive form Composition relaxation: \textless w\textgreater{} when oscillating; F6.4 echo of the weight (v1.00, v1.10, v1.20; 2026-12-01/02)}}\label{208-adaptive-form-composition-relaxation-w-when-oscillating-f64-echo-of-the-weight-v100-v110-v120-2026-12-0102}
+
+Records: \texttt{EXHALE\_v1.20/scratch\_adaptive\_relaxation\_20261201/} (\texttt{IMPL\_codex\_adaptive\_relaxation\_20261201.txt}
+with revision 1, \texttt{REVIEW\_claude\_adaptive\_relaxation\_20261201.txt},
+\texttt{CHANGE\_adaptive\_relaxation\_v1\{00,10,20\}.diff}, \texttt{INSTALL\_adaptive\_relaxation\_20261202.txt},
+\texttt{adaptive\_profiles.pdf}, \texttt{stall\_final/}, \texttt{step\_*/}, \texttt{short\_*/}, \texttt{revision\_*}).
+
+\textbf{Change.} With \texttt{when\ oscillating} the weight acts only after a reversal: for each solved carrier
+the radial correction d = g(x) - x of consecutive eligible passes gives S = -2 (d.d\textquotesingle)/(\textbar d\textbar\^{}2 +
+\textbar d\textquotesingle\textbar\^{}2); the largest positive S \textgreater= 0.5 over the carriers (opposite vectors with amplitude ratio
+2 - sqrt(3) to 2 + sqrt(3)) detects, and the weight is applied on that pass and three more (a new
+detection renews the hold). Both corrections must exceed \texttt{carrier\_accept\_tol} (1e-8) times the
+column maximum, so rounding does not trigger. In v1.20 a damped pass clears the extrapolation
+history and skips secant/Anderson; on release the extrapolator collects fresh plain pairs, so
+the adaptive form may be combined with \texttt{Composition\ extrapolation} (always-on damping still
+requires \texttt{none}). \texttt{1\ when\ oscillating} is refused. The log names the triggering carrier, its
+score and relative amplitude. The setup-report line prints the weight with F6.4 (a weight below
+5e-5 shows as 0.0000 there; \texttt{EXHALE\_resolved.out} keeps full precision).
+
+\textbf{Measured} (lart3, 12 threads): same-He/H step at He/H 0.2157 (trial\_0000 k00 of
+\texttt{ew\_sequence\_lart1\_20261201}): always-on w = 0.5 91 passes (49.0 min); adaptive with extrapolation
+none 57 passes (32.0 min), states within 7.5e-7 relative in rho, v, T; adaptive with Anderson 3 33
+passes (18.2 min), states within 2.1e-5 relative (above the 4e-6 residual tolerance, far below
+the 1 percent band; both stop at their first passing certificate). The stalled H2-front state
+(section 207) certified in 28 passes with adaptive w = 0.5 and Anderson 3. w = 1 with Anderson 3:
+11 stage files byte-identical to the installed binary. Input refusals 16/16 (v1.00, v1.10),
+18/18 (v1.20).
+
+\textbf{Review.} Claude: NOT APPROVED (docs wording, comments, an output keyword, the F6.4 merge, the
+log line), then APPROVED. \textbf{Installed} 2026-12-02 (lart2, ifx 2026.1.1): v1.00 \texttt{fbed0134...},
+v1.10 \texttt{c39df213...}; v1.20 \texttt{5e9951df...} at the packet switch to \texttt{ew\_sequence\_lart1\_20261202}
+on lart1. User manual PDFs rebuilt in the three trees.
+
+\subsection{209. Outer-wind H3+ stall at He/H 0.3154: diagnosis (2026-12-01)}\label{209-outer-wind-h3-stall-at-heh-03154-diagnosis-2026-12-01}
+
+Record: \texttt{EXHALE\_v1.20/scratch\_h3p\_outer\_stall\_20261201/} (\texttt{DIAGNOSIS\_codex\_h3p\_20261201.txt},
+\texttt{outer\_wind\_profiles.pdf}, \texttt{replay\_0.5/}, \texttt{replay\_1/}, \texttt{replay.py}).
+
+Trials 0005 and 0006 of \texttt{ew\_sequence\_lart1\_20261130d} (He/H 0.3154, s 4.355 and 3.889) were
+refused after 31 passes by the three-pass joint-progress test, not by the pass cap. The H3+
+maximum of the carrier rows moved outward pass by pass (cell 458 -\textgreater{} 489 over passes 27-31, measure
+0.0066 -\textgreater{} 0.0113) while the volume measure fell (0.00306 -\textgreater{} 0.00207), with the carrier movement
+bound acting on H2 near 12 R\_p. At cell 489 (24.1 R\_p) R8 (H2+ + H2) gives 99.96 percent of the
+H3+ production, the local destruction time (1.8e4 s) exceeds the cell crossing time (1.05e3 s),
+and transport minus source is 31 percent of production: a real imbalance being moved downstream
+by a bound-limited readjustment, not a ghost, floor or singular pair. Short replays (12 passes)
+with w = 0.5 and w = 1 did not certify either. The all-cell gate was kept; the remedy taken in
+the sequence was a smaller He/H step from the certified neighbor (section 210: He/H 0.3679 from
+0.4205, then 0.3219 from 0.3679, both certified).
+
+\subsection{210. LHS 1140 b He 10830 EW sequence from He/H 1e5 to 0.1 (EXHALE\_v1.20; 2026-11-21 to 2026-12-02)}\label{210-lhs-1140-b-he-10830-ew-sequence-from-heh-1e5-to-01-exhale_v120-2026-11-21-to-2026-12-02}
+
+Records: plan \texttt{EXHALE\_v1.20/md/briefs/lhs1140b\_ew\_sequence\_plan\_antigravity\_20261121.md} with
+\texttt{REVIEW\_codex\_lhs1140b\_ew\_sequence\_plan\_20261121.txt} and \texttt{\_rev2\_}; packets under
+\texttt{EXHALE\_v1.20/LHS1140b/models/} (each with \texttt{driver/}, \texttt{state.json}, \texttt{progress.txt},
+\texttt{journal.txt}, \texttt{trial\_NNNN/}).
+
+\textbf{Old-rate packets (superseded).} The nineteen packets of 2026-11-21 to 2026-11-29
+(\texttt{ew\_sequence\_1e5\_lart1\_20261121} to \texttt{ew\_sequence\_lart1\_20261129c}) ran the binaries before the
+fixes of sections 204 and 206 and stopped near He/H 0.35 (section 205). They are moved
+unchanged to \texttt{LHS1140b/models/ew\_sequence\_old\_rates\_20261121\_20261129/} and are not targets.
+
+\textbf{Fresh sequence.} Restarted from He/H 1e5 on 2026-11-29 with the fixes of sections 201, 204 and
+206, on lart1, 12 threads; packet chain \texttt{ew\_sequence\_1e5\_lart1\_20261129} (17 trials) -\textgreater{}
+\texttt{ew\_sequence\_lart1\_20261130} (2) -\textgreater{} \texttt{20261130b} (13) -\textgreater{} \texttt{20261130c} (10) -\textgreater{} \texttt{20261130d} (17)
+-\textgreater{} \texttt{20261201} (5) -\textgreater{} \texttt{20261202} (11); each packet imports the accepted models of the one before.
+Binaries: \texttt{fa23cc7e...} (section 206) for He/H 1e5 to 0.7475, \texttt{3ea0d879...} (section 207,
+\texttt{Composition\ relaxation:\ 0.5}, extrapolation none) for 0.5606 to 0.1887, \texttt{5e9951df...} (section
+208, \texttt{Composition\ relaxation:\ 0.5\ when\ oscillating}, \texttt{Composition\ extrapolation:\ anderson\ 3})
+for 0.1651 to 0.1. Status of the last packet: \texttt{calculations\_finished} (2026-12-02 11:12).
+
+\textbf{Result.} 31 accepted models, every one certified on all cells (\texttt{cert\_reason\ certified\_all\_cells}), each with the XUV scale s at which the width-matched He 10830 EW matches
+the observed 1.1084 percent-angstrom: EW 1.1040 to 1.1139 percent-angstrom. He/H 1e5 -\textgreater{} 0.1, s
+0.974 -\textgreater{} 19.08, Mdot 7.45e7 -\textgreater{} 1.51e9 g/s (log 7.87 -\textgreater{} 9.18). The He/H targets: 1e5, 5.62e4,
+3.16e4, 1e4, 3162, 1000, 316, 100, 61.2, 54.1, 50.9, 47.8, 23.9, 12.0, 5.98, 2.99, 1.495, 0.7475,
+0.5606, 0.4205, 0.3679, 0.3219, 0.2817, 0.2465, 0.2157, 0.1887, 0.1651, 0.1445, 0.1264, 0.1106,
+0.1. The lower column of the seven models from He/H 0.2157 down reaches 1202-1217 K, above the
+1200 K validation range of the cold column (flagged by the driver).
+
+\textbf{Driver rules} (\texttt{driver/ew\_sequence\_driver.py}; user decisions of 2026-11-29 to 2026-12-01):
+the first packet took as targets the He/H values the earlier binaries had accepted (1e5 to 47.8);
+from 2026-11-30 the He/H step factor is r\_k = 1 - 2\^{}-k, k starting at 1 and raised by one only on a
+failure (never lowered; the failure at He/H 0.3154 raised it to k = 3, r = 0.875, kept to the
+end), He/H 0.1 the exact last target; a failed
+XUV scale blocks only proposals from a seed at the same He/H no closer than the failure\textquotesingle s seed;
+s search limits {[}0.01, 60{]}; JFNK pass cap 150, \texttt{Certification\ region:\ all};
+\texttt{EXHALE\_CARRIER\_TRUST\_HOLD=0.005} (an existing variable) with \texttt{EXHALE\_DIFF\_OMEGA} removed;
+\texttt{-\/-climate-t-deep-guess} near the seed\textquotesingle s T\_deep (section 202); interpolated s search in ln s and
+extrapolation of s from the EW-matched points.
+
+\textbf{Not done.} The physical review of the 31 models and the report; the marching-band acceptance
+of these stationary states; the drift term of section 204 and the p\_match dependence of section
+203 remain open.
+
+\subsection{211. Anderson coefficients with fewer rows than columns (EXHALE\_v1.20; 2026-12-02)}\label{211-anderson-coefficients-with-fewer-rows-than-columns-exhale_v120-2026-12-02}
+
+The open item of section 200 is fixed. \texttt{anderson\_coefficients}
+(\texttt{EXHALE\_v1.20/src/modules/nonlinear\_system\_solver/composition\_mixing.f90}) now
+limits the number of columns it fits to the number of rows before the SVD:
+at most \texttt{n\_rows} columns can be independent, and \texttt{dgesvd} returns only
+\texttt{min(n\_rows,\ p\_used)} singular values, so the condition test read an undefined
+\texttt{s\_svd(p\_used)} when \texttt{n\_rows\ \textless{}\ p\_used}. EXHALE\textquotesingle s own calls (0 rows or at least
+10) never reach that case, so no run changes. Measured: a standalone call with
+1 row and 2 columns, built with \texttt{ifx\ -check\ all}, returns \texttt{p\_used\ =\ 1} and the
+exact one-column fit. v1.20 was rebuilt with the pinned toolchain (\texttt{make\ -q}
+clean); \texttt{EXHALE.x} sha256 5e9951df... -\textgreater{} fd8d0ec3fd5f5c3d89d12355b1100218f46231e74b6ab35523b1906d69cf3811.
+The EW sequence of section 210 finished with 5e9951df...; it is unaffected.
+v1.00 and v1.10 have no Anderson mixing.
+
 \appendix
 \input{Update_EXHALE_appendix}
 \end{document}

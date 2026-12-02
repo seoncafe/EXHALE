@@ -6,8 +6,8 @@
       integer, parameter :: outfile = 99  ! Unit number of report file
       ! Number of computational cells. Runtime value, set from the optional
       ! selected input key "Grid cells: <N>" and fixed for the run;
-      ! without the key it keeps the 500 that used to be compiled in, so an
-      ! an input without the key uses 500 cells. Every grid-sized
+      ! without the key it is 500, so an
+      ! input without the key uses 500 cells. Every grid-sized
       ! array below is allocated by allocate_grid_arrays once N is known;
       ! grid-sized arrays inside procedures are automatic (sized on entry),
       ! exactly as the energy-grid arrays dimension(Nl) already were.
@@ -280,7 +280,7 @@
       ! the restart file's coupling header and read back from it.
       integer :: sec_ion_armed_step = -1
       ! Apply the coupling from step 0 ("Secondary_ionization: True" or
-      ! "Immediate", the default since 2026-10-09); .false. is
+      ! "Immediate", the default); .false. is
       ! "Secondary_ionization: Staged".
       logical :: sec_ion_immediate = .true.
       ! He recombination radiation absorbed on the spot ("He_rec_coupling";
@@ -511,6 +511,25 @@
       ! face pressures of a near-hydrostatic base as the solve left them,
       ! where a pressure step dp drives a face mass flux of order dp/c.
       logical :: composition_update_holds_pressure = .false.
+      ! Whole-composition Krasnoselskii-Mann weight w: (1-w)x + w*g(x)
+      ! preserves the fixed point. Gain -1 becomes 1-2w; positive
+      ! contracting modes decay more slowly. With He_diffusion the
+      ! element update carries w*comp_omega. Default 1 keeps g(x).
+      ! Weight on eligible updates, restricted to reversals and their hold in adaptive mode.
+      real*8 :: composition_relaxation = 1.0d0
+      ! Select damping from consecutive plain carrier corrections in the stationary wind.
+      logical :: relax_when_oscillating = .false.
+      ! THE HYDROGEN PARTITION OF THE BASE CELLS A STATIONARY RESTART STARTS
+      ! FROM ("Restart composition: blended|loaded"), with the base face
+      ! open (step 2b of the stationary restart, EXHALE_main.f90).
+      ! .false. ("blended", the default): n(H I)/n(H2) of cells 1..nb is
+      ! blended geometrically from this run's ghost to the loaded interior.
+      ! .true. ("loaded"): the loaded partition is kept where the ghost of the
+      ! state file stands within |ln(r_gf/r_g)| <= 0.3 of this run's ghost,
+      ! and blended otherwise. For a restart that continues the same solution
+      ! (same He/H, same spectrum) whose lower boundary moved only by the
+      ! coupling update; it sets the initial guess only.
+      logical :: restart_composition_loaded = .false.
       ! THE CARRIER GATE. When the carrier row counts as steady: 0.1 percent
       ! of the row's own largest terms, volume-weighted over the layer and
       ! the wind separately (carrier_steady_residual). It is a THIRD gate
@@ -639,10 +658,10 @@
       ! the temperature where B_nu(T) = W B_nu(T0). See
       ! fine_structure_line_transfer in Cool_coeff.f90.
       logical :: base_ir_field  = .false.
-      ! Molecular infrared bands (`Molecular IR bands`). .false. is the state
-      ! before 2026-08-30: the only infrared coolants below the H2 -> H front
-      ! were H3+ and the ground-term fine-structure lines, so a converged
-      ! molecular layer had nothing holding it and collapsed to 190-400 K.
+      ! Molecular infrared bands (`Molecular IR bands`). With .false. the
+      ! H2 line spectrum and the H2O and CO bands are not computed; below the
+      ! H2 -> H front H3+ and the ground-term fine-structure lines remain, and
+      ! the molecular-layer temperature depends on that choice.
       ! .true. adds the H2 quadrupole and magnetic
       ! dipole line spectrum and the H2O and CO bands, each exchanging with the
       ! same diluted B_nu(T0) `Base IR field` supplies, so each stops at its own
@@ -1020,7 +1039,7 @@
 
 	   ! Numerical constants
       real*8 ::  CFL    = 0.6d0       ! CFL number; settable in the input file via "CFL:" (lower = smaller dt, may damp a numerical limit cycle)
-      real*8 ::  du_th     = 1.0d-3   ! second number of "du_th [PLM,WENO3]:"; since 2026-10-10 it no longer stops the run (the marching stop is the face mass-flux spread and the state change, march_flux_spread_th / march_change_th, update log stage 3 section 127); it only decides with du_th_plm whether the run is two-stage.
+      real*8 ::  du_th     = 1.0d-3   ! second number of "du_th [PLM,WENO3]:"; it does not stop the run (the marching stop is the face mass-flux spread and the state change, march_flux_spread_th / march_change_th, update log stage 3 section 127); it only decides with du_th_plm whether the run is two-stage.
       real*8 ::  du_th_plm = -1.0d0   ! stage-1 (PLM) threshold; if > du_th the run is two-stage: PLM until du<du_th_plm, then WENO3 to the marching stop. <=0 => single-stage.
       real*8           ::  du                   ! Cell-centered mass-flux spread
       real*8           ::  dtu                  ! Norm of time derivative
@@ -1071,11 +1090,11 @@
       ! THE JFNK HAND-OFF ("Solver: Newton [switch]"): once the marching has
       ! flattened the NUMERICAL face mass flux r^2 F_rho over r >= r_flux to a
       ! spread below newton_flux_switch, the JFNK steady solver takes the
-      ! state the rest of the way. Since 2026-10-10 (user decision, update
-      ! log stage 3 section 131) the switch reads the face spread, not the
+      ! state the rest of the way. The switch reads the face spread (update
+      ! log stage 3 section 131), not the
       ! cell-centered du: du has a resolution-dependent floor next to the
       ! outer ghost (1.04e-2 on wasp_full with the outer face at 2 R_p), so a
-      ! du switch at 1e-2 handed over only through the stall clause, after
+      ! du switch at 1e-2 hands over only through the stall clause, after
       ! 45 118 steps. THE VALUE, MEASURED: see update log section 131.
       real*8  :: newton_flux_switch  = 1.0d-1
 
@@ -1225,8 +1244,8 @@
       real*8  :: resid_th = -1.0d0
       integer :: N_resid  = 500
       ! WHICH CELLS THE ELEMENTAL TRANSPORT AND CARRIER BALANCES ARE JUDGED
-      ! ON in the stationary certification ("Certification region: all|wind",
-      ! user decision 2026-11-12; certification.f90, gate_species_row).
+      ! ON in the stationary certification ("Certification region: all|wind";
+      ! certification.f90, gate_species_row).
       ! .true. ("all", the default): every applicable physical cell, and the
       ! stationary outer iteration runs until the whole column is within
       ! tolerance. .false. ("wind"): the cells at r >= cert_regime_wind_r;
@@ -1245,9 +1264,9 @@
       ! iteration (a hydrodynamic solve alternated with the element and
       ! carrier composition updates, steady_wind_with_element_diffusion)
       ! may run before the pass budget ends it. It is NOT a cap on the
-      ! Newton, Krylov or line-search iterations inside one pass. Replaces
-      ! the environment variable EXHALE_OUTER_PASSES (user decision
-      ! 2026-11-12), whose presence now stops the run (input_read).
+      ! Newton, Krylov or line-search iterations inside one pass. The
+      ! environment variable EXHALE_OUTER_PASSES is not read for it; its
+      ! presence stops the run (input_read).
       integer :: jfnk_max_iter = 20
       ! THE STATE CHANGE OF THE MARCHING OVER ONE MONITOR WINDOW, the second
       ! half of the marching stop (EXHALE_main, the monitor block):
@@ -1266,8 +1285,8 @@
       ! half binds: at face spread 4e-4 chg_win was 8.5e-5.
       ! EXHALE_MARCH_CHANGE_TH replaces it for measurement.
       real*8  :: march_change_th = 1.0d-4
-      ! THE FACE MASS-FLUX SPREAD AT WHICH THE MARCHING STOPS (user decision
-      ! 2026-10-09). Not the steady gate flux_spread_th (2e-5), which the
+      ! THE FACE MASS-FLUX SPREAD AT WHICH THE MARCHING STOPS.
+      ! Not the steady gate flux_spread_th (2e-5), which the
       ! stationary solvers accept with: the marching state is a relaxation
       ! snapshot, and a quantitative result is accepted by the precision of
       ! its observable or comes from the Newton finish. MEASURED on wasp_full
@@ -1392,7 +1411,7 @@
       ! Metal photoionization cross sections, one column per photo-ionizable
       ! metal ion in species_table iphot order (1=CI,2=CII,3=OI,4=OII,
       ! 5=NI,6=NII,7=MgI,8=MgII,9=SiI,10=SiII,11=CaI,12=CaII,13=NaI,14=KI,
-      ! 15=SI). Replaces the former loose s_ci..s_mgii.
+      ! 15=SI).
       real*8, dimension(:,:), allocatable :: sigma_tab
 
       !------- Opacity-model dispatcher (set via opacity.inp) -------!
@@ -1700,10 +1719,10 @@
       ! Allocate the grid-sized module arrays once N is known (called from
       ! input_read, right after the "Grid cells" key has been resolved and
       ! before anything builds the grid). The lower bound 1-Ng and the upper
-      ! bound N+Ng are the ones the declarations used to carry. The values
-      ! assigned here are the initializers those declarations carried; the
-      ! arrays that carried none (r, r_edg, dr_j, Gphi_c, Gphi_i) were in
-      ! static storage and therefore started at zero, which is reproduced.
+      ! bound N+Ng are those of the grid range of the module. The values
+      ! assigned here are the initial values of these arrays; the arrays
+      ! without one (r, r_edg, dr_j, Gphi_c, Gphi_i) are set to zero, the
+      ! value of static storage.
       allocate(opa_pf(1-Ng:N+Ng))
       allocate(r(1-Ng:N+Ng), r_edg(1-Ng:N+Ng), dr_j(1-Ng:N+Ng))
       allocate(Gphi_c(1-Ng:N+Ng), Gphi_i(1-Ng:N+Ng))
@@ -1737,5 +1756,27 @@
       arec_HII      = 0.0d0
 
       end subroutine allocate_grid_arrays
+
+      pure real*8 function carrier_reversal_score(change, previous, abundance, tolerance) result(score)
+      ! Signed agreement with the opposite of the previous plain correction.
+      ! Equal and opposite vectors score one. A much smaller correction
+      ! has little weight, even if cancellation reverses its sign.
+      real*8, intent(in) :: change(:), previous(:), abundance, tolerance
+      real*8 :: norm_sum, scale, resolution
+      score = 0.d0
+      scale = max(maxval(abs(change)), maxval(abs(previous)))
+      ! Use the inner solver relative accuracy as a floor on fractional movement.
+      ! Both corrections must exceed this fraction of the current column maximum.
+      resolution = max(tolerance,64.d0*epsilon(1.d0))*abundance
+      if (min(maxval(abs(change)),maxval(abs(previous))) <= resolution) return
+      if (scale <= resolution .or. scale <= tiny(1.d0)) return
+      norm_sum = sum((change/scale)**2) + sum((previous/scale)**2)
+      score = -2.d0*dot_product(change/scale, previous/scale)/norm_sum
+      end function carrier_reversal_score
+
+      elemental real*8 function relaxed_species_fraction(x_entry, g_return, weight)
+      real*8, intent(in) :: x_entry, g_return, weight
+      relaxed_species_fraction = (1.0d0 - weight)*x_entry + weight*g_return
+      end function relaxed_species_fraction
 
       end module global_parameters

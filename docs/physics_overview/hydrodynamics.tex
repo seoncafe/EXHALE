@@ -456,8 +456,7 @@ freezes out, it overestimates, by 20 percent at 100~K).  The Einstein function i
 $x^2e^{-x}/(1-e^{-x})^2$, which cannot overflow at low $T$, by its Taylor
 series $1-x^2/12+x^4/240-x^6/6048$ below $x = 0.05$, where $1-e^{-x}$ loses
 digits, and as zero above $x = 700$ (\texttt{einstein\_heat\_capacity}; the
-$e^{x}$ form returned 0 below 16.9~K and NaN at 8.55--8.59~K until
-2026-10-01); the H$_2$ term is formed only where $n_{\rm H_2}>0$.  The
+$e^{x}$ form would return 0 below 16.9~K and NaN at 8.55--8.59~K); the H$_2$ term is formed only where $n_{\rm H_2}>0$.  The
 molecular ions enter through $n$ and $n_e$ only.  A continuation factor
 $0\le s\le1$ on $\kappa$ (\texttt{EXHALE\_CONDUCTION\_SCALE},
 \texttt{conduction\_scale}; 1 when unset, any other value stops the run at

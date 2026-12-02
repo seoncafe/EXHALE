@@ -292,6 +292,8 @@ DIFT_SRC := \
   src/modules/init/parameters.f90 \
   src/modules/init/species_table.f90 \
   src/modules/functions/utilities.f90 \
+  src/modules/functions/element_census.f90 \
+  src/modules/lower_atmosphere/element_inventory.f90 \
   src/modules/lower_atmosphere/lower_column.f90 \
   src/modules/lower_atmosphere/molecular_infrared_data.f90 \
   src/modules/states/caloric_eos.f90 \
