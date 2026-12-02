@@ -311,8 +311,8 @@
       ! negated, to the donor neighbor and to nothing else.
       !
       ! The clip asserts 0 <= X <= 1 after the solve; each step also
-      ! reports the signed pre-clip excursions. The measured bounds and
-      ! former lagged-form overshoot are recorded in
+      ! reports the signed pre-clip excursions. The measured bounds and the
+      ! overshoot of the lagged form are recorded in
       ! ../EXHALE_v1.00/md/binary_diffusion_design.md.
       !
       ! Helium element diffusion is gated on he_diffusion (default
@@ -5811,8 +5811,8 @@
       ! A binary mixture has ONE independent diffusive flux: the operator
       ! computes J_He and the hydrogen component carries -J_He, so J_He + J_1
       ! is zero by construction and there is nothing there to measure -- it
-      ! used to be printed as max|Jf - Jf|, which is an identical zero
-      ! wearing the clothes of a measurement, and is gone.  The quantity that
+      ! is not printed, since max|Jf - Jf| would be an identical zero
+      ! wearing the clothes of a measurement.  The quantity that
       ! actually guards the discretization is the mass closure: it is what keeps rho -- owned by the hydro -- consistent with
       ! the composition the operator hands back, and it is nonzero the moment
       ! the write-back stops meeting both element totals exactly.

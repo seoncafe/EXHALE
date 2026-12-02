@@ -211,13 +211,13 @@
                             adv_col_step_passed_unverified = 2,           &
                             adv_col_converged_on_residual = 3
       ! Why a column solve was rejected, in the order the solve tests them.
-      ! (Until 2026-10-01 there were two more: a metal temperature band,
-      ! 0.5 to 2 times the run's own temperature, and the iteration cap.
+      ! (No metal temperature band, 0.5 to 2 times the run's own
+      ! temperature, is tested, and the iteration cap is not a reason.
       ! The band is the guard of the cell-by-cell Brent solve against the
       ! spurious hot root of the metal-cooled residual, which that solve
-      ! keeps; applied to the conduction-coupled column it refused a root
+      ! keeps; applied to the conduction-coupled column it refuses a root
       ! of the corrected equation, md/Update_EXHALE_stage3.md section 55.
-      ! The cap is now the stopping rule of the iteration only: the
+      ! The cap is the stopping rule of the iteration only: the
       ! residual decides.)
       integer, parameter :: adv_col_reason_none = 0,                      &
                             adv_col_reason_linear_solve = 1,              &

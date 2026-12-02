@@ -68,7 +68,7 @@ The same conductivity the wind uses at its base face, so the flux leaving the
 wind and the flux entering the column are one law.
 
 EDDY HEAT FLUX (ColumnResponse kzz; adapter --eddy-heat-transport, OFF by
-default since 2026-10-10: K_zz is used as a tracer-mixing coefficient;
+default: K_zz is used as a tracer-mixing coefficient;
 update log stage 3 sections 130 and 133).  The turbulence that mixes the chemistry with
 K_zz carries heat down the gradient of the potential temperature theta =
 T (p0/p)^(k/(m c_p)):
@@ -154,8 +154,8 @@ absorbs 14.6.)  The thin treatment is VALID while at most 10 per cent of
 that excess is absorbed (THIN_ESCAPE_MIN = 0.9), in any bin that carries
 more than 1 per cent of the column's emission excess
 (`optical_depth_check`).  Past that limit the solution is kept and FLAGGED
-(res['thin_layer']: exceeded, the largest absorbed fraction and its bin;
-user decision 2026-10-04), not refused; callers record the flag with the
+(res['thin_layer']: exceeded, the largest absorbed fraction and its
+bin), not refused; callers record the flag with the
 state.  The emission-weighted vertical optical depth of the column above
 each level, tau_bar = sum_g w_g k_g tau_g / sum_g w_g k_g, and the largest
 single g-point value are reported with it.  Photons emitted downward are
@@ -216,8 +216,8 @@ one when the absorbed field is held); exact for LTE bands.
 `solve_with_exchange` solves the balance with the full exchange of the whole
 domain (fixed-point iteration on the exchange heating) to test it.
 THE OVERLYING GAS IS THE WIND'S.  Above p_match the gas is described by
-the escape wind alone (user decision 2026-10-07,
-md/AN_overlap_structural_design_20261008.md), which carries C, N and O as
+the escape wind alone
+(md/AN_overlap_structural_design_20261008.md), which carries C, N and O as
 atoms and no CH4, NH3, H2O, CO2 or C2H2 with its oxygen chemistry off, so
 the column above the match absorbs none of these bands: both transfers start
 their escape at p_match (`include_gas_above_match = False`, the default).
@@ -226,7 +226,7 @@ match and are not counted here (an approximation; (AI) stage 3 poses the
 molecules above the match on the wind's state).  The attribute set True
 takes the overlying column from the profile instead (the profile's gas above
 the match, plus the hydrostatic column x p/(m g) above its top level at the
-top level's mixing ratio): the former treatment, kept as a diagnostic.  On
+top level's mixing ratio), kept as a diagnostic.  On
 LHS 1140 b (deep He/H 1.8, 1.5 and 1.2, F = 11.4, 13.8 and 16.5 erg cm^-2
 s^-1, profiles reaching 1e-8 bar) that gas made 87-88 per cent of the thin
 test's absorbed fraction (22.2 -> 2.9, 25.2 -> 3.1 and 27.9 -> 3.3 per cent
@@ -2096,8 +2096,8 @@ class ColumnResponse(object):
                             'emission excess absorbed above'
                             % (sp, bd[0], tab.nu_lo[sel][k], tab.nu_hi[sel][k],
                                100*absorbed[sel][k]))
-        # Past the limit the thin solution is kept and flagged (user
-        # decision 2026-10-04): the caller must carry the flag into every
+        # Past the limit the thin solution is kept and flagged:
+        # the caller must carry the flag into every
         # record of the state.
         res['thin_layer'] = dict(
             exceeded=bool(failures), limit=1.0 - THIN_ESCAPE_MIN,

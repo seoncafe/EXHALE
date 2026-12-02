@@ -18,7 +18,7 @@
       !   for each nucleus (2 - Ys); here the electrons already removed
       !   from the lowest state of the species (Z - N_e, as in the n_e sum)
       !   are counted too, 2 + (Z - N_e) - Ys.  Identical for H and He.
-      ! - dmu/dr (D18, known, on hold by user decision 2026-10-27): upstream
+      ! - dmu/dr (D18, known, not corrected): upstream
       !   uses -mu^2 * sum_j HX_j dYs_j/dr, which drops the m_H/m_j weights of
       !   get_mu and the dependence of the molecular blend erfc(v) on v(r).
       !   The exact derivative is known but not used: without the blend's
@@ -415,7 +415,7 @@
       ! of wae_get_mu (m_H/m_j weights and the erfc blend term) is known; it
       ! is not used because, without the blend's implicit heat source, the
       ! tidal ramp of HD 209458 b stalls (md/windae_defect_fixes_20261027.md).
-      ! To Be Checked: D18 on hold (user decision 2026-10-27), see md/windae_defect_fixes_20261027.md
+      ! To Be Checked: D18 not corrected, see md/windae_defect_fixes_20261027.md
       dgdr = 0.0d0
       do j = 1, nsp
          dgdr = dgdr - par%HX(j)*dYsdr(j)
@@ -544,7 +544,7 @@
       call wae_get_dYsdr(dYsdr, v, 1.0d4)
       call wae_get_dNcoldr(dNdr, v)
       ! dmu/dr as upstream; the exact derivative is on hold (see wae_get_dTdr).
-      ! To Be Checked: D18 on hold (user decision 2026-10-27), see md/windae_defect_fixes_20261027.md
+      ! To Be Checked: D18 not corrected, see md/windae_defect_fixes_20261027.md
       dgdr = 0.0d0
       do j = 1, nsp
          dgdr = dgdr - par%HX(j)*dYsdr(j)

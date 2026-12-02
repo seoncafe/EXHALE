@@ -935,7 +935,7 @@
 	subroutine ioniz_eq_allocate_arrays
 	! Allocate the grid-sized module arrays once the number of cells N is
 	! known; called from EXHALE_main right after input_read. The values are
-	! the initializers the declarations used to carry.
+	! the initial values of these arrays.
 
 	allocate(nmol_eq(1-Ng:N+Ng,4))
 	! bg_cell and ieq_rate_cell below come out of allocation as the zero
@@ -2246,9 +2246,9 @@
 	! The H2 thermochemistry table is built here, SERIALLY, if no caller
 	! built it yet (the main program does at startup; a test driver may
 	! not): the sweep below is the first parallel region that reads it,
-	! and the lazy build inside keq_H_H_to_H2 was removed on 2026-09-13
-	! because its readiness read outside the critical region
-	! was a data race.
+	! and keq_H_H_to_H2 builds nothing itself, because a lazy build
+	! whose readiness is read outside the critical region
+	! is a data race.
 	if (thereis_mol .and. .not. h2_thermochemistry_ready())               &
 		call h2_thermochemistry_init
 		!$omp parallel do default(none) schedule(static)                 &
@@ -4020,7 +4020,7 @@
 					! How far outside the simplex the rejected iterate
 					! lay, measured before it is replaced: the size of the
 					! excursion is what a caller probing this state needs
-					! to know, and it was previously reported as zero.
+					! to know, so it is reported rather than set to zero.
 					viol_best = element_budget_violation(sys_x,N_eq,mbase)
 					call ionization_balance_at_fixed_ne(sys_x,N_eq,   &
 					                                    mbase,ne(j))
@@ -4321,7 +4321,7 @@
 	! It runs before the heating and the cooling below, so those are
 	! contracted with the composition that is returned and written, and
 	! before the calc_rho that normalizes f_sp_io, which then reads one to
-	! the last bit. EXHALE_MASS_PROJECTION=0 restores the old behavior for
+	! the last bit. EXHALE_MASS_PROJECTION=0 skips the projection for
 	! a control experiment; nothing else reads that variable.
 	!
 	! THE PROJECTION IS BOUNDED, AND IT REFUSES RATHER THAN HIDES.  A
@@ -4451,10 +4451,10 @@
 	!
 	! The heating and the cooling are not: each of them is a contraction of
 	! those rates with the COMPOSITION, and the sweep has just replaced the
-	! composition. Assembling them before the sweep described the previous
+	! composition. Assembled before the sweep they would describe the previous
 	! state -- the written heat/cool columns, the explicit energy update and
-	! the steady residual all took a heating that belonged to a composition
-	! this routine no longer returns. They are therefore assembled here,
+	! the steady residual would all take a heating that belongs to a composition
+	! this routine does not return. They are therefore assembled here,
 	! from the post-sweep densities and the pre-sweep rates.
 
 	! THE HELD COMPOSITION'S OWN DENSITIES (held_composition_sources): the
@@ -5927,8 +5927,8 @@
 	! drive a balance row to NaN or to overflow, and the equilibrium sweep
 	! then measures a non-finite reaction residual for that probe. NaN
 	! fails every comparison, so it falls through to the last branch. The
-	! former form evaluated log10 of it and converted the result with int(),
-	! which yields the integer indefinite value -2^31 and turned the bin
+	! conversion of log10 of it with int() would yield the integer
+	! indefinite value -2^31 and turn the bin
 	! into a wild array index into hist_conv / hist_uncv.
 	real*8, intent(in) :: res
 	if (res .le. 1.0d-16) then

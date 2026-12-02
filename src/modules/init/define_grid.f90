@@ -78,13 +78,13 @@
       ! lower ghost cells lie below the level and hold the reservoir
       ! continued downward (base_boundary, base_ghost_averages).
       !
-      ! Until 2026-09-27 the level was a ghost CENTER -- r(0) = 1 on the
-      ! Mixed grid, r(1-Ng) = 1 on the Uniform and Stretched grids -- so the
-      ! face sat half a cell (Mixed) or one and a half cells (the others)
-      ! above it, the reservoir was carried across that slab along its own
-      ! hydrostatic isentrope, and the base pressure of the domain carried
-      ! a first-order error p_0 dr/(2 H_res) (md/ew_grid_order_20260926.md,
-      ! section 3).
+      ! WHY THE LEVEL IS NOT A GHOST CENTER.  With the level at a ghost center
+      ! -- r(0) = 1 on the Mixed grid, r(1-Ng) = 1 on the Uniform and Stretched
+      ! grids -- the face would sit half a cell (Mixed) or one and a half cells
+      ! (the others) above it, the reservoir would be carried across that slab
+      ! along its own hydrostatic isentrope, and the base pressure of the domain
+      ! would carry a first-order error p_0 dr/(2 H_res)
+      ! (md/ew_grid_order_20260926.md, section 3).
 
       select case (grid_type)
 
@@ -311,8 +311,8 @@
       ! NO cell satisfies r>=r_esc and the DO loop above leaves j = N+Ng+1,
       ! so j_min > N and the convergence range [j_min:N] is EMPTY. maxval /
       ! minval over an empty array return -/+HUGE, giving du = Inf and
-      ! dtu = -HUGE, meaningless convergence measures from step 0 (the
-      ! former one-step dtu stop exited there as a spurious steady state).
+      ! dtu = -HUGE, meaningless convergence measures from step 0 (a
+      ! one-step dtu stop would exit there as a spurious steady state).
       ! This bites deep-RLOF cases whose Roche lobe (r_max) is smaller than
       ! the default escape radius (e.g. WASP-121b Case D: r_max ~ 1.35 R_p <
       ! r_esc = 1.5 R_p). Clamp the convergence range to mid-domain and warn

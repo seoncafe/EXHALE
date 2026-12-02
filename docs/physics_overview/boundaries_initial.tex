@@ -52,18 +52,18 @@ there, $r_{-1/2} = r_{\rm edg}(0) = 1$ (Sec.~\ref{sec:numerics:grid};
 reservoir's $(p, s)$ is therefore the state of the face side it owns, with no
 transport along any isentrope, and the contact between the reservoir and the
 domain neither moves with the cell width nor encloses a slab of reservoir
-gas; the two lower ghost cells lie below the level.  Until 2026-09-27 the
-level was the center of a ghost cell, the face lay half a cell above it on
-the \texttt{Mixed} grid, and the reservoir was carried up to the face along
-its own hydrostatic isentrope.  That put a slab of reservoir gas of thickness
-$\Delta r/2$ under the domain and made the base pressure of the domain
+gas; the two lower ghost cells lie below the level.  A level at the center
+of a ghost cell, half a cell below the face on the \texttt{Mixed} grid, with
+the reservoir carried up to the face along its own hydrostatic isentrope,
+would put a slab of reservoir gas of thickness
+$\Delta r/2$ under the domain and make the base pressure of the domain
 $p_0[1-\Delta r/(2H_{\rm res})]$, a first-order error in $\Delta r$: MEASURED,
 the molecular lower layer of the LHS~1140\,b He/H\,$=1.8$ state sat 2.2 and
 1.15 percent low in density on 500 and 1000 cells, and the pressure gap
 between the interior at the level and the reservoir, $2.93/1.44/0.70$ per
 cent on 500/1000/2000 cells, is $0.114/0.067/0.038$ percent with the face at
 the level in that historical v1.00 comparison (boundary model v4). These
-measurements do not establish the current v1.10 result. The wind
+measurements do not establish the result of the current source. The wind
 quantities stay first order in $\Delta r$ with errors 1.6--1.9 times smaller;
 the remaining first-order error is likely the thermal layer at the contact,
 which the grid does not resolve (cell-1 temperature 800/695/604\,K against
@@ -540,8 +540,7 @@ $M^2H/L_v \ll 1$ with $L_v$ the length over which the velocity varies; a
 subsonic Mach number alone is not sufficient, and the incoming acoustic
 condition of a subsonic edge is not justified by this approximation, which
 is why the outer face is placed beyond the sonic point where a run can place
-it.  No other treatment of a subsonic face is implemented (decision
-2026-10-12): the escape models the code is compared with \citep{Salz2016,
+it.  No other treatment of a subsonic face is implemented: the escape models the code is compared with \citep{Salz2016,
 Caldiroli2021} put the face past the sonic point and state no incoming
 condition, and a relaxed characteristic condition would make $\dot M$ depend on
 an exterior pressure that none of them states.  Below Mach 1.1 the run
@@ -553,8 +552,8 @@ leave and the ghost is the gas the wind carries beyond the face, not a state
 at rest, and \eqref{eq:outflow_ghost} is outside its own validity condition.
 Past the ridge of the Roche potential it is also unbounded: $\Phi$ falls
 outward, the factor $\exp[-(\Phi_g-\Phi_N)/c^2]$ exceeds one, and the ghost
-becomes denser than cell $N$ without bound (MEASURED with the binary of
-before 2026-10-11: $1.7\times10^{6}$\,cm$^{-3}$ in cell $N$ against
+becomes denser than cell $N$ without bound (MEASURED with that ghost:
+$1.7\times10^{6}$\,cm$^{-3}$ in cell $N$ against
 $3.4\times10^{34}$ and $4.9\times10^{63}$ in the ghosts, WASP-121\,b at
 $12\,R_p$, step~0).  The ghost of a supersonic cell $N$ is therefore the
 steady isothermal wind through cell $N$ at $c^2=p_N/\rho_N$: $v_g$ is the
@@ -611,8 +610,8 @@ domain carried past L1 the potential in \eqref{eq:cold_ic} is its running
 maximum from the base outward: inside the ridge this is $\Phi_c$ itself, and
 past it the density is held at its value on the ridge (in practice the
 $10^{-8}$ floor) instead of rising as $\exp[+|\Delta\Phi|]$, which reached
-$5\times10^{43}$\,cm$^{-3}$ at $15\,R_p$ for HD\,209458\,b before
-2026-10-11 (update log stage~3 section~138).
+$5\times10^{43}$\,cm$^{-3}$ at $15\,R_p$ for HD\,209458\,b (update log
+stage~3 section~138).
 
 \paragraph{Transonic (\texttt{transonic}).}
 The steady isothermal-wind profile obtained from the algebraic Bernoulli
@@ -751,8 +750,8 @@ existed (\texttt{interdiff\_enth}, \texttt{carrier\_enth},
 \texttt{F}, the equations of the code that wrote it.  The two tokens of a
 continuation factor, \texttt{cond} and \texttt{interdiff\_enth}, carry a
 factor $s\ne1$ as \texttt{ES23.16E3} (\texttt{T} at $s = 1$), so two factors
-are two states.  A five-decimal (F7.5) token, written from 2026-09-29 until
-2026-10-01, stands for the interval $[v-5\times10^{-6}, v+5\times10^{-6}]$
+are two states.  A five-decimal (F7.5) token, which older state files carry,
+stands for the interval $[v-5\times10^{-6}, v+5\times10^{-6}]$
 and not for one factor: a requested factor inside it loads the state as a
 seed with its certification claim dropped (\texttt{legacy\_factor\_token}),
 and a factor outside it is a change of the equations under the rule of every
@@ -770,11 +769,10 @@ the model that wrote it, names the model this run solves, and says that the
 boundary is rebuilt from the physical column and this run's reservoir and
 that its ghost composition is solved to this model's own seed and fixed
 point, so the state's residual is not the residual it was written with.  A
-file written before the identity was recorded says so as well.  A state
-written before 2026-09-27 (boundary model v3 or older) is nevertheless
-refused, by the grid check and not by the boundary model: every cell center
-has moved since the face was put on the level (by half a cell on the
-\texttt{Mixed} grid), and the loader
+file written without the identity says so as well.  A state of boundary
+model v3 or older is nevertheless refused, by the grid check and not by the
+boundary model: its cell centers are not those of a grid whose first face is
+the level (by half a cell on the \texttt{Mixed} grid), and the loader
 compares the file's centers with the run's over the physical cells to
 $10^{-10}$ relative (\texttt{verify\_restart\_radii}, \texttt{load\_IC.f90});
 a non-finite center is a mismatch and is refused, not a match.  A state on

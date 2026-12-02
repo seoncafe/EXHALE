@@ -19,8 +19,10 @@
       !        third bodies resolved, in place of the Ham et al. (1970)
       !        room-temperature value Table 1 prints;
       !   R17  the measured two-body total of Boehringer & Arnold (1986)
-      !        less the radiative branch R23, plus the Table-1 Arrhenius
-      !        term;
+      !        less the radiative branch R23, taken as the rate of H2(v = 0)
+      !        and weighted by the v = 0 fraction, plus the reaction of
+      !        thermally populated H2(v = 1) (De Fazio et al. 2019), in
+      !        place of the Table-1 Arrhenius estimate;
       !   R19  the thermal rate of Esposito, Coppola & De Fazio (2015) in
       !        place of the room-temperature constant Table 1 prints;
       !   R20  not carried: its cited source bounds the channel far below
@@ -99,10 +101,11 @@
       !     that table within 3% at 500-5000 K and is 18% below it at
       !     10000 K, where the table's 2.33e-9 exceeds the Langevin value
       !     (rk_R19_HeHp_H).
-      !   * He+ + H2 below ~650 K: R17 now includes the measured
-      !     Boehringer & Arnold (1986) two-body term, subtracts the R23
-      !     radiative branch, and adds the Koskinen Arrhenius term. See R17
-      !     below and ../EXHALE_v1.00/md/Update_EXHALE_stage2.md section 11.
+      !   * He+ + H2: R17 is the v = 0 fraction of H2 times the measured
+      !     Boehringer & Arnold (1986) two-body total less the R23
+      !     radiative branch, plus the H2(v = 1) term of De Fazio et al.
+      !     (2019) at a thermal v = 1 population; the Koskinen Table-1
+      !     Arrhenius estimate is not used. See R17 below.
       !
       ! NOTE (Koskinen 2022 baseline): neutral H2 photodissociation through
       ! the Lyman-Werner bands is NOT part of their Table 1; their
@@ -462,8 +465,8 @@
       !     1.0001 at 3000 K, 1.0008 at 5000 K.  Two independent routes to
       !     the free energy of H2 -- an observed level ladder summed here, a
       !     calorimetric evaluation there -- agree to better than 0.1 %
-      !     wherever the Shomate table is valid.  This is the check that
-      !     identified the model ladder retired on 2026-09-06: it deviated
+      !     wherever the Shomate table is valid.  This check rules out a
+      !     model level ladder: one deviates
       !     the same way, 1.010 at 600 K rising to 1.101 at 5000 K, which is
       !     the ratio of the two partition functions and nothing else.  An
       !     assertion holds this agreement.
@@ -767,9 +770,9 @@
       integer :: i
       ! The table is built ONCE, serially, by h2_thermochemistry_init (the
       ! main program calls it before any parallel sweep; a test driver that
-      ! uses this function calls it first). A lazy build here was removed on
-      ! 2026-09-13: the readiness flag was read outside the
-      ! critical region that built the table, which is a data race for any
+      ! uses this function calls it first). There is no lazy build here:
+      ! its readiness flag would be read outside the
+      ! critical region that builds the table, which is a data race for any
       ! caller that reaches this function concurrently before the build.
       if (.not. keq_table_ready) then
          write(*,*) '(mol_rates) ERROR: keq_H_H_to_H2 called before'//   &
@@ -795,29 +798,31 @@
       end function
 
       ! R17: He+ + H2 -> H+ + H + He
-      !      (measured two-body total: Boehringer & Arnold 1986;
-      !       rising branch: the Moses & Bass 2000 ESTIMATE -- see below)
+      !      k(R17) = (1 - x) [ k2(T) - k(R23) ]  +  x (1 - x) k_v1(T)
+      !      k2: measured two-body total, H2 at thermal rotation and v = 0
+      !          (Boehringer & Arnold 1986); k_v1: H2(v = 1, j = 0)
+      !          (De Fazio, Aguado & Petrongolo 2019); x = exp(-theta_1/T):
+      !          1 - x and f_v1 = x (1 - x) are the fractions of H2 in
+      !          v = 0 and v = 1.  v >= 2 is omitted (validity (c)).
       !
-      ! THE DISSOCIATIVE CHARGE TRANSFER, AND IT HAS TWO MECHANISMS.  The
-      ! Koskinen Table-1 entry for it, 1e-9 exp(-5700/T) (Moses & Bass 2000),
-      ! is an Arrhenius form with a 0.49 eV barrier taken from a model of
-      ! SATURN's ionosphere (Moses, J. I. & Bass, S. F. 2000, J. Geophys.
-      ! Res. 105, 7013; bibliographic record READ through ADS, the paper
-      ! itself not obtained), and BY ITSELF it is
-      ! wrong at every temperature a molecular base layer reaches: it gives
-      ! 5.6e-18 at 300 K where the reaction has been measured three times at
-      ! ~1.1e-13, and 6.5e-16 at 400 K against a measured ~1.35e-13.  The
-      ! reason the measurements do not switch off is stated by the
-      ! experimenters: the reactants and products do not correlate
-      ! adiabatically (Mahan 1971), and what carries the reaction at thermal
-      ! energy is TUNNELLING through a small barrier out of a long-lived
-      ! He+-H2 complex (Preston et al. 1978; Boehringer & Arnold 1986,
-      ! Discussion).  That channel has a weak, slightly NEGATIVE temperature
-      ! dependence.  Over the barrier, above ~400 K, an Arrhenius branch
-      ! takes over.  The two are different mechanisms of one reaction and
-      ! they ADD.
+      ! THE DISSOCIATIVE CHARGE TRANSFER.  At thermal energy the reaction
+      ! of ground-state H2 is slow: the reactants and products do not
+      ! correlate adiabatically (Mahan 1971), and what carries it is
+      ! tunnelling through a small barrier out of a long-lived He+-H2
+      ! complex (Preston et al. 1978; Boehringer & Arnold 1986,
+      ! Discussion), with a weak, slightly NEGATIVE temperature dependence.
+      ! The barrier sits at the conical intersection between the reactant
+      ! surface and the repulsive He + H2+(A 2Sigma_u+) surface; De Fazio
+      ! et al. (2019) relate the vibrational enhancement to "the HeH2+
+      ! (A 2A') early potential barrier of 1.34 eV and the v0 = 1 density
+      ! maximum at 1.73 a0 (Figure 2), close to the NACME maximum".  One
+      ! quantum of H2 vibration raises the rate by two orders of magnitude,
+      ! so the thermal coefficient is a sum over the H2 vibrational
+      ! population.  The two terms carried here are v = 0 (measured) and
+      ! v = 1 (computed).
       !
-      ! WHAT IS MEASURED, read from the published papers in references/:
+      ! v = 0, WHAT IS MEASURED, read from the published papers in
+      ! references/:
       !
       !   Boehringer, H. & Arnold, F. 1986, J. Chem. Phys. 84, 1459
       !     (Bohringer_1986JCP_84_1459.pdf), selected-ion drift tube,
@@ -834,19 +839,19 @@
       !     their Table I:
       !         330 K   k = (1.1 +/- 0.1)e-13,  K = (4.4 +/- 2.0)e-31
       !          78 K   k = (1.5 +/- 0.15)e-13, K = (1.8 +/- 0.4)e-30
-      !     Their Fig. 3, whose title IS this reaction, carries the curve
-      !     above 330 K as an EFFECTIVE temperature from their earlier
-      !     elevated-ion-energy data: READ from it, ~1.45e-13 at 100 K, a
-      !     minimum ~1.05e-13 at 300 K, ~1.35e-13 at 400 K, ~2.0e-13 at
-      !     500 K, ~2.5e-13 at 600 K and ~3.0e-13 at 700 K.
+      !     Their Fig. 3 carries the curve above 330 K as an EFFECTIVE
+      !     temperature, "our earlier measurements at higher ion energies
+      !     (converted to an effective temperature T_eff)": READ from it,
+      !     ~1.45e-13 at 100 K, a minimum ~1.05e-13 at 300 K, ~1.35e-13 at
+      !     400 K, ~2.0e-13 at 500 K, ~2.5e-13 at 600 K and ~3.0e-13 at
+      !     700 K.  Those points raise the ion kinetic energy in a drift
+      !     field with the H2 at room temperature, so they measure the
+      !     collision-energy dependence of the v = 0 channel and not a
+      !     vibrational population.
       !
       !   Schauer et al. 1989 (see the retired-R20 block) extend the same
       !     reaction to 15-40 K, 3.0e-14 to 4.9e-14, and their Fig. 3 is
       !     where the two papers above were first seen together.
-      !
-      ! THE FORM USED, and why it is a sum and not a choice:
-      !
-      !     k(R17) = [ k2(T) - k(R23) ]  +  1e-9 exp(-5700/T)
       !
       ! The first bracket is the measured two-body TOTAL of He+ + H2 less
       ! the radiative branch this network carries separately as R23, so the
@@ -856,29 +861,89 @@
       ! percent of the total to this dissociative channel, and Boehringer &
       ! Arnold decline to fix the branching more tightly than that, so
       ! "total less the radiative branch" is the assignment the measurements
-      ! support.)  The second term is the Koskinen Table-1 Arrhenius, kept
-      ! because it is the over-barrier branch and it is what the data above
-      ! 400 K show.
+      ! support.)  The measurements end at 408 K, where f_v1 = 4.2e-7: the
+      ! cold experiment averages over rotation with a negligible excited
+      ! vibrational population, so the bracket is the rate of H2(v = 0),
+      ! and it is applied to the v = 0 molecules only, through the weight
+      ! 1 - x (0.78 at 3900 K).  The v = 1 term then counts nothing twice.
       !
-      ! The comparison with Johnsen et al. (1980) Fig. 3 is in
-      ! ../EXHALE_v1.00/md/lhs1140b_stationary_L7f_20260915.md sec. 3.3;
-      ! the summed coefficient lies within a factor two over 300-700 K.
+      ! v = 1, COMPUTED.  De Fazio, D., Aguado, A. & Petrongolo, C. 2019,
+      ! Frontiers in Chemistry 7, 249 (doi:10.3389/fchem.2019.00249):
+      ! non-adiabatic time-dependent wavepacket dynamics on the two coupled
+      ! diabatic surfaces of Aguado et al. (1993), the reaction flux taken
+      ! on the dissociative (2) 2B2 state, i.e. the products He + H + H+ of
+      ! this reaction, for H2(v0 = 0, 1; j0 = 0) up to 3 eV.  Their Table 4,
+      ! "Rate constants k0 and k1 /cm3 s-1", columns k0/1e-14 and k1/1e-12:
+      !     T [K]      50    100   200   300   500   1000  2000
+      !     k1/1e-12  1.12  1.71  1.99  1.98  1.81  1.53  1.39
+      ! "Their accuracy is ~2%": the numerical convergence of the
+      ! calculation, not a physical uncertainty of the rate.  Only the
+      ! dissociative flux is computed, so the whole of k1 is this channel;
+      ! the non-dissociative He + H2+(X) and the HeH+ channels are not on
+      ! these two surfaces.  No rotational average is published: k1 is for
+      ! j0 = 0 only.  "Test calculations for H2 at j0 = 1 show that the
+      ! probabilities can be enhanced by a factor of ~1/3" (abstract) is a
+      ! comparison of probabilities and does not give a thermally averaged
+      ! v = 1 rate, so the rotational dependence of k_v1 is an uncertainty
+      ! of unknown size.  k_v1 is the table interpolated linearly in ln T
+      ! and held at its end values outside 50-2000 K.
       !
-      ! VALIDITY RANGE, and what is extrapolation.  The measured bracket is
-      ! 18-408 K (Boehringer & Arnold) and 78-330 K (Johnsen et al.); above
-      ! 408 K it is carried up with its own weak exponent, which is mild
-      ! (a factor 0.82 from 300 K to 1800 K) and, above ~625 K where the
-      ! Arrhenius branch passes it, no longer controls the rate.  Above
-      ! ~700 K NOTHING is measured, and the Arrhenius branch then decides the
-      ! rate over the whole hot part of a molecular layer while being an
-      ! extrapolation of a fit whose own support is effective-temperature
-      ! drift data below 700 K.  That is a MODEL UNCERTAINTY of this network
-      ! and not an established rate: a result that depends on the He+ + H2
-      ! destruction of H2 above 700 K inherits it.  Carried as published
-      ! because no measurement exists to put in its place.  Below 80 K the measured rate stops
-      ! rising and k2 < 2e-13 is an upper limit; this form gives 2.1e-13 at
-      ! 18 K, i.e. it sits at that limit, and no molecular layer of this
-      ! code is that cold.
+      ! 1 - x and f_v1 = x (1 - x), x = exp(-theta_1/T), are the v = 0 and
+      ! v = 1 fractions of a harmonic vibrational ladder whose spacing is
+      ! the observed v = 1 term energy, theta_1 = e_vib_v1_eV/k_B =
+      ! 5987.0 K (4161.17 cm^-1; Roueff et al. 2019, the ladder of
+      ! h2_vibrational_relaxation).  The anharmonic v = 2 (11635 K, not
+      ! 2 theta_1) and the smaller rotational constant of v = 1 change them
+      ! by a few percent; neither is carried.
+      !
+      ! THE ARRHENIUS FORM 1e-9 exp(-5700/T) OF KOSKINEN et al. (2022)
+      ! TABLE 1 R17 IS NOT USED.  Its source, Moses & Bass (2000, J.
+      ! Geophys. Res. 105, 7013; references/Moses_2000JGR_105_7013.pdf),
+      ! Table A2 R596, prints it with the credit "Estimate, see text"; the
+      ! paper gives no derivation for it, no temperature range and no H2
+      ! vibrational state (the only 5700 K in its text is one trial fit,
+      ! 2e-9 exp(-5700/T), of a different reaction, H+ + H2(v >= 4) ->
+      ! H2+ + H, their Fig. 7).  At 2800-3900 K it gives 1.3-2.3e-10, 670
+      ! to 840 times this form and above every published value
+      ! for the reaction: the 3e-14 of Garcia Munoz (2025, Table A.7), the
+      ! 8.8e-14 of Yelle (2004, Table 1 R10b), the measured 1.1e-13 at 300 K,
+      ! and the computed state-specific k1 ~ 1.4e-12 of H2(v = 1) itself.
+      !
+      ! VALIDITY RANGE, and what is approximation or extrapolation:
+      !  (a) v = 0.  The power law is fitted over ~80-408 K within the
+      !      18-408 K experiment of Boehringer & Arnold (it no longer rises
+      !      below 80 K), and Johnsen et al. measure 78-330 K; above 408 K
+      !      it is carried with its own exponent (a factor 6^-0.24 = 0.65
+      !      from 300 K to 1800 K).  The effective-temperature points of
+      !      Johnsen et al. Fig. 3 rise above the v = 0 term, by 1.4 at
+      !      400 K, 2.2 at 500 K and 3.6 at 700 K: the collision-energy
+      !      dependence above ~0.05 eV that they show is not in the bracket,
+      !      which may understate the v = 0 rate there.
+      !  (b) The vibrational populations are those of LTE at the gas
+      !      temperature, an ASSUMPTION whose error can have either sign.
+      !      In the low-density wind the v = 1 population can fall below
+      !      thermal (radiative decay faster than collisional excitation,
+      !      see h2_vibrational_relaxation) or rise above it (radiative
+      !      and Lyman-Werner pumping, H2 formed into excited levels,
+      !      transport of excited molecules from hotter gas).  Non-LTE
+      !      vibrational populations are not treated.
+      !  (c) v >= 2 not included: 4.6 percent of the H2 at 3900 K on this
+      !      ladder (x^2), and no published state-specific rate for v >= 2.
+      !      Because f_v1 = x (1 - x) peaks at x = 1/2 (8637 K), the
+      !      coefficient rises monotonically from its minimum near 990 K to
+      !      a maximum near 8120 K and falls above it; H2 does not survive
+      !      at those temperatures.
+      !  (d) k_v1 held at its 2000 K value above 2000 K, an extrapolation.
+      !  (e) 3e-14 to 1e-12 cm^3 s^-1 is a sensitivity range for the
+      !      2800-3900 K layer inferred from unlike data (a 15-40 K value
+      !      carried flat, Garcia Munoz 2025 Table A.7, up to the order of
+      !      the computed H2(v = 1) state-specific rate), not a measured
+      !      bound; this form gives 1.9e-13 at 2800 K and 2.8e-13 at
+      !      3900 K, inside it, and a result depending on He+ + H2 above
+      !      ~700 K inherits that range as a model uncertainty.
+      !  (f) Below 80 K the measured rate stops rising and k2 < 2e-13 is an
+      !      upper limit; this form gives 2.1e-13 at 18 K, i.e. it sits at
+      !      that limit, and no molecular layer of this code is that cold.
       !
       ! THE THREE-BODY CHANNEL IS NOT CARRIED, AND THE OMISSION IS GUARDED
       ! CELL BY CELL RATHER THAN ARGUED FROM A REPRESENTATIVE DENSITY.  Both
@@ -890,19 +955,27 @@
       ! that ratio is formed here whenever the caller supplies the density,
       ! and the first cell above THREE_BODY_WARN_RATIO is reported with a
       ! warning rather than passing silently.
-      !
-      ! Garcia Munoz (2025) Table A.7 gives this channel as 3e-14 and
-      ! T-independent, which is the Schauer et al. 15-40 K value carried
-      ! flat; it is below both drift-tube measurements at every temperature
-      ! above 40 K.
       double precision function rk_R17_Hep_H2_diss(T, n_M) result(k)
+      ! The observed H2 v = 1 term energy, from the module that owns the
+      ! ladder.  Used here and not at module scope so that this module does
+      ! not export it.
+      use h2_vibrational_relaxation, only: e_vib_v1_eV
       real*8, intent(in) :: T
       ! Third-body density of the cell [cm^-3], supplied by the callers that
       ! have it.  It changes no rate: it is read only by the domain guard
       ! below, which is why it is optional and why a diagnostic caller that
       ! has no density may leave it out.
       real*8, intent(in), optional :: n_M
+      ! De Fazio et al. (2019) Table 4: temperature [K] and k1 [cm^3 s^-1]
+      ! of H2(v = 1, j = 0).
+      integer, parameter :: n_k1 = 7
+      real*8, parameter :: t_k1(n_k1) = (/ 50.0d0, 100.0d0, 200.0d0,      &
+           300.0d0, 500.0d0, 1000.0d0, 2000.0d0 /)
+      real*8, parameter :: k1_h2v1(n_k1) = (/ 1.12d-12, 1.71d-12,         &
+           1.99d-12, 1.98d-12, 1.81d-12, 1.53d-12, 1.39d-12 /)
       real*8 :: k_two_body_total, k_tunnelling, ratio
+      real*8 :: x_v1, f_v1, k_v1, ln_t_k1, w_k1
+      integer :: i_k1
       ! The measured two-body total of He+ + H2 (Boehringer & Arnold 1986).
       k_two_body_total = 1.1d-13*(300.0d0/T)**0.24d0
       ! Less the radiative branch the network carries as R23, so that the
@@ -912,7 +985,20 @@
       ! there so that a future change of R23 fails loudly in the comparison
       ! above rather than quietly as a negative rate.
       k_tunnelling = max(k_two_body_total - rk_R23_H2_Hep_cx(), 0.0d0)
-      k = k_tunnelling + 1.0d-9*exp(-5700.0d0/T)
+      ! The H2(v = 1) term: Boltzmann fraction times the state-specific
+      ! rate, interpolated linearly in ln T and held outside the table.
+      ! The v = 0 term is the bracket above times the v = 0 fraction 1 - x.
+      x_v1 = exp(-e_vib_v1_eV/(kb_eV*T))
+      f_v1 = x_v1*(1.0d0 - x_v1)
+      ln_t_k1 = log(min(max(T, t_k1(1)), t_k1(n_k1)))
+      i_k1 = 1
+      do while (i_k1 .lt. n_k1 - 1 .and. ln_t_k1 .gt. log(t_k1(i_k1+1)))
+         i_k1 = i_k1 + 1
+      enddo
+      w_k1 = (ln_t_k1 - log(t_k1(i_k1)))                                  &
+           /(log(t_k1(i_k1+1)) - log(t_k1(i_k1)))
+      k_v1 = k1_h2v1(i_k1) + w_k1*(k1_h2v1(i_k1+1) - k1_h2v1(i_k1))
+      k = (1.0d0 - x_v1)*k_tunnelling + f_v1*k_v1
       ! THE DOMAIN GUARD, in this cell's own n and T.
       if (present(n_M)) then
          ratio = 1.6d-30*(100.0d0/T)**1.27d0*n_M/max(k, 1.0d-300)
@@ -1073,7 +1159,7 @@
       ! mol_heh_rows, with Garcia Munoz (2025) branching. His proposed
       ! reaction (14), H+ + He -> HeH+ + hv, is not carried: the stated
       ! 1e-18 cm^3 s^-1 was an estimate from a level count, not a
-      ! measurement. Its former-profile effect is in the same record,
+      ! measurement. The effect of carrying it on a profile is in the same record,
       ! section 3.4; that experiment does not bound the physical channel.
       !
       ! A computed rate exists and is not used here: Courtney et al.

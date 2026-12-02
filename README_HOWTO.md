@@ -1081,6 +1081,16 @@ band uses the incident flux with no H I resonance scattering so it is an upper
 bound, and the Damkohler and diffusive-time columns of `Oxygen_chemistry.txt`
 say where the answer is chemistry and where it is transport. Default off.
 
+`Composition relaxation: 0.5` sets the weight w of the whole composition
+returned to the wind (0 < w <= 1, default 1). A weight below 1 requires the
+stationary molecular carrier alternation: `Solver: Newton`,
+`Molecular chemistry: True`, `Molecular carrier transport: True`,
+`Composition update holds: energy` and `Coupled carrier solve: False`.
+A half step suppresses an alternating mode of gain -1.
+Positive contracting modes converge more slowly to the same steady state.
+Use `Composition relaxation: 0.5 when oscillating` to damp a reversal of comparable
+corrections for a transported species. The same weight applies to the next three updates.
+
 **A coupled steady solve on a molecular layer must carry the H2 row.**
 
 ```

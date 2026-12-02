@@ -79,7 +79,7 @@
 !  * The lower atmosphere is taken to be black at these wavelengths and
 !    radiates B_nu(T_rad). H2-H2 and H2-He collision-induced absorption
 !    supports that reservoir assumption; it is not a local coolant in this
-!    domain. Its former pressure-depth comparison is in
+!    domain. Its pressure-depth comparison is in
 !    ../EXHALE_v1.00/md/Update_EXHALE_stage1.md section 110.
 !  * The incident field is not attenuated by the intervening molecular column
 !    of the domain itself, in the same approximation `Base IR field` makes for

@@ -118,8 +118,8 @@
 	! EXHALE_ADV_COLUMN_EXCLUDE_UNROOTED=1: the cells whose cell-by-cell
 	! energy step found no admissible root in the marching sweep are fixed
 	! values of the column solve (at the run's own temperature, written
-	! adv_failed) instead of unknowns of it, which is how the column was
-	! built until 2026-10-01 (energy_column_newton says why they are
+	! adv_failed) instead of unknowns of it, an option of the
+	! column solve (energy_column_newton says why they are
 	! unknowns by default).
 	integer, save :: adv_column_floor_it = 0
 	logical, save :: adv_column_exclude_unrooted = .false.
@@ -2289,7 +2289,7 @@
 	! of s, so 1e2*epsilon(s) is the level at which the equation is an
 	! identity in double precision. MEASURED on the three cells of the
 	! LHS 1140 b 45 Rp wind that reached this branch under the upwind step
-	! (before 2026-09-27): |R|/s = 1.5e-17, 2.8e-17 and 5.2e-17.
+	! (the upwind step): |R|/s = 1.5e-17, 2.8e-17 and 5.2e-17.
 	!
 	! WHY IT MATTERS MORE THAN ONE CELL. The corrected temperature of a cell
 	! is the history of the cells above it, so a discarded root is not a

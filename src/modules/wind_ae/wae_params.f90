@@ -7,7 +7,7 @@
 
       ! Physical constants. Wind-AE's defs.h carries older values; EXHALE
       ! uses the current CODATA ones so that the IC it hands over is built
-      ! on the same constants as the rest of the code (2026-08-19).
+      ! on the same constants as the rest of the code.
       ! Original defs.h values, kept here for comparison against the C/Python
       ! oracle: G = 6.67259d-8, K = 1.380658d-16, MH = 1.6733d-24.
       real*8, parameter :: wae_G  = 6.67430d-8      ! CODATA 2018

@@ -124,8 +124,8 @@
       ! compares false against everything -- is inadmissible too. An
       ! infinity is not a thermodynamic state either, and it compares TRUE
       ! against zero, so every conserved component must also be finite.
-      ! Until 2026-09-29 the test accepted +Inf density and energy (code
-      ! audit of 2026-09-29, md/CODE_AUDIT_20260929.md F2).
+      ! A test that accepted +Inf density and energy would pass an overflowed
+      ! state (code audit md/CODE_AUDIT_20260929.md F2).
       !
       ! NO ARITHMETIC HERE CAN OVERFLOW. The sign of rho e = E - (rho v)^2 /
       ! (2 rho) is the sign of 2 rho E - (rho v)^2 for rho > 0, and that is
