@@ -1579,13 +1579,11 @@ How the band emission leaves the column is `--column-band-transfer`:
   solve that does not settle raises. Use it where `cooling_to_space` is
   refused at its 1 K bound (LHS 1140 b at deep He/H 0.1).
 
-`--top-pressure-passes` (default 6) caps the re-pinned Photochem solves of
-the model top. Their required agreement (1e-5) does not change. At low deep
-He/H on LHS 1140 b (1.5, 1.2), the pinning on the warmed column converges by
-alternating passes and needs 7-11 of them. Once two successive moves of the top have opposite signs the top is
-pinned at the mean of the two positions (`steady_state_at_stated_model_top`,
-the `(top averaged)` lines of the adapter log): the same fixed point and the
-same test. `--climate-t-deep-guess` (default 400 K) is only the start of the
+`--top-pressure-passes` (default 8) caps the re-converged Photochem solves
+that move the top face of the chemistry grid to the matching level, by
+H ln(p_face/p_match) with the step halved after a change of sign
+(`steady_state_with_top_face_at_match`); the agreement they must reach,
+1e-3 in ln p, does not change with it. `--climate-t-deep-guess` (default 400 K) is only the start of the
 bracket of the climate's deep-temperature fixed point (the deep composition in
 chemical equilibrium at the deep temperature);
 the bracket is extended outward from it, so the root does not depend on it

@@ -24,8 +24,8 @@ for bit.
 
 ## This branch: v1.20
 
-This is EXHALE v1.20 (git branch `v1.20`). It has the physics, inputs and
-outputs of v1.10 and computes a physical-time march faster: the
+This is EXHALE v1.20 (git branch `v1.20`). It has the physics and
+outputs of v1.10, the inputs of v1.10 plus one key (below), and computes a physical-time march faster: the
 cell-independent spectral integrands of the stellar field are tabulated once
 on the photon grid; within one coupled source step the density-free spectral
 integrals of a cell are reused from pass to pass while every spectral weight
@@ -33,7 +33,13 @@ stays within a factor 1 + 1e-9 of the current one; a molecular cell is solved
 on its free fractions only; the carrier chemistry Jacobian is formed by
 forward-mode differentiation; and more cell loops run in parallel. None of
 these adds an input key or an output file; the run log ends with the counts
-of the spectral reuse. Section 1 of the user manual lists these algorithms
+of the spectral reuse. The added input key,
+`Composition extrapolation: none|secant|anderson <m>`
+(m = 1, 2 or 3; default `none`), starts each pass of the stationary
+molecular carrier alternation from the relaxed composition extrapolated by a
+secant step of the last two passes or by Anderson mixing of the last m + 1
+passes; the stationary equations and their certification are unchanged.
+Section 1 of the user manual lists these algorithms
 and what this branch shares with v1.10 beyond v1.00 (items P1-P9). Numbers
 quoted in the inherited text are v1.00 measurements unless a sentence says
 otherwise.
@@ -172,6 +178,7 @@ The full tree, with the third-party codes fetched on demand:
 | Question | Document |
 |---|---|
 | How do I do X (exact lines, commands, expected output)? | [`README_HOWTO.md`](README_HOWTO.md) |
+| How do the EXHALE versions differ? | [`README_versions.md`](README_versions.md) |
 | What does each input key, output column and option mean? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) (section 1: the v1.20 tree) |
 | Which equations and algorithms does the code apply? | [`docs/EXHALE_physics_and_algorithms.pdf`](docs/EXHALE_physics_and_algorithms.pdf), sources in `docs/physics_overview/` |
 | What do the numbered example configurations add? | [`examples/README.md` (v1.00)](https://github.com/seoncafe/EXHALE/blob/v1.00/examples/README.md) |
@@ -256,4 +263,4 @@ and [`docs/stationary_vs_marching_lhs1140b.pdf`](docs/stationary_vs_marching_lhs
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 18:39 KST
+Last updated: 2026-12-02 20:13 KST

@@ -1651,7 +1651,7 @@ def main():
                     default=TOP_PRESSURE_PASSES,
                     help='largest number of re-pinned solves of the model top'
                          ' (default %d); the agreement they must reach,'
-                         ' TOP_PRESSURE_TOL, is not changed by it. A grid whose'
+                         ' TOP_FACE_TOL (1e-3 in ln p), is not changed by it. A grid whose'
                          ' top converges by alternating passes needs more of'
                          ' them' % TOP_PRESSURE_PASSES)
     ap.add_argument('--column-energy-tolerance', type=float,
