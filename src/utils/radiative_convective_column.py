@@ -18,7 +18,7 @@ the absorbed stellar flux against the outgoing longwave flux.
 temperature of the solution and not a number chosen here.
 
 With an eddy coefficient (`eddy_kzz`; photochem_to_lower_profile.py
---eddy-heat-transport on; off is the default since 2026-10-10) that isotherm is replaced by the
+--eddy-heat-transport on; off by default) that isotherm is replaced by the
 solution of the stratosphere's steady energy balance with clima's own
 radiative transfer, molecular conduction and the eddy heat flux rho c_p K_zz
 (dT/dz + g/c_p) of the K_zz that mixes the chemistry
@@ -49,9 +49,9 @@ of hydrogen atmospheres (Moses et al. 2011, ApJ 737, 15, section 3.1); at
 20 bar on the solar vector NH3 holds 0.9993 of the nitrogen at 600 K and
 0.66 at 900 K, and the CO share of the carbon at 1500 K is 0.45 on the
 solar vector and 0.98 at He/H 5 (Photochem's equilibrium, MEASURED
-2026-10-29).  The prescribed
-partition used before 2026-10-29 (O in H2O, C in CH4, N in N2) and its
-1000 K refusal were therefore not an equilibrium statement and are gone
+2026-10-29).  A prescribed
+partition (O in H2O, C in CH4, N in N2) with a
+1000 K refusal is therefore not an equilibrium statement and is not used
 (md/climate_deep_temperature_codex_20261029.md;
 md/climate_equilibrium_deep_composition_20261029.md; update log stage 3
 section 162).
@@ -422,7 +422,7 @@ def solve_radiative_convective_column(workdir, flux_file, mp_g, rp_cm,
     the eddy heat flux of that K_zz (`stratosphere_energy_balance`, with
     `radius_cm(p_bar, T, m_g)` the hydrostatic radius and `p_anchor_dyn` the
     level with no non-radiative flux through it, the matching level); None
-    keeps clima's isotherm (the column before 2026-10-10).
+    keeps clima's isotherm.
 
     `zenith_u` (cosines, one per zenith angle of the settings file) and
     `photon_scale_factor` replace clima's own stellar geometry, a diurnal
@@ -654,8 +654,8 @@ def stratosphere_energy_balance_of_held_troposphere(c, kzz, radius_cm, planet_ma
     heat flux enters (clima 0.9: its Python interface takes no heating
     profile; the eddy heat diffusion of clima's time-dependent `Climate`
     model is the mixing-length convective one and is not exposed).  The eddy
-    coefficient that mixes the chemistry also carries heat (user decision
-    2026-10-10), so the reference climate is solved here with it.
+    coefficient that mixes the chemistry also carries heat, so the reference
+    climate is solved here with it.
 
     EQUATION.  In s = -ln p, downward-positive fluxes, the discrete balance of
     conducted_heat_column_balance (`balance_terms`, total form) with the face

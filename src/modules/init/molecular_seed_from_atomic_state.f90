@@ -619,8 +619,8 @@
       ! THE CHARGE, which 2 H -> H2 also conserves, and conserves exactly:
       ! the transfer writes only H I and H2, both of charge zero
       ! (bsp_charge), so the positive charge density of every cell has to
-      ! come back as it went in. It was computed before and after (nchg0,
-      ! nchg1) and, until 2026-09-23, never compared.
+      ! come back as it went in. It is computed before and after (nchg0,
+      ! nchg1) and compared.
       !
       ! Compared cell by cell, and not as a relative change, because a cell
       ! with no ion carries no charge and a ratio is not defined there. The

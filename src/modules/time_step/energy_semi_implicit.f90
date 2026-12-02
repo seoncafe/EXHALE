@@ -141,9 +141,9 @@ module energy_semi_implicit
    !   ladder cannot exceed the dissociation energy, D0/k = 5.20e4 K, so
    !   against the (3/2) T of the translational term the molecular term is at
    !   most x2 D0/k/(1.5 T) of the internal energy, with x2 = n(H2)/(n_tot +
-   !   n_e). At 7e4 K and x2 = 4e-4, the LHS 1140 b cells that used to be
-   !   refused here, that bound is 1.9e-4. A ceiling selected by the boolean
-   !   n(H2) > 0 refused the whole step for a term of that size; what has to
+   !   n_e). At 7e4 K and x2 = 4e-4, in the LHS 1140 b cells such a
+   !   ceiling would refuse, that bound is 1.9e-4. A ceiling selected by the boolean
+   !   n(H2) > 0 would refuse the whole step for a term of that size; what has to
    !   remove H2 from a cell the wind has heated past the table is the
    !   chemistry, not the temperature bracket.
    real*8, parameter :: T_ceiling_K = 1.0d7

@@ -14,7 +14,7 @@ pair that forms $\Delta V_j$ in \eqref{eq:geom}, the same pair the
 gravitational source differences, and the same width the column integrals
 $n_j\,\Delta r_j$ and the cell optical depths use.
 
-Three grid types are available, and since 2026-09-27 every one of them
+Three grid types are available, and every one of them
 places the first face exactly on the base level, $r_{\rm edg}(0) = 1$, so
 that the reservoir stated there is the state of that face
 (Sec.~\ref{sec:bcic:base}); the two lower ghost cells lie below the level.
@@ -48,11 +48,10 @@ multiplies every width by one factor and so keeps the smoothed shape.  For
 all three types the first ghost center is then restated as the mirror of the
 first cell center, $r_0 = 2 - r_1$, which moves it by rounding only and makes
 the first face exactly $1.0$; the run stops if that face is not 1 or if a
-ghost cell reaches $r \le 0$.  Until 2026-09-27 the level was a ghost
-\emph{center} ($r_0 = 1$ on the \texttt{Mixed} grid, $r_{1-N_g} = 1$ on the
-other two), so every cell center has since moved (by half a cell on the
-\texttt{Mixed} grid, by one and a half on the other two) and a state
-written before then does not load on the present grid
+ghost cell reaches $r \le 0$.  A state written on a grid whose level is a
+ghost \emph{center} ($r_0 = 1$ on the \texttt{Mixed} grid, $r_{1-N_g} = 1$ on
+the other two) has its cell centers half a cell (\texttt{Mixed}) or one and a
+half cells (the other two) away from these and does not load
 (Sec.~\ref{sec:bcic:restart}).
 The requirement behind $\Delta r_{\rm base}$ is that the pressure scale
 height $H = k_BT/(\bar m g)$, with $\bar m = \rho/n_{\rm tot}$ the mean
@@ -157,28 +156,28 @@ third-order WENO reconstruction \emph{with} those weights and not the
 energy-stable ESWENO scheme of the same paper, whose extra dissipation flux
 (their Eq.~48) is not computed here.  And the floor is their prescription
 (their Eq.~65, $\epsilon = \max(\|u_0^2\|, \|(u_{0,\xi})^2\|)\,\Delta\xi^2$)
-read with the local amplitude of the stencil and the local cell width.  Until
-2026-10-09 the primitive floor was $\epsilon = \Delta r_j^2$, which has the
-$h^2$ scaling but not the solution scale: its face values were not invariant
+read with the local amplitude of the stencil and the local cell width.  The
+floor $\epsilon = \Delta r_j^2$ alone has the
+$h^2$ scaling but not the solution scale: its face values are not invariant
 under a rescaling $W\to cW$ (relative departure $2\times10^{-4}$ to
 $6\times10^{-3}$ on smooth and stored LHS~1140~b states, against
 $\le 4\times10^{-16}$ with the present floor), and in the outer domain, where
 $\rho$ and $p$ are $10^{-10}$ in code units against $\Delta r_j^2$ of
-$10^{-2}$ to $0.2$, it made the weights linear, so a jump there was
+$10^{-2}$ to $0.2$, it makes the weights linear, so a jump there is
 reconstructed with an overshoot of $1/6$ of the jump and a negative face that
-only the positivity limiter repaired (MEASURED, the suite
+only the positivity limiter repairs (MEASURED, the suite
 \texttt{src/tests/weno3\_primitive\_floor}).  Both floors keep the third order
 of the face values on smooth data (rate 3.00--3.01).  With the local floor the
-marching regression case \texttt{wasp\_full} no longer reached the old
-marching stop, a cell-centered spread $du<10^{-3}$ of $\rho_j v_j r_j^2$; that
-was a property of the stop and not of the floor: a certified stationary state
+marching regression case \texttt{wasp\_full} does not reach a cell-centered
+spread $du<10^{-3}$ of $\rho_j v_j r_j^2$; that is a property of such a stop
+and not of the floor: a certified stationary state
 of the same case has a face mass-flux spread of $5.3\times10^{-13}$ and a
 cell-centered $du$ of $3.6\times10^{-3}$ on 500 cells ($1.7\times10^{-3}$ on
-1000), set by the two cells next to the outer ghost, and the domain-scale
-floor tried meanwhile has a stationary $du$ of $1.8\times10^{-3}$ as well
+1000), set by the two cells next to the outer ghost, and a domain-scale
+floor has a stationary $du$ of $1.8\times10^{-3}$ as well
 (\texttt{md/weno3\_local\_floor\_marching\_stall\_diagnosis\_20261009.md}).
-The marching stop now reads the face mass flux and the change of the state
-(Sec.~\ref{sec:numerics:du}; update log stage~3 sections~125 and~127).
+The marching stop therefore reads the face mass flux and the change of the state
+(Sec.~\ref{sec:numerics:du}).
 \emph{With \texttt{Well balanced: True} the pressure face values are second
 order} (rate 1.99--2.06 on a heated and on a hydrostatic profile, for every
 floor tested): the reconstruction of the departure from each cell's own
@@ -387,8 +386,8 @@ the damping of the odd-even ($2\Delta r$) velocity mode at precisely the faces
 that mode lives on; measured on the LHS 1140 b low-XUV base it turned a solve
 unmodified Roe completes into a nearly pure odd-even mode. Rieper's premise,
 that the local and the global Mach number are comparable, does not hold on a
-column running from $M\sim10^{-8}$ at the base to $10^{-2}$ at the top
-(item L25, 2026-09-17).  The single index
+column running from $M\sim10^{-8}$ at the base to $10^{-2}$ at the top.
+The single index
 $\bar\gamma$ is the arithmetic mean of the two face gammas, exact wherever
 the two sides agree; a run whose caloric equation of state makes the index
 vary across the front, that is molecular chemistry with the ladder heat
@@ -446,8 +445,8 @@ cell are already first order, in which case no flux choice repairs it and the
 caller halves the time step.  Replacing one face rather than all of them is
 the flux correction of \citet{Hu2013}.  The stored face fluxes are written
 back after the repair. During PLM--WENO3 continuation, the pressure
-contributions receive their reconstruction weights once; a previously
-blended face pressure is not weighted a second time. This preserves the
+contributions receive their reconstruction weights once; a face pressure
+already blended is not weighted a second time. This preserves the
 same pressure/source pairing as the unrepaired update. The transported
 species rows ride on
 $F^\rho$ and a species flux built on a discarded high-order flux would not
@@ -609,7 +608,7 @@ $\min(\Delta t_{\rm CFL}, 2\Delta t_{\rm accepted})$.
 Two further rules keep the comparison a comparison of two trajectories over
 the same interval.  A positivity bisection of a Runge-Kutta stage
 (Sec.~\ref{sec:numerics:posflux}) inside any pass of a sampled macrostep
-shortens the interval that pass integrates, so the pass no longer covers its
+shortens the interval that pass integrates, so the pass does not cover its
 prescribed interval ($H$ or $H/2$); such a pass refuses the whole macrostep
 (refusal code~11, \texttt{as\_reject\_bisected\_sampled\_pass}), which is
 retaken at $H/2$.  Outside a sampled macrostep a bisected interval is the
@@ -845,14 +844,12 @@ of the same case with the same floor (secondary ionization held off) was
 still changing by 10 percent per 500 steps at step 12\,000.  The du-type criteria are kept
 where they decide a transition and not a claim: the PLM$\to$WENO3 switch at
 the first \texttt{du\_th} value (0.5, far above any stationary du), with its
-stall alternative.  The JFNK hand-off read $\mathrm{du}<10^{-2}$
-(\texttt{newton\_du\_switch}) until 2026-10-10; with the outer face at
-$2\,R_p$ the du of \texttt{wasp\_full\_newton} never fell below its floor of
-$1.04\times10^{-2}$ and the hand-off came through its stall clause after
-45\,118 steps, so it now reads the face spread (\texttt{newton\_flux\_switch},
-default $0.1$, update log stage~3 section~131; written to
-\texttt{EXHALE\_resolved.out} under that name).  The second \texttt{du\_th} value is read and no longer stops a
-run.  A march from a certified stationary state leaves it at about
+stall alternative.  The JFNK hand-off reads the face spread
+(\texttt{newton\_flux\_switch}, default $0.1$; written to
+\texttt{EXHALE\_resolved.out} under that name), not du: with the outer face
+at $2\,R_p$ the du of \texttt{wasp\_full\_newton} never falls below its floor
+of $1.04\times10^{-2}$.  The second \texttt{du\_th} value is read and stops
+no run.  A march from a certified stationary state leaves it at about
 $1.2\times10^{-5}$ in face spread per step, beginning at the base cells, and
 settles near a face spread of $3$--$4\times10^{-4}$ (MEASURED on
 \texttt{wasp\_full}, 7000 steps): the fixed point of the operator-split march
@@ -867,7 +864,7 @@ The largest one-step change of the conserved state over the escape window,
   \label{eq:dtu}
 \end{equation}
 %
-is printed as a diagnostic; it no longer stops a run.  With \texttt{Solver:
+is printed as a diagnostic; it stops no run.  With \texttt{Solver:
 Newton [switch]} the marching is a warm-up only: the hand-off is armed the
 first time a monitor step sees the face spread at or above the switch, and
 fires out of the PLM stage at a monitor step where it is below it, or where

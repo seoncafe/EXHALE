@@ -213,7 +213,7 @@ index 907d617..bd4ff25 100644
      return out, mubar
  
 diff --git a/src/clima/clima_adiabat.f90 b/src/clima/clima_adiabat.f90
-index 6287f06..564359d 100644
+index 6287f06..7a9ae1e 100644
 --- a/src/clima/clima_adiabat.f90
 +++ b/src/clima/clima_adiabat.f90
 @@ -626,8 +626,6 @@ contains
@@ -265,7 +265,7 @@ index 6287f06..564359d 100644
 +      if (.not. valid) then
 +        previous_valid = .false.
 +        cycle
-       endif
++      endif
 +      if (abs(f) <= pressure_tolerance) return
 +      ! Nested tests: Fortran does not short-circuit `.and.`, and f_previous
 +      ! is defined only once a valid sample precedes this one.
@@ -277,7 +277,7 @@ index 6287f06..564359d 100644
 +          bracket_found = .true.
 +          exit
 +        endif
-+      endif
+       endif
 +      x_previous = x
 +      f_previous = f
 +      previous_valid = .true.
@@ -339,22 +339,24 @@ index 6287f06..564359d 100644
      end subroutine
    end subroutine
  
-@@ -949,7 +983,7 @@ contains
+@@ -949,7 +983,8 @@ contains
    end subroutine
  
    function AdiabatClimate_simple_solver(self, fcn, T_guess, err) result(T_surf)
 -    use minpack_module, only: hybrd1
++    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 +    use minpack_module, only: hybrd
      use clima_useful, only: MinpackHybrd1Vars
      class(AdiabatClimate), intent(inout) :: self
      procedure(toa_fluxes_fcn) :: fcn
-@@ -957,8 +991,41 @@ contains
+@@ -957,9 +992,83 @@ contains
      character(:), allocatable, intent(out) :: err
      real(dp) :: T_surf
  
 -    real(dp) :: T_guess_
 +    real(dp) :: T_guess_, flux_scale
      type(MinpackHybrd1Vars) :: mv
+-    
 +    integer :: maxfev, ml, mu, mode, nprint, nfev, lr, ifjac
 +    ! Forward-difference step for the Jacobian.  MINPACK differences with
 +    ! h = sqrt(max(epsfcn, epsilon))*|x_j| and `hybrd1` fixes epsfcn at
@@ -384,14 +386,56 @@ index 6287f06..564359d 100644
 +    ! and below the cross entry is back in the noise.  1e-8 is the middle
 +    ! of the window where neither error source is active.
 +    !
-+    ! `hybrd` is `hybrd1`'s own algorithm with this one argument exposed;
-+    ! every other setting below is `hybrd1`'s.
++    ! `hybrd` is `hybrd1`'s own algorithm with this argument and the step
++    ! bound `factor` (below) exposed; every other setting is `hybrd1`'s.
 +    real(dp), parameter :: epsfcn = 1.0e-8_dp
-+    real(dp), parameter :: factor = 100.0_dp
-     
++    ! Step bound.  With mode = 2 and diag = 1 (as in `hybrd1`) the trust
++    ! region of `hybrd` is measured directly in the unknowns, i.e. in dex
++    ! of temperature, and starts at factor*|x|, |x| ~ 3.  `hybrd1`'s
++    ! factor = 100 therefore gives a finite but very large first radius,
++    ! about 300 dex, so the first step is in practice the full Newton
++    ! step.  Below the root the net flux is nearly flat in
++    ! T_surf, and from a start there that step goes far beyond the data:
++    ! LHS 1140 b at 20 bar (root near 1150 K), starts of 375-500 K sent the
++    ! first trial to T_surf = 1e6-7e19 K (measured).  make_profile has no
++    ! heat capacity above 6000 K and finds no background pressure already at
++    ! 4000 K.  `hybrd` cannot reject a failed evaluation and shrink its
++    ! step; it stops.  So:
++    !   0. nonfinite temperatures (also a caller's fixed T_trop) and
++    !      nonfinite residual rows are failed evaluations;
++    !   1. with [T_data_min, T_data_max) the intersection of the species'
++    !      heat-capacity data ranges (10-6000 K for the species of the
++    !      LHS 1140 b case; set by the species file), two tests are made
++    !      before make_profile: T_surf < T_data_max (exclusive; make_profile
++    !      evaluates every species at T_surf), and, only when T_trop is an
++    !      unknown, T_trop >= T_data_min (inclusive).  The second also
++    !      refuses a solved T_trop below the data whose profile would end at
++    !      P_top above it: such a state, previously admissible, is excluded.
++    !      A finite fixed T_trop is the caller's setting and is not tested;
++    !   2. when an evaluation fails at a trial point (refused by 0 or 1, or
++    !      any other failure at a point the solver moved to), the solve is
++    !      restarted from the last accepted point, which `hybrd` leaves in
++    !      x, with the initial trust radius factor_restart(k)*|x| in the
++    !      log10 unknowns: about 0.3, then 0.03 (|x| ~ 3).  The radius can
++    !      grow again as `hybrd` accepts steps.
++    ! A solve whose first attempt succeeds and whose evaluations all pass 0
++    ! and 1 follows exactly the path it followed before.  On the retained
++    ! domain the residual equations and the acceptance test below are
++    ! unchanged, so a restart changes the path, not the equations; if more
++    ! than one admissible root exists, a different path can reach a
++    ! different one.  A failure at the start point itself is not restarted.
++    real(dp), parameter :: factor_initial = 100.0_dp
++    real(dp), parameter :: factor_restart(2) = [0.1_dp, 0.01_dp]
++    real(dp) :: factor, T_data_min, T_data_max
++    integer :: attempt, n_evaluations, i
++    logical :: trial_point_failed
++    character(:), allocatable :: restart_history
++    character(len=16) :: number_text
++
      if (present(T_guess)) then
        T_guess_ = T_guess
-@@ -967,24 +1034,56 @@ contains
+     else
+@@ -967,24 +1076,90 @@ contains
      endif
      
      if (self%solve_for_T_trop) then
@@ -423,18 +467,44 @@ index 6287f06..564359d 100644
 +    nprint = 0
 +    lr = (mv%n*(mv%n + 1))/2
 +    ifjac = 6*mv%n + lr
-+    call hybrd(fcn_hybrj, mv%n, mv%x, mv%fvec, mv%tol, maxfev, ml, mu, epsfcn, &
-+               mv%wa(1), mode, factor, nprint, mv%info, nfev, mv%wa(ifjac+1), mv%n, &
-+               mv%wa(6*mv%n+1), lr, mv%wa(mv%n+1), mv%wa(2*mv%n+1), mv%wa(3*mv%n+1), &
-+               mv%wa(4*mv%n+1), mv%wa(5*mv%n+1))
++
++    ! Temperature range on which every species has heat-capacity data
++    ! (heat_capacity_eval accepts temps(1) <= T < temps(ntemps+1)).
++    T_data_min = -huge(1.0_dp)
++    T_data_max = huge(1.0_dp)
++    do i = 1,self%sp%ng
++      T_data_min = max(T_data_min, self%sp%g(i)%thermo%temps(1))
++      T_data_max = min(T_data_max, &
++                       self%sp%g(i)%thermo%temps(self%sp%g(i)%thermo%ntemps+1))
++    enddo
++
++    restart_history = ''
++    factor = factor_initial
++    do attempt = 0,size(factor_restart)
++      n_evaluations = 0
++      trial_point_failed = .false.
++      call hybrd(fcn_hybrj, mv%n, mv%x, mv%fvec, mv%tol, maxfev, ml, mu, epsfcn, &
++                 mv%wa(1), mode, factor, nprint, mv%info, nfev, mv%wa(ifjac+1), mv%n, &
++                 mv%wa(6*mv%n+1), lr, mv%wa(mv%n+1), mv%wa(2*mv%n+1), mv%wa(3*mv%n+1), &
++                 mv%wa(4*mv%n+1), mv%wa(5*mv%n+1))
++      if (mv%info >= 0 .or. .not. trial_point_failed) exit
++      if (attempt == size(factor_restart)) exit
++      ! A trial point failed; mv%x is the last accepted point.
++      write(number_text,'(es8.1)') factor
++      restart_history = restart_history//' [step bound '//trim(adjustl(number_text))// &
++                        ': '//err//']'
++      deallocate(err)
++      factor = factor_restart(attempt+1)
++    enddo
 +    if (mv%info == 5) mv%info = 4
      if (mv%info == 0 .or. mv%info > 1) then
 -      err = 'hybrd1 root solve failed.'
-+      err = 'hybrd root solve failed.'
++      write(number_text,'(i0)') mv%info
++      err = 'hybrd root solve failed (info = '//trim(number_text)//').'//restart_history
        return
      elseif (mv%info < 0) then
 -      err = 'hybrd1 root solve failed: '//err
-+      err = 'hybrd root solve failed: '//err
++      err = 'hybrd root solve failed: '//err//restart_history
        return
      endif
      
@@ -446,18 +516,27 @@ index 6287f06..564359d 100644
 +    endif
      call fcn_hybrj(mv%n, mv%x, mv%fvec, mv%info)
 +    if (allocated(err)) return
++    ! A NaN row can be skipped by maxval or make the comparison false, so
++    ! every row must be finite as well.
++    if (.not. all(ieee_is_finite(mv%fvec))) then
++      err = 'Temperature solve returned a nonfinite residual.'//restart_history
++      return
++    endif
 +    if (maxval(abs(mv%fvec)) > 1.0e-7_dp) then
-+      err = 'Temperature solve returned residuals above the normalized tolerance.'
++      write(number_text,'(es10.3)') maxval(abs(mv%fvec))
++      err = 'Temperature solve returned residuals above the normalized tolerance ('// &
++            trim(adjustl(number_text))//' > 1e-7).'//restart_history
 +      return
 +    endif
  
    contains
      subroutine fcn_hybrj(n_, x_, fvec_, iflag_)
-@@ -993,10 +1092,11 @@ contains
+@@ -993,14 +1168,34 @@ contains
        real(dp), intent(out) :: fvec_(n_)
        integer, intent(inout) :: iflag_
        real(dp) :: T, T_trop, ISR, OLR, rad_enhancement
 -      T = 10.0_dp**x_(1)
++      character(len=16) :: T_text, T_trop_text
        if (self%solve_for_T_trop) then
          T_trop = 10.0_dp**x_(2)
 +        T = T_trop + 10.0_dp**x_(1)
@@ -465,8 +544,31 @@ index 6287f06..564359d 100644
 +        T = 10.0_dp**x_(1)
          T_trop = self%T_trop
        endif
-       call fcn(T, T_trop, ISR, OLR, err)
-@@ -1017,14 +1117,15 @@ contains
+-      call fcn(T, T_trop, ISR, OLR, err)
++      n_evaluations = n_evaluations + 1
++      write(T_text,'(es10.3)') T
++      write(T_trop_text,'(es10.3)') T_trop
++      if (.not. (ieee_is_finite(T) .and. ieee_is_finite(T_trop))) then
++        ! Also a caller's nonfinite fixed T_trop: the profile's own tests
++        ! (T_surf < T_trop, T_trop < 0) are false for a NaN.
++        err = 'Nonfinite trial surface temperature '//trim(adjustl(T_text))// &
++              ' K or tropopause temperature '//trim(adjustl(T_trop_text))//' K.'
++      elseif (.not. (T < T_data_max .and. &
++                     (T_trop >= T_data_min .or. .not. self%solve_for_T_trop))) then
++        err = 'Trial surface temperature '//trim(adjustl(T_text))// &
++              ' K or tropopause temperature '//trim(adjustl(T_trop_text))// &
++              ' K lies outside the heat-capacity data range of the species.'
++      else
++        call fcn(T, T_trop, ISR, OLR, err)
++      endif
+       if (allocated(err)) then
++        ! iflag_ = 1 marks a function evaluation (2: a Jacobian column);
++        ! the first evaluation of an attempt is its start point.
++        trial_point_failed = (iflag_ == 1 .and. n_evaluations > 1)
+         iflag_ = -1
+         return
+       endif
+@@ -1017,15 +1212,26 @@ contains
          rad_enhancement = 4.0_dp*f_term
          call self%rad%apply_radiation_enhancement(rad_enhancement)
        endblock; endif
@@ -482,8 +584,19 @@ index 6287f06..564359d 100644
 +        fvec_(2) = (skin_temperature(stellar_radiation*rad_enhancement, bond_albedo) - T_trop) &
 +                   /max(T_trop, 1.0_dp)
        endblock; endif
++
++      ! A nonfinite residual row (e.g. the bond albedo of a zero downward
++      ! flux) is a failed evaluation, not a value hybrd may compare.
++      if (.not. all(ieee_is_finite(fvec_))) then
++        err = 'Nonfinite residual of the temperature solve at T_surf = '// &
++              trim(adjustl(T_text))//' K, T_trop = '//trim(adjustl(T_trop_text))//' K.'
++        trial_point_failed = (iflag_ == 1 .and. n_evaluations > 1)
++        iflag_ = -1
++        return
++      endif
      end subroutine    
    end function
+   
 diff --git a/src/equilibrate/equilibrate.f90 b/src/equilibrate/equilibrate.f90
 index 3bef459..d8ffd52 100644
 --- a/src/equilibrate/equilibrate.f90
@@ -864,6 +977,68 @@ index 9ae5d82..c39ae60 100755
           a(j+1:n,j) = a(j+1:n,j) / a(j,j)
           ! a(j+1:n,j+1:n) = a(j+1:n,j+1:n)-lu_outerprod(n-j,a(j+1:n,j),n-j,a(j,j+1:n))
           a(j+1:n,j+1:n) = a(j+1:n,j+1:n) - &
+diff --git a/tests/clima/test_python.py b/tests/clima/test_python.py
+index 5c31087..12c362d 100644
+--- a/tests/clima/test_python.py
++++ b/tests/clima/test_python.py
+@@ -141,9 +141,57 @@ def test_custom_optical_properties():
+     np.testing.assert_allclose(c.TOA_fluxes(280.0, partial_pressures), baseline)
+ 
+ 
++def test_temperature_solve_refuses_nonfinite_values():
++    """Nonfinite temperatures and residual rows are refused with a reason."""
++    c = clima.AdiabatClimate(
++        str(TEST_DIR / "species.yaml"),
++        str(TEST_DIR / "settings_adiabat.yaml"),
++        str(TEST_DIR / "sun.txt"),
++        double_radiative_grid=False,
++    )
++    partial_pressures = 1.0e6 * np.array(
++        [270.0, 400.0e-6, 1.0, 1.0e-10, 1.0e-10, 1.0e-10, 1.0e-10]
++    )
++    T_trop = c.T_trop
++    heat_flow = c.surface_heat_flow
++    c.solve_for_T_trop = False
++    reference = c.surface_temperature(partial_pressures, T_guess=280.0)
++    assert np.isfinite(reference)
++
++    def refused(fragment, T_guess=280.0):
++        try:
++            c.surface_temperature(partial_pressures, T_guess=T_guess)
++        except clima.ClimaException as exc:
++            assert fragment in str(exc), str(exc)
++        else:
++            raise AssertionError('A nonfinite temperature solve was accepted')
++
++    # A caller's nonfinite fixed tropopause temperature.
++    c.T_trop = np.nan
++    refused('Nonfinite trial surface temperature')
++    c.T_trop = T_trop
++
++    # A nonfinite start with the tropopause temperature solved for.
++    c.solve_for_T_trop = True
++    refused('Nonfinite trial surface temperature', T_guess=np.nan)
++    c.solve_for_T_trop = False
++    c.T_trop = T_trop
++
++    # An infinite surface heat flow makes the scaled flux row NaN.
++    c.surface_heat_flow = np.inf
++    refused('Nonfinite residual of the temperature solve')
++    c.surface_heat_flow = heat_flow
++
++    # The refusals leave the model usable.
++    np.testing.assert_allclose(
++        c.surface_temperature(partial_pressures, T_guess=280.0), reference,
++        rtol=1.0e-9)
++
++
+ def main():
+     test_clima_python_surface()
+     test_custom_optical_properties()
++    test_temperature_solve_refuses_nonfinite_values()
+ 
+ 
+ if __name__ == "__main__":
 diff --git a/tests/equilibrate/test_equilibrate.f90 b/tests/equilibrate/test_equilibrate.f90
 index a8ccd26..d559743 100644
 --- a/tests/equilibrate/test_equilibrate.f90

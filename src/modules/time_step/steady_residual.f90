@@ -491,8 +491,8 @@
       ! the local state alone, together with the velocity and sound speed it
       ! is built from. THE single definition of the UNKNOWNS' scales: the
       ! steady solver's diagonal scaling (cell_state_scales, steady_newton.f90)
-      ! is these three numbers. They are no longer what the convergence
-      ! measure divides by -- since section 143 each residual row is divided by
+      ! is these three numbers. They are not what the convergence
+      ! measure divides by -- each residual row (section 143) is divided by
       ! the largest term that row itself contains (residual_row_scale below) --
       ! and that separation is deliberate; residual_row_scale says why.
       !
@@ -673,8 +673,8 @@
       !   dV_j = (r_+^3 - r_-^3)/3.
       ! RK_rhs divides the flux difference by this volume; with no mass
       ! source (Source.f90, S(1)=0), |R_1|/s_1 is the fractional mass-flux
-      ! change across this cell. The former rho(|v|+c_s)/dr scale multiplied
-      ! that fraction by local Mach number and hid quasi-hydrostatic flux
+      ! change across this cell. A rho(|v|+c_s)/dr scale would multiply
+      ! that fraction by the local Mach number and hide quasi-hydrostatic flux
       ! changes.
       ! The face mass flux is single signed over the whole column on every
       ! state measured, so the max cannot vanish by cancellation the way the

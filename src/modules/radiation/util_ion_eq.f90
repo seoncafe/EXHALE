@@ -3454,7 +3454,7 @@
 	!	rate equations. Includes H, He, and metal channels. Metals are
 	!	driven from species_table metadata (canonical ion order); nm,
 	!	rec_m and aion_m carry the densities and rates for each ion, so the
-	!	argument list no longer grows when a metal is added.
+	!	argument list does not grow when a metal is added.
 
 	! Structure. Everything below is a function of the cell's own temperature
 	! and densities, with TWO exceptions formed here for the whole grid
@@ -4130,7 +4130,7 @@
 
 	! He(2^3S)+H total ionization (Penning + associative), Garcia Munoz (2025)
 	! from the Movre & Meyer (1997) cross sections, used unconditionally (the
-	! legacy temperature-independent 5e-10 constant is no longer selectable).
+	! a temperature-independent 5e-10 constant is not selectable).
 	! Q31 is the TOTAL: it is what removes the metastable. The consumers that
 	! create a lasting proton or deposit the Penning exothermicity scale it by
 	! f_penning_HeI23S.
@@ -4226,9 +4226,9 @@
 	! cell absorbs divided by its optical depth: 1 at tau -> 0, 1/tau at
 	! tau -> infinity, with no division singularity. Evaluated by
 	! one_minus_exp_over_x (utilities.f90), which avoids the cancellation
-	! of the closed form below tau = 1e-2 (the former series here switched
-	! at 1e-4, where the closed form still carried a relative error of
-	! 2.2e-12 and the three-term series one of 4e-14). The rate at which
+	! of the closed form below tau = 1e-2 (with a switch at 1e-4 the
+	! closed form would still carry a relative error of 2.2e-12 and a
+	! three-term series one of 4e-14). The rate at which
 	! one absorber of cross section sigma takes photons emitted at P per
 	! unit volume is P sigma dl times this.
 	pure function absorbed_fraction_over_tau(tau) result(g)

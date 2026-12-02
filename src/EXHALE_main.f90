@@ -3,7 +3,7 @@
       use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
       use global_parameters
       use species_table, only: n_mion, mion_fsp, isp_HI, isp_HII, isp_HeI,  &
-                               isp_HeTR, n_melem
+                               isp_HeTR, n_melem, bsp_mass
       use Read_input
       use stationary_boundary_chemistry, only: stationary_ghost_state, &
            boundary_chemistry_result, boundary_thermodynamic_invalid,     &
@@ -21,16 +21,22 @@
                         ic_rec_method, ic_run_mode, ic_run_mode_present,  &
                         ic_t_phys, ic_t_phys_present, ic_certified,       &
                         ic_cert_reason, ic_cert_wind_r,                   &
-                        carrier_rows_entered_newton
+                        carrier_rows_entered_newton,                      &
+                        ic_ghost_h_partition_found, ic_ghost_n_hi,        &
+                        ic_ghost_n_h2, ic_ghost_h_partition_note
       use setup_report
       use eval_time_step
       use energy_semi_implicit
       use molecular_reaction_heat, only: formation_energy_density
       use utils
+      use composition_mixing, only: anderson_coefficients,                &
+                kappa_bound_of_weight_sum, kappa_bound_of_positivity,      &
+                mixed_composition_formed, mixed_formed, mixed_equals_g
       use composition, only: get_species_densities, comp_T_from_p,         &
                              comp_p_from_T, element_ratio_HeH,             &
                              n_cells_he_singlet_clamped,                   &
-                             base_h2_composition_imposed
+                             base_h2_composition_imposed,                  &
+                             mass_per_H_nucleus_without_He
       ! The caloric equation of state, read directly where a state's pressure
       ! has to be the pressure of a REFRESHED composition at an unchanged
       ! conserved energy (the work state of the stationary evaluation), and
@@ -62,7 +68,9 @@
                                           element_operation_of_the_attempt,&
                                           interdiffusion_enthalpy_active, &
                                           interdiffusion_enthalpy_face_flux, &
-                                          interdiffusion_enthalpy_divergence
+                                          interdiffusion_enthalpy_divergence,&
+                                          element_mass_fractions
+      use diffusive_photochemistry, only: carrier_accept_tol
       use diffusive_photochemistry, only: photochemical_transport_step,   &
                                           carrier_work_count,           &
                                           carrier_work_reset,           &
@@ -97,14 +105,21 @@
                                           carrier_module_state,         &
                                           save_carrier_module_state,    &
                                           restore_carrier_module_state, &
-                                          carrier_name,                 &
                                           carrier_drift_location,       &
                                           carrier_co_domain_record,     &
                                           carrier_co_domain_f_dom,      &
                                           n_carrier_max,                &
                                           carrier_relax_fixed_point,    &
                                           carrier_relax_nothing_to_advance,&
-                                          chem_cycles_max, chem_cycle_tol
+                                          chem_cycles_max, chem_cycle_tol, &
+                                          carrier_relax_step_budget,     &
+                                          n_carrier, carrier_solved,     &
+                                          carrier_species_index,         &
+                                          thermochemical_state,          &
+                                          save_thermochemical_state,     &
+                                          restore_thermochemical_state,  &
+                                          equilibrate_chemistry_at_fixed_conserved_state,&
+                                          carrier_diffusivities_of_state
       use element_census, only: element_census_state, element_census_take, &
                                element_census_verify,                     &
                                element_census_reservoir
@@ -904,7 +919,7 @@
       ! Guarded geometric extrapolation proposes the sequence limit as
       ! the next iterate; it never replaces the pair acceptance test.
       ! It is off by default because the error-based stopping test already
-      ! removes nearly all passes it formerly saved.
+      ! removes nearly all passes it would save.
       ! See ../EXHALE_v1.00/md/coupled_source_loop_cost.md section 8.
       logical :: csm_extrap_on    = .false.
       ! How many candidates one step may take. One, because a second is
@@ -1741,8 +1756,8 @@
          ! claim the final certificate refuses exits with status 2, after the
          ! state and the resolved configuration are written; an unfinished
          ! snapshot (no claim) exits 0 (certification_stop_uncertified).
-         ! Until 2026-09-29 this route stopped with status 0 in every case
-         ! (follow-up review md/CODE_AUDIT_20260929_review1.md, R1).
+         ! A status 0 for a refused claim would report a failed solve as
+         ! finished (follow-up review md/CODE_AUDIT_20260929_review1.md, R1).
          call certification_stop_uncertified
          stop
       endif
@@ -1977,7 +1992,7 @@
       ! sets du_th_plm = -1 for single-stage PLM/WENO3). So du_th_plm > du_th
       ! means run PLM until du < du_th_plm, then switch reconstruction to WENO3
       ! and march to the marching stop (face mass-flux spread and state
-      ! change, march_flux_spread_th / march_change_th; du_th no longer stops
+      ! change, march_flux_spread_th / march_change_th; du_th does not stop
       ! the run); otherwise the run is single-stage with the
       ! reconstruction set by "Reconstruction scheme:".
       in_plm_stage = (du_th_plm .gt. du_th)
@@ -2097,7 +2112,7 @@
       !------ Main temporal loop ------!
       ! Stop on any of: the marching stop (the state settled, chg_win <
       ! march_change_th, with the face mass-flux spread below march_flux_th;
-      ! du_th no longer stops the run, update log stage 3 section 127), the
+      ! du_th does not stop the run, update log stage 3 section 127), the
       ! stall net, BOTH
       ! steady gates met on the marched state ("Resid tol:"), a JFNK finish
       ! that returned info = 0, or the hard iteration cap. EXHALE_MAXSTEPS
@@ -2369,8 +2384,8 @@
             ! THE INTERIOR IS TESTED BEFORE THE BOUNDARY IS BUILT ON IT:
             ! Apply_BC reads the physical cells and writes only the ghosts,
             ! and neither the test nor the repair reads the ghosts of the
-            ! trial, so the decisions are the ones taken after it before
-            ! 2026-09-29, and an inadmissible interior no longer reaches the
+            ! trial, so the decisions equal those of a test made after Apply_BC,
+            ! and an inadmissible interior never reaches the
             ! boundary and EOS routines (follow-up review
             ! md/CODE_AUDIT_20260929_review1.md, R3). Local repair first (see
             ! the note above); the test below then decides whether it was
@@ -3300,8 +3315,8 @@
             ! printed every step in phys mode and a GATE there -- a failed
             ! closure refuses the attempt with as_reject_source_energy at
             ! operation 9.  The residual is the closure of that source step
-            ! and no longer the size of the composition projection, which
-            ! row 8 no longer makes.  d_u_th_transport is the thermal energy
+            ! and not the size of a composition projection, which
+            ! row 8 does not make.  d_u_th_transport is the thermal energy
             ! every other operation of the attempted step moved, measured
             ! between the two energies the loop is bracketed by rather than
             ! modeled, and it is on the right of the identity because T1.5
@@ -4109,9 +4124,9 @@
             ! The update map ends on its own step count (update_map_end_step
             ! sets max_steps) and on nothing else. Its smallest steps are the
             ! ones a step-order measurement needs, and a marching stop must
-            ! not end the map early (the former one-step dtu stop ended a
-            ! six-step map after three blocks, measured 2026-09-23; that stop
-            ! was removed on 2026-10-16). Clearing the flags here
+            ! not end the map early (a one-step dtu stop would end a six-step
+            ! map after three blocks, measured 2026-09-23; the marching stop has
+            ! no such test). Clearing the flags here
             ! also keeps the staged secondary ionization below from switching
             ! the physics between two steps of one map.
             if (update_map_n .gt. 0) then
@@ -4128,7 +4143,7 @@
             endif
 
             ! Staged secondary ionization ("Secondary_ionization: Staged";
-            ! the default since 2026-10-09 applies the coupling from step 0,
+            ! the default "Immediate" applies the coupling from step 0,
             ! and this block is then never entered). The coupling is applied
             ! only after the wind has relaxed without it -- from a cold IC the
             ! secondary-ionization base feedback amplifies the startup transient
@@ -4137,10 +4152,10 @@
             ! WHEN THE TRANSIENT HAS DECAYED is a statement about the state,
             ! not about the stop: the switch is made the first time the state
             ! changes by less than march_change_th over a monitor window
-            ! (chg_win), out of the PLM stage. Until 2026-10-09 it waited for
-            ! a stop flag of the cell-centred du, and a march whose du sat at
-            ! its discretization floor above du_th never switched the
-            ! coupling on (wasp_full with the local WENO3 floor, 26 803 steps;
+            ! (chg_win), out of the PLM stage, and not at a stop flag of the
+            ! cell-centred du: a march whose du sits at its discretization floor
+            ! above du_th would never switch the coupling on (wasp_full with the
+            ! local WENO3 floor, 26 803 steps;
             ! update log stage 3 section 127).
             if (use_sec_ion .and. .not.sec_ion_active .and.                   &
                 .not. in_plm_stage .and. .not. in_lambda_ramp .and.           &
@@ -4820,8 +4835,8 @@
       ! so the routine is called from the marching route and from the
       ! stationary evaluation alike.
       integer :: j_mdot
-      ! THE MACH NUMBER OF THE OUTERMOST PHYSICAL CELL (user decision
-      ! 2026-10-10, md/outer_boundary_subsonic_review_20261009.md). Where the
+      ! THE MACH NUMBER OF THE OUTERMOST PHYSICAL CELL
+      ! (md/outer_boundary_subsonic_review_20261009.md). Where the
       ! outer face is subsonic, one acoustic characteristic enters the
       ! domain and the outer ghost condition (Apply_BC.f90, free_outflow_ghost)
       ! supplies it; it can then select the member of the subsonic family and
@@ -4829,7 +4844,7 @@
       ! number is reported with every Mdot, and below mach_outer_supersonic
       ! the line says what it means.
       !
-      ! DECISION 2026-10-12 (user): a subsonic outer face gets no other
+      ! SUBSONIC OUTER FACE: it gets no other
       ! treatment. The escape models this code is compared with put the outer
       ! face past the sonic point and state no incoming condition (Salz et al.
       ! 2016, A&A 586, A75, sect. 3.2; Murray-Clay et al. 2009, ApJ 693, 23,
@@ -5977,8 +5992,8 @@
       ! on it, so the 'certified=' field of the file is a statement about the
       ! file. Every steady route that writes a state calls this before
       ! write_output: the stationary restart, and the direct EXHALE_PTC=1
-      ! route, which until 2026-09-29 wrote whatever certificate the solve
-      ! had left (code audit of 2026-09-29, md/CODE_AUDIT_20260929.md F3).
+      ! route, which would otherwise write whatever certificate the solve
+      ! had left (code audit md/CODE_AUDIT_20260929.md F3).
       logical,          intent(in) :: stationary_claim
       character(len=*), intent(in) :: tag
       real*8 :: u_physical(3,1:N)
@@ -6184,7 +6199,7 @@
       ! status says. A relaxation snapshot claimed nothing, and measuring it
       ! refuses nothing.
       call certification_note_stationarity_claim(ic_certified)
-      ! THE PAIR AN EVALUATION RECORDS (user decision 2026-11-12). Under
+      ! THE PAIR AN EVALUATION RECORDS. Under
       ! "Certification region: all" a stored pair that is not converged on
       ! all cells but is converged on the wind region is LABELED
       ! wind-converged, not refused: all-cell verdict -> certified_all_cells;
@@ -6337,7 +6352,7 @@
          stop
       endif
 
-      ! (2a) ACCEPTANCE AT OUTER PASS 0 (user decision 2026-11-12). A stored
+      ! (2a) ACCEPTANCE AT OUTER PASS 0. A stored
       ! pair that, with this run's sources rebuilt, is certified on the
       ! region in force ("all": the all-cell verdict; "wind": the wind
       ! verdict; no region-gated row: the whole column) is the solution:
@@ -6392,11 +6407,11 @@
       ! cell 1 falls to 57 K (route B, section 126) or 83 K (LHS 1140 b
       ! He/H 1.2, md/hydro_front_anomaly_codex_20261028.md); with the
       ! ghost's ratio imposed on cells 1..N_low_cells (the rule of section
-      ! 126(a) until 2026-10-28) the step is at cells N_low/N_low+1 and cell
+      ! 126(a)) the step is at cells N_low/N_low+1 and cell
       ! 51 falls to 31-55 K (9.1e-5 against 15.6 there on the He/H 1.2
       ! state).  N_low_cells is the uniform base region of the mesh, not a
       ! region of prescribed composition.  So the seed's ratio is a
-      ! GEOMETRIC BLEND over that region (user decision 2026-10-28):
+      ! GEOMETRIC BLEND over that region:
       !     ln r(j) = ln r_g + w_j (ln r_j - ln r_g),   w_j = j/(nb + 1),
       ! r_g the n(H I)/n(H2) of ghost 0 as the boundary sweep of step 2 left
       ! it, r_j the loaded cell's own, nb = min(N_low_cells, N): cell 1 is
@@ -6410,38 +6425,140 @@
       ! time and relaxes the partition physically, while the stationary
       ! alternation solves the hydrodynamic rows to a root at frozen
       ! composition.  Record: md/seed_partition_blend_20261028.md, update
-      ! log stage 3 sections 126 and 161.  (A carrier relaxation before the
-      ! first solve was added with the section 126 seed and removed on
-      ! 2026-10-10, section 127.5: it never acted.)
+      ! log stage 3 sections 126 and 161.  No carrier relaxation precedes
+      ! the first solve: one run with the section 126 seed never acted
+      ! (section 127.5).
+      !
+      ! "Restart composition: loaded" (default
+      ! blended, which is the rule above unchanged) KEEPS THE LOADED
+      ! PARTITION, for a restart that continues the same solution (same
+      ! He/H, same spectrum) whose lower boundary moved only by the coupling
+      ! update: the closure sets it for its iterations k >= 1, seeded from
+      ! iteration k-1 of the same case. The blend is not idempotent: on such
+      ! a state it replaces the loaded partition of cells 1..nb by its ramp.
+      ! MEASURED on the LHS 1140 b He/H 10.8 sequence of v1.20 (2026-11-26):
+      ! n(H I)/n(H2) lowered by up to a factor 2.85, a carrier balance H2 row
+      ! of 0.37 at cell nb+1 on the first outer pass, 14 passes, and two
+      ! first hydrodynamic solves failed; kept, the k01 runs certified in 6
+      ! and 7 passes. As a safety the partition is kept only where the two
+      ! ghosts agree:
+      !     g = |ln(r_gf/r_g)| <= 0.3,
+      ! r_gf the ghost-0 n(H I)/n(H2) the state file states (its two raw
+      ! densities, captured by load_IC, capture_ghost_h_partition, and
+      ! compared as log differences), r_g this run's ghost after the
+      ! boundary sweep; with no usable r_gf (a legacy or headerless file, a
+      ! mapped seed whose ghost-0 center is not the source's, no single H I or
+      ! H2 column) or g > 0.3 it is blended, and the log line says why.
+      ! WHAT 0.3 IS: a factor exp(0.3) = 1.35 in the ratio either way; in
+      ! the H I fraction of the neutral hydrogen nuclei at the ghost,
+      ! x = r/(r + 2), at most 0.075 (dx/d ln r = x(1 - x) <= 1/4). It is an
+      ! EMPIRICAL value, not a physical tolerance: g of the LHS 1140 b
+      ! restarts (k01 and later: median 0.015, 95th percentile 0.31) against
+      ! one hot-Uranus pair reloaded with q_H2_base 0.84 (a state written
+      ! with the imposed partition, g = 0.000; one written with the free
+      ! equilibrium partition, g = 1.05). s = |ln(r_1/r_g)|, r_1 the loaded
+      ! cell 1, is printed as a diagnostic and is not part of the test.
+      ! A small g does not make a state of another case a better start: a
+      ! k00 seed of another trial (g = 0.015) stalled with the loaded
+      ! partition and certified blended, which is why the key, not g alone,
+      ! decides. Keeping the partition only sets the initial guess; the
+      ! certification decides acceptance as before.
       if (base_h2_composition_imposed() .and. f_sp(0,isp_H2) .gt. 0.0d0  &
           .and. f_sp(0,1) .gt. 0.0d0) then
          block
            real*8  :: r_g, r_j, r_new, w, x_h, x_h2_new
-           real*8  :: r_first, r_last
+           real*8  :: r_first, r_last, r_next
+           real*8  :: ghost_move, face_step
+           logical :: loaded_partition_kept
+           real*8  :: ln_r_g
+           logical :: ln_r_g_ok
+           character(len=80)  :: r_gf_text
+           character(len=32)  :: g_text, s_text
            integer :: jb, nb
+           real*8, parameter :: ghost_move_kept_max = 0.3d0
            r_g = f_sp(0,1)/f_sp(0,isp_H2)
            nb  = min(N_low_cells, N)
-           r_first = 0.0d0
-           r_last  = 0.0d0
-           do jb = 1, nb
-              if (f_sp_loaded(jb,1) .le. 0.0d0 .or.                        &
-                  f_sp_loaded(jb,isp_H2) .le. 0.0d0) cycle
-              r_j   = f_sp_loaded(jb,1)/f_sp_loaded(jb,isp_H2)
-              w     = dble(jb)/dble(nb + 1)
-              r_new = exp(log(r_g) + w*(log(r_j) - log(r_g)))
-              x_h      = f_sp_loaded(jb,1) + 2.0d0*f_sp_loaded(jb,isp_H2)
-              x_h2_new = x_h/(r_new + 2.0d0)
-              f_sp_loaded(jb,isp_H2) = x_h2_new
-              f_sp_loaded(jb,1)      = r_new*x_h2_new
-              if (jb .eq. 1)  r_first = r_new
-              if (jb .eq. nb) r_last  = r_new
-           enddo
-           write(*,'(A,ES11.4,A,I0,A,ES11.4,A,ES11.4,A,ES11.4)')           &
-                ' (EXHALE_main) open base face: n(H I)/n(H2) blended'//   &
-                ' geometrically from the ghost''s', r_g, ' over cells 1..',&
-                nb, ': cell 1', r_first, ', cell nb', r_last,             &
-                ', cell nb+1 keeps', f_sp_loaded(min(nb+1,N),1)            &
-                /max(f_sp_loaded(min(nb+1,N),isp_H2), 1.0d-300)
+           loaded_partition_kept = .false.
+           if (restart_composition_loaded) then
+              ! Logarithms of the densities, never their quotient, and each
+              ! positivity test in its own branch (Fortran does not
+              ! short-circuit a logical expression).
+              ln_r_g_ok = .false.
+              if (f_sp(0,1) .le. huge(r_g)) then
+                 if (f_sp(0,isp_H2) .le. huge(r_g)) then
+                    ln_r_g    = log(f_sp(0,1)) - log(f_sp(0,isp_H2))
+                    ln_r_g_ok = .true.
+                 endif
+              endif
+              r_gf_text = 'not available'
+              g_text    = 'n/a'
+              s_text    = 'n/a'
+              if (ic_ghost_h_partition_found .and. ln_r_g_ok) then
+                 ghost_move = abs(log(ic_ghost_n_hi) - log(ic_ghost_n_h2)  &
+                                  - ln_r_g)
+                 loaded_partition_kept = (ghost_move .le. ghost_move_kept_max)
+                 write(r_gf_text,'(A,ES24.16E3,A,ES24.16E3)') 'n(H I)',    &
+                      ic_ghost_n_hi, ' / n(H2)', ic_ghost_n_h2
+                 write(g_text,'(ES10.3)') ghost_move
+              endif
+              if (ln_r_g_ok) then
+                 if (f_sp_loaded(1,1) .gt. 0.0d0) then
+                    if (f_sp_loaded(1,isp_H2) .gt. 0.0d0) then
+                       face_step = abs(log(f_sp_loaded(1,1))               &
+                                       - log(f_sp_loaded(1,isp_H2)) - ln_r_g)
+                       write(s_text,'(ES10.3)') face_step
+                    endif
+                 endif
+              endif
+              if (loaded_partition_kept) then
+                 write(*,'(A,ES24.16E3,A)') ' (EXHALE_main) open base face,'// &
+                      ' ghost-0 hydrogen partition: file '//                &
+                      trim(adjustl(r_gf_text))//' ('//                        &
+                      trim(ic_ghost_h_partition_note)//'), this run r_g =',   &
+                      r_g,                                                    &
+                      '; g = |ln(r_gf/r_g)| = '//trim(adjustl(g_text))//      &
+                      ' <= 0.3, s = |ln(r_1/r_g)| = '//trim(adjustl(s_text))//&
+                      ' (diagnostic): loaded, the loaded partition is kept.'
+              else
+                 write(*,'(A,ES24.16E3,A)') ' (EXHALE_main) open base face,'// &
+                      ' ghost-0 hydrogen partition: file '//                &
+                      trim(adjustl(r_gf_text))//' ('//                        &
+                      trim(ic_ghost_h_partition_note)//'), this run r_g =',   &
+                      r_g, '; g = |ln(r_gf/r_g)| = '//trim(adjustl(g_text))// &
+                      ' (limit 0.3), s = |ln(r_1/r_g)| = '//                  &
+                      trim(adjustl(s_text))//' (diagnostic): loaded'//         &
+                      ' requested, blended.'
+              endif
+           endif
+           if (.not. loaded_partition_kept) then
+              r_first = 0.0d0
+              r_last  = 0.0d0
+              do jb = 1, nb
+                 if (f_sp_loaded(jb,1) .le. 0.0d0 .or.                        &
+                     f_sp_loaded(jb,isp_H2) .le. 0.0d0) cycle
+                 r_j   = f_sp_loaded(jb,1)/f_sp_loaded(jb,isp_H2)
+                 w     = dble(jb)/dble(nb + 1)
+                 r_new = exp(log(r_g) + w*(log(r_j) - log(r_g)))
+                 x_h      = f_sp_loaded(jb,1) + 2.0d0*f_sp_loaded(jb,isp_H2)
+                 x_h2_new = x_h/(r_new + 2.0d0)
+                 f_sp_loaded(jb,isp_H2) = x_h2_new
+                 f_sp_loaded(jb,1)      = r_new*x_h2_new
+                 if (jb .eq. 1)  r_first = r_new
+                 if (jb .eq. nb) r_last  = r_new
+              enddo
+              ! 0 stands for a cell with no ratio (zero H I or H2), as for
+              ! cells 1 and nb above.
+              r_next = 0.0d0
+              if (f_sp_loaded(min(nb+1,N),1) .gt. 0.0d0 .and.              &
+                  f_sp_loaded(min(nb+1,N),isp_H2) .gt. 0.0d0)              &
+                 r_next = f_sp_loaded(min(nb+1,N),1)                       &
+                          /f_sp_loaded(min(nb+1,N),isp_H2)
+              write(*,'(A,ES11.4,A,I0,A,ES11.4,A,ES11.4,A,ES11.4)')           &
+                   ' (EXHALE_main) open base face: n(H I)/n(H2) blended'//   &
+                   ' geometrically from the ghost''s', r_g, ' over cells 1..',&
+                   nb, ': cell 1', r_first, ', cell nb', r_last,             &
+                   ', cell nb+1 keeps', r_next
+           endif
          end block
       endif
 
@@ -6496,8 +6613,8 @@
       call certification_note_stationary_solve_failed(info_jfnk .ne. 0)
       call certify_the_state_to_be_written(info_jfnk .eq. 0,              &
            'stationary_restart_final_certification')
-      ! THE LOADED WIND SOLUTION IS NOT REPLACED BY A WORSE STATE (user
-      ! decision 2026-11-12). Under "all", where the stored pair held the
+      ! THE LOADED WIND SOLUTION IS NOT REPLACED BY A WORSE STATE. Under
+      ! "all", where the stored pair held the
       ! wind verdict but not the all-cell one and the outer iteration
       ! spent its pass cap with a final state that fails the wind verdict,
       ! the stored pair is restored and written, certified in the wind.
@@ -6559,8 +6676,8 @@
       ! hydrogen refresh. It is entered at the loaded state as step 1 of
       ! stationary_state_of_the_loaded_restart left it, lower ghosts
       ! included (u_stored, f_stored), and not at the ghosts the held sweep
-      ! solved, so the work state is the one every earlier version of this
-      ! route measured, and the start of the stationary solve. The work state
+      ! solved, so the work state is the loaded state, which is what this
+      ! route measures, and the start of the stationary solve. The work state
       ! holds the conserved density,
       ! momentum and total energy of the stored pair, takes the composition
       ! the sweep returned, and derives p and T from THAT composition at THAT
@@ -7983,6 +8100,16 @@
       ! The state the composition update of a pass was entered with, put
       ! back where a sweep of the update refuses its mass projection.
       real*8, allocatable :: u_update_entry(:,:), f_sp_update_entry(:,:)
+      real*8, allocatable :: relaxation_entry_count(:), carrier_entry_count(:)
+      real*8, allocatable :: previous_carrier_change(:,:)
+      integer :: last_composition_pass, hold_passes
+      logical :: damp_pass, adaptive_weight
+      character(len=56) :: relaxation_reason
+      character(len=6) :: trigger_species
+      real*8 :: trigger_amplitude, reversal_score
+      logical :: relaxation_closed
+      real*8 :: relaxation_count_move
+      character(len=160) :: relaxation_status
       type(carrier_module_state) :: cms_update_entry
       ! THE STATE THE HYDRODYNAMIC SOLVE OF A PASS WAS ENTERED WITH, while
       ! no converged wind is held: put back where the refresh of the state
@@ -8004,7 +8131,7 @@
       ! HOW FAR THE COMPOSITION STILL IS FROM THE FIXED POINT OF ITS OWN
       ! OPERATORS, over the last two updates whose measure was available,
       ! and how many of those there have been.  It is the RESIDUAL of each
-      ! operator at the composition the pass hands back, so neither the
+      ! operator at the plain composition return g(x_k), so neither the
       ! damping factor nor the movement bound can make it small by moving
       ! less.  The progress control below reads it beside the certification
       ! rows.  A pass in which neither half could be measured records
@@ -8080,6 +8207,68 @@
       ! it is judged admissible.
       real*8  :: etr_norm
       logical :: etr_ok
+      ! THE EXTRAPOLATION OF THE COMPOSITION ("Composition extrapolation:
+      ! secant" or "anderson <m>"; the methods, their conditions and the
+      ! meaning of each bound are stated at composition_extrapolated_by_secant
+      ! and composition_mixed_by_anderson). With the key at its default
+      ! none, none of these is set or read, except
+      ! extrapolation_failed_solve, which every call sets false at its entry.
+      ! The pairs of the last passes whose composition half was a clean
+      ! evaluation of the alternation's map G, newest first (index 1 =
+      ! the last pass): the relaxed composition g_{k-i} and its change
+      ! r_{k-i} = g_{k-i} - x_{k-i} over the composition half, as species
+      ! fractions (physical cells) and as the element mass fractions of the
+      ! inner product; how many are stored (pairs_held, at most
+      ! history_depth: 1 for the secant, m for the Anderson mixing); the
+      ! omega and movement bound they were taken at (one for all: a change
+      ! of either drops them all); whether this pass is a clean evaluation.
+      real*8, allocatable :: f_sp_relaxed_stored(:,:,:)
+      real*8, allocatable :: f_sp_change_stored(:,:,:)
+      real*8, allocatable :: y_elem_relaxed_stored(:,:,:)
+      real*8, allocatable :: y_elem_change_stored(:,:,:)
+      real*8  :: omega_of_pair_last, trust_of_pair_last
+      integer :: pairs_held, history_depth
+      logical :: pair_now_clean
+      ! The particle count n_tot + n_e of every cell at the entry of the
+      ! carrier relaxation (the reference of the carrier operator's own
+      ! movement bound and of update_count_move), the same count at the
+      ! entry of the composition update (x_k, the reference the
+      ! extrapolated state is bounded against), and the extrapolated
+      ! composition of the physical cells.
+      real*8, allocatable :: count_carrier_entry(:), count_update_entry(:)
+      real*8, allocatable :: f_sp_extrapolated(:,:)
+      ! Whether the key asks for an extrapolation at all; whether the
+      ! composition handed to the next solve is an extrapolated one;
+      ! whether the solve of this pass failed on such a composition;
+      ! the cap on the extrapolation step, as a factor on the plain step
+      ! (halved at each such failure; below 2 the extrapolation is off for
+      ! the rest of this call); the joint distance (worst gated row of all
+      ! rows) at the pass that took the step.
+      logical :: extrapolation_on
+      logical :: extrapolation_step_taken, extrapolation_off
+      logical :: extrapolation_closed, extrapolation_failed_solve
+      real*8, parameter :: extrapolation_factor_cap_start = 20.0d0
+      real*8  :: extrapolation_factor_cap, joint_dist_at_step
+      ! What the extrapolation of a pass measured and did, for its log
+      ! lines: common to both methods, then the secant's, then the
+      ! Anderson mixing's (columns used, condition number and fit residual
+      ! of the least-squares problem, coefficients gamma and the weights
+      ! w_0..w_p of the relaxed compositions g_k..g_{k-p} and their
+      ! absolute sum).
+      real*8  :: extrapolation_decrease, extrapolation_step_ratio
+      real*8  :: extrapolation_displacement, extrapolation_kappa
+      real*8  :: extrapolation_count_move_max
+      logical :: extrapolation_measured, extrapolation_applied
+      character(len=120) :: extrapolation_verdict, extrapolation_limit
+      character(len=120) :: extrapolation_history_text
+      character(len=120) :: extrapolation_closure_text
+      real*8  :: secant_gamma, secant_lambda, secant_alignment
+      real*8  :: secant_entry_gap
+      logical :: secant_ratio_defined, secant_last_was_step
+      integer :: anderson_columns, anderson_pairs_offered
+      real*8  :: anderson_condition, anderson_fit_residual
+      real*8  :: anderson_weight_sum
+      real*8  :: anderson_gamma(3), anderson_weights(0:3)
 
       ! THE CAP NAMED FOR A MEASUREMENT IS THE RUN'S, NOT EACH SOLVE'S (see
       ! jfnk_run_cap_named at the declarations). Read once, at the first
@@ -8222,20 +8411,71 @@
       comp_residual_last   = huge(1.0d0)
       comp_residual_before = huge(1.0d0)
       n_comp_updates    = 0
+      ! THE EXTRAPOLATION STARTS EVERY CALL WITHOUT HISTORY: a call (and a
+      ! restart, which is a new call) hands on a plain composition at its
+      ! first pass, and a history needs two map evaluations (pairs) before
+      ! a step can be taken, so the earliest extrapolated composition is the
+      ! one the second pass hands on. extrapolation_failed_solve is set
+      ! here whatever the key, because the progress control reads it.
+      extrapolation_failed_solve = .false.
+      extrapolation_on = composition_extrapolation_secant .or.             &
+                         composition_anderson_depth .gt. 0
+      if (extrapolation_on) then
+         if (composition_extrapolation_secant) then
+            history_depth = 1
+         else
+            history_depth = composition_anderson_depth
+         endif
+         if (allocated(f_sp_relaxed_stored))                              &
+            deallocate(f_sp_relaxed_stored, f_sp_change_stored,           &
+                       y_elem_relaxed_stored, y_elem_change_stored,       &
+                       count_carrier_entry, count_update_entry,           &
+                       f_sp_extrapolated)
+         allocate(f_sp_relaxed_stored(1:N,n_species,history_depth),       &
+                  f_sp_change_stored(1:N,n_species,history_depth),        &
+                  y_elem_relaxed_stored(1:N,1+n_melem,history_depth),     &
+                  y_elem_change_stored(1:N,1+n_melem,history_depth),      &
+                  count_carrier_entry(1:N), count_update_entry(1:N),      &
+                  f_sp_extrapolated(1:N,n_species))
+         f_sp_relaxed_stored   = 0.0d0
+         f_sp_change_stored    = 0.0d0
+         y_elem_relaxed_stored = 0.0d0
+         y_elem_change_stored  = 0.0d0
+         count_carrier_entry   = 0.0d0
+         count_update_entry    = 0.0d0
+         f_sp_extrapolated     = 0.0d0
+         omega_of_pair_last    = 0.0d0
+         trust_of_pair_last    = 0.0d0
+         pairs_held            = 0
+         pair_now_clean        = .false.
+         extrapolation_step_taken = .false.
+         extrapolation_off        = .false.
+         extrapolation_factor_cap = extrapolation_factor_cap_start
+         joint_dist_at_step       = huge(1.0d0)
+      endif
 
-      ! NO CARRIER RELAXATION BEFORE PASS 1 ON AN OPEN BASE FACE. One was
-      ! added on 2026-10-09 (change 4 (b), update log stage 3 section 126)
-      ! and removed on 2026-10-10 (section 127.5, user decision): it never
-      ! acted. The seed of change 4 (a) as it then stood (the base cells
-      ! took the ghost hydrogen partition; since 2026-10-28 a geometric
-      ! blend from it, step (2b) of stationary_state_of_the_loaded_restart)
-      ! put all the hydrogen of the seeded cells into H2, and a carrier relaxation at
+      ! NO CARRIER RELAXATION BEFORE PASS 1 ON AN OPEN BASE FACE. One
+      ! taken there (change 4 (b), update log stage 3 sections 126 and
+      ! 127.5) never acts. With the seed of change 4 (a) in its first form
+      ! (the base cells take the ghost hydrogen partition; the seed is now a
+      ! geometric blend from it, step (2b) of stationary_state_of_the_loaded_restart)
+      ! all the hydrogen of the seeded cells is in H2, and a carrier relaxation at
       ! FROZEN element densities then asks for up to 1.31 times a cell's
-      ! hydrogen (MEASURED, route B k00), so the element limiter clipped
-      ! every trial and every entry relaxation was refused; route B
-      ! converged 49 solves in a row with (a) alone.
+      ! hydrogen (MEASURED, route B k00), so the element limiter clips
+      ! every trial and every entry relaxation is refused; route B
+      ! converged 49 solves in a row with (a) alone and no relaxation
+      ! before pass 1.
 
+      adaptive_weight = relax_when_oscillating .and. composition_relaxation < 1.d0
+      last_composition_pass = -1
+      hold_passes = 0
+      trigger_species = 'none'
+      trigger_amplitude = 0.d0
       do it_diff = 1, pass_cap
+         damp_pass = composition_relaxation < 1.d0 .and. .not. adaptive_weight
+         if (adaptive_weight) relaxation_closed = .false.
+         relaxation_reason = 'no eligible composition update'
+         reversal_score = 0.d0
          t_pass0 = omp_get_wtime()
          update_entry_this_pass = .false.
          hydro_seconds   = 0.0d0
@@ -8464,6 +8704,31 @@
                  hydro_info, '); its iterate is discarded and the wind'//  &
                  ' converged on pass ', pass_wind_conv, ' is restored'//   &
                  ' WITH ITS COMPOSITION. The pass keeps the failure.'
+         endif
+         ! A SOLVE THAT FAILED ON AN EXTRAPOLATED COMPOSITION failed on
+         ! what was new in it, the extrapolation: the restoration above is
+         ! the existing one, the history is dropped, the factor cap is
+         ! halved (below 2 the extrapolation is off for the rest of this
+         ! call), and the progress control below neither halves omega nor
+         ! the movement bound for it and counts the switch-off as the
+         ! shortening of the update it retries, which is then a plain one.
+         if (extrapolation_on) then
+            extrapolation_failed_solve = wind_restored .and.              &
+                                         extrapolation_step_taken
+            if (extrapolation_failed_solve) then
+               pairs_held               = 0
+               extrapolation_step_taken = .false.
+               extrapolation_factor_cap = 0.5d0*extrapolation_factor_cap
+               if (extrapolation_factor_cap .lt. 2.0d0)                   &
+                  extrapolation_off = .true.
+               write(*,'(A,I0,A,F6.2)') ' (composition extrapolation)'//    &
+                    ' pass ', it_diff, ': the solve failed on the'//       &
+                    ' extrapolated composition; history dropped, factor'// &
+                    ' cap', extrapolation_factor_cap
+               if (extrapolation_off) write(*,'(A)') '    the factor'//   &
+                    ' cap is below 2: the extrapolation is OFF for the'// &
+                    ' rest of this call'
+            endif
          endif
          ! A REFRESH THAT REFUSED ITS MASS PROJECTION OR INVALID IMPOSED
          ! TRANSPORT PARTITION ENDS THE ITERATION,
@@ -8948,7 +9213,8 @@
                        ' raised the joint distance of a solved wind;'//   &
                        ' movement bound =', trust_pass
                else if (hydro_failure_after_solved .and.                  &
-                        trust_pass .gt. carrier_trust_floor) then
+                        trust_pass .gt. carrier_trust_floor .and.         &
+                        .not. extrapolation_failed_solve) then
                   trust_pass = max(0.5d0*trust_pass, carrier_trust_floor)
                   write(*,'(A,ES9.2)') '    -> the solve that consumed'//  &
                        ' an update the bound limited failed after a'//    &
@@ -8965,7 +9231,8 @@
                        ' judged without progress; under-relaxation'//     &
                        ' omega =', comp_omega
                else if (hydro_failure_after_solved .and.                  &
-                        comp_omega .gt. 0.125d0) then
+                        comp_omega .gt. 0.125d0 .and.                     &
+                        .not. extrapolation_failed_solve) then
                   comp_omega = max(0.5d0*comp_omega, 0.125d0)
                   write(*,'(A,F6.3)') '    -> the solve that consumed'//  &
                        ' the element update failed after a converged'//   &
@@ -8979,14 +9246,19 @@
             if (wind_restored .and. carrier_relaxation_ran .and.          &
                 .not. carrier_trust_held .and.                            &
                 trust_pass .eq. trust_entry_of_control .and.              &
-                trust_pass .gt. carrier_trust_floor) then
+                trust_pass .gt. carrier_trust_floor .and.                 &
+                .not. extrapolation_failed_solve) then
                trust_pass = max(0.5d0*trust_pass, carrier_trust_floor)
                write(*,'(A,ES9.2)') '    -> the solve that consumed the'// &
                     ' carrier update failed; the update is retried from'// &
                     ' the restored wind with movement bound', trust_pass
             endif
+            ! A failure on an extrapolated composition is answered by
+            ! switching the extrapolation off for the retried update, which
+            ! is the shortening (extrapolation_failed_solve, above).
             step_shortened = (trust_pass .lt. trust_entry_of_control) .or. &
-                             (comp_omega .lt. omega_entry_of_control)
+                             (comp_omega .lt. omega_entry_of_control) .or. &
+                             extrapolation_failed_solve
             if (wind_restored .and. .not. step_shortened .and.            &
                 outer_ending .eq. outer_running)                          &
                outer_ending = outer_failed_update_unshortenable
@@ -9039,6 +9311,14 @@
                         f_sp_update_entry(1-Ng:N+Ng,n_species))
             u_update_entry    = u
             f_sp_update_entry = f_sp
+            if (composition_relaxation < 1.d0) then
+               if (.not. allocated(relaxation_entry_count))               &
+                  allocate(relaxation_entry_count(N), carrier_entry_count(N))
+               call get_species_densities(u_update_entry(1,:),             &
+                    f_sp_update_entry,nhi,nhii,nhei,nheii,nheiii,nheiTR,   &
+                    nm,ne,n_tot)
+               relaxation_entry_count = n_tot(1:N) + ne(1:N)
+            endif
             call save_carrier_module_state(cms_update_entry)
             update_entry_this_pass = .true.
             ! WHAT THE UPDATE HOLDS, taken before anything moves: under
@@ -9158,6 +9438,9 @@
                call get_species_densities(u(1,:),f_sp,nhi,nhii,nhei,nheii,&
                                           nheiii,nheiTR,nm,ne,n_tot)
                update_count_move = n_tot(1:N) + ne(1:N)
+               if (composition_relaxation < 1.d0) carrier_entry_count = update_count_move
+               if (extrapolation_on)                                      &
+                  count_carrier_entry = update_count_move
                t_part0 = omp_get_wtime()
                call relax_photochemical_composition(u,v,f_sp,p,T,         &
                                               heat,cool,eta,              &
@@ -9240,7 +9523,7 @@
             ! ---- THE HELD PRESSURE, RESTORED AT THE NEW COMPOSITION ----
             ! Under "Composition update holds: pressure", after every
             ! composition change of the pass and before anything is
-            ! measured on the state it hands back: rho, v and p as the
+            ! measured on the plain return: rho, v and p as the
             ! certified state had them, T and E of the new composition. A
             ! refused element update restored the entry composition and a
             ! non-finite one is not a gas, so neither is rebuilt.
@@ -9256,12 +9539,9 @@
                endif
             endif
 
-            ! ---- THE FOUR MEASURES OF THIS PASS, ON THE STATE IT HANDS
-            !      BACK ----
-            ! Both halves are measured HERE, after every update of the pass
-            ! and the state refreshes that follow it, because the
-            ! composition the next solve consumes is the one both operators
-            ! have to be measured on.  Each half is the RESIDUAL of its own
+            ! Joint progress uses the residuals on the plain return
+            ! g(x_k), before whole-composition relaxation or extrapolation.
+            ! Each half is the RESIDUAL of its own
             ! operator at that composition, |res| divided by the sum of that
             ! row's own physical terms, which is the scale the certification
             ! divides the same row by and which no iteration control can
@@ -9326,7 +9606,7 @@
                      if (carrier_measure_available) then
                         carrier_residual_returned = crc_max
                         carrier_measure_state = 'the carrier residual of'//&
-                             ' the returned composition'
+                             ' the plain return g(x_k)'
                         if (crc_j .gt. 0) then
                            carrier_res_abs   = abs(crc_res(crc_j,crc_ic))
                            carrier_scale_abs = crc_terms(crc_j,crc_ic)
@@ -9357,7 +9637,7 @@
                      if (element_measure_available) then
                         element_residual_returned = etr_norm
                         element_measure_state = 'the elemental transport'//&
-                             ' residual of the returned composition'
+                             ' residual of the plain return g(x_k)'
                      else if (.not. etr_ok) then
                         element_measure_state = 'UNAVAILABLE: no'//        &
                              ' elemental row could be measured'
@@ -9445,6 +9725,277 @@
                     ' state of the coupled block is sealed; this pass'//  &
                     ' did not rewrite it'
             endif
+
+            ! Compare g(x)-x on consecutive successful wind solves before
+            ! modifying the plain return. Each transported species has its
+            ! own radial vector: a moving trace-ion front can reverse while
+            ! hydrogen and helium elsewhere still approach their solution.
+            if (adaptive_weight .and. carrier_relaxation_ran .and.         &
+                outer_ending == outer_running .and. hydro_info == 0 .and.  &
+                .not. wind_restored) then
+               block
+                 integer :: ic, isp
+                 real*8 :: change(N), abundance, score
+                 if (.not. allocated(previous_carrier_change))            &
+                    allocate(previous_carrier_change(N,n_carrier))
+                 if (last_composition_pass /= it_diff-1) hold_passes = 0
+                 do ic = 1, n_carrier
+                    if (.not. carrier_solved(ic)) cycle
+                    isp = carrier_species_index(ic)
+                    change = f_sp(1:N,isp) - f_sp_update_entry(1:N,isp)
+                    if (last_composition_pass == it_diff-1) then
+                       abundance = maxval(abs(f_sp(1:N,isp)))
+                       score = carrier_reversal_score(change, previous_carrier_change(:,ic), &
+                                                      abundance, carrier_accept_tol)
+                       if (score > reversal_score) then
+                          reversal_score = score
+                          if (score >= 0.5d0) then
+                             trigger_species = carrier_name(ic)
+                             trigger_amplitude = maxval(abs(change))/max(abundance,tiny(1.d0))
+                          endif
+                       endif
+                    endif
+                    previous_carrier_change(:,ic) = change
+                 enddo
+               end block
+               if (reversal_score >= 0.5d0) then
+                  ! Opposite vectors pass at amplitude ratios 0.268 through 3.732.
+                  ! This threshold and three further updates are empirical choices
+                  ! from the LHS 1140 b front stall and contracting wind cases.
+                  hold_passes = 4
+                  relaxation_reason = 'opposing carrier corrections'
+               else if (hold_passes > 0) then
+                  relaxation_reason = 'hold after a reversal'
+               else if (last_composition_pass /= it_diff-1) then
+                  relaxation_reason = 'first plain correction'
+               else
+                  relaxation_reason = 'no resolved reversal'
+               endif
+               last_composition_pass = it_diff
+               damp_pass = hold_passes > 0
+               hold_passes = max(0, hold_passes-1)
+            endif
+            ! ---- THE EXTRAPOLATION OF THE COMPOSITION ----
+            ! ("Composition extrapolation: secant" or "anderson <m>";
+            ! method, conditions and bounds at
+            ! composition_extrapolated_by_secant and
+            ! composition_mixed_by_anderson.) It acts after every measure of
+            ! the pass and the entry record of the coupled block were taken
+            ! on the relaxed composition g_k, so nothing the progress
+            ! control or a handover reads is measured on an extrapolated
+            ! state; the pair (x_k, g_k) is (u_update_entry,
+            ! f_sp_update_entry) and (u, f_sp).
+            ! Damped passes offer no extrapolation pair. On release the fit
+            ! starts again with the first plain pair from the new interval.
+            if (adaptive_weight .and. damp_pass .and. extrapolation_on) then
+               pairs_held = 0
+               extrapolation_step_taken = .false.
+            endif
+            if (extrapolation_on .and. .not. damp_pass .and.              &
+                outer_ending .eq. outer_running) then
+               ! THE PASS IS A CLEAN EVALUATION OF THE MAP G: a converged
+               ! solve, no wind restored, the element relaxation not failed
+               ! (outer_running), and the carrier relaxation ended on its
+               ! fixed point or its step budget, never on the movement
+               ! bound (a bound-limited G is another map).
+               pair_now_clean = (hydro_info .eq. 0) .and.                 &
+                                (.not. wind_restored)
+               if (transported_rows_exist() .and. .not. block_now)        &
+                  pair_now_clean = pair_now_clean .and.                   &
+                       carrier_relaxation_ran .and.                       &
+                       (carrier_outcome .eq. carrier_relax_fixed_point .or.&
+                        carrier_outcome .eq. carrier_relax_step_budget)
+               ! THE HISTORY IS DROPPED, every stored pair, where the map
+               ! changed (omega or the movement bound is not the one the
+               ! stored pairs were taken at) and where the worst gated row
+               ! of all rows (the joint distance prog_worst) rose after an
+               ! extrapolated step.
+               extrapolation_history_text = ''
+               if (pairs_held .gt. 0 .and.                                &
+                   (omega_of_pair_last .ne. comp_omega .or.              &
+                    trust_of_pair_last .ne. trust_pass)) then
+                  pairs_held = 0
+                  extrapolation_history_text = 'history dropped: omega'// &
+                       ' or the movement bound changed since the stored'//&
+                       ' pair'
+               endif
+               if (pairs_held .gt. 0 .and. extrapolation_step_taken .and. &
+                   prog_worst .gt. joint_dist_at_step) then
+                  pairs_held = 0
+                  extrapolation_history_text = 'history dropped: the'//   &
+                       ' joint distance rose after the extrapolated step'
+               endif
+               secant_last_was_step   = extrapolation_step_taken
+               anderson_pairs_offered = pairs_held
+               if (composition_extrapolation_secant) then
+                  call composition_extrapolated_by_secant(u_update_entry, &
+                       f_sp_update_entry,                                 &
+                       pair_now_clean .and. .not. extrapolation_off,      &
+                       pairs_held .gt. 0, pair_now_clean,                 &
+                       f_sp_relaxed_stored(:,:,1),                        &
+                       f_sp_change_stored(:,:,1),                         &
+                       y_elem_relaxed_stored(:,:,1),                      &
+                       y_elem_change_stored(:,:,1),                       &
+                       extrapolation_factor_cap, trust_pass,              &
+                       count_update_entry, f_sp_extrapolated,             &
+                       extrapolation_measured, secant_ratio_defined,      &
+                       extrapolation_applied, secant_gamma,               &
+                       secant_lambda, secant_alignment,                   &
+                       extrapolation_decrease, secant_entry_gap,          &
+                       extrapolation_step_ratio,                          &
+                       extrapolation_displacement, extrapolation_kappa,   &
+                       extrapolation_limit, extrapolation_verdict)
+               else
+                  call composition_mixed_by_anderson(u_update_entry,      &
+                       f_sp_update_entry,                                 &
+                       pair_now_clean .and. .not. extrapolation_off,      &
+                       pairs_held, pair_now_clean, history_depth,         &
+                       f_sp_relaxed_stored, f_sp_change_stored,           &
+                       y_elem_relaxed_stored, y_elem_change_stored,       &
+                       extrapolation_factor_cap, trust_pass,              &
+                       count_update_entry, f_sp_extrapolated,             &
+                       extrapolation_measured, extrapolation_applied,     &
+                       anderson_columns, anderson_condition,              &
+                       anderson_fit_residual, anderson_gamma,             &
+                       anderson_weights, anderson_weight_sum,             &
+                       extrapolation_decrease, extrapolation_step_ratio,  &
+                       extrapolation_displacement, extrapolation_kappa,   &
+                       extrapolation_limit, extrapolation_verdict)
+               endif
+               ! The pair of this pass is the newest stored one from here
+               ! on (the routine stored it), or there is none.
+               if (pair_now_clean) then
+                  pairs_held = min(pairs_held + 1, history_depth)
+                  omega_of_pair_last = comp_omega
+                  trust_of_pair_last = trust_pass
+               else
+                  pairs_held = 0
+               endif
+               extrapolation_closed = .false.
+               extrapolation_closure_text = ''
+               extrapolation_count_move_max = 0.0d0
+               if (extrapolation_applied) then
+                  call composition_closed_at_fixed_energy(            &
+                       f_sp_extrapolated, count_update_entry, trust_pass, &
+                       carrier_relaxation_ran, count_carrier_entry,       &
+                       update_count_move, update_count_move_max,          &
+                       extrapolation_closed,                              &
+                       extrapolation_count_move_max,                      &
+                       extrapolation_closure_text)
+               endif
+               extrapolation_step_taken = extrapolation_closed
+               joint_dist_at_step       = prog_worst
+               ! THE LINES OF THE PASS: what was done, what was measured,
+               ! and the bound that set the step.
+               if (extrapolation_off) then
+                  write(*,'(A,I0,A)') ' (composition extrapolation) pass ',&
+                       it_diff, ': OFF for the rest of this call (the'//   &
+                       ' factor cap fell below 2)'
+               else if (extrapolation_closed) then
+                  write(*,'(A,I0,A)') ' (composition extrapolation) pass ',&
+                       it_diff, ': EXTRAPOLATED composition handed to'//   &
+                       ' the next solve'
+               else if (extrapolation_applied) then
+                  write(*,'(A,I0,A,A)') ' (composition extrapolation)'//   &
+                       ' pass ', it_diff, ': the PLAIN composition was'//  &
+                       ' handed on; the re-closure of the extrapolated'//  &
+                       ' one was refused: ',                              &
+                       trim(extrapolation_closure_text)
+               else
+                  write(*,'(A,I0,A,A)') ' (composition extrapolation)'//   &
+                       ' pass ', it_diff, ': plain pass -- ',             &
+                       trim(extrapolation_verdict)
+               endif
+               if (extrapolation_measured .and.                           &
+                   composition_extrapolation_secant) then
+                  if (.not. secant_ratio_defined) then
+                     write(*,'(A,ES11.4,A)') '    gamma', secant_gamma,    &
+                          ', ratio undefined (gamma = 1)'
+                  else if (secant_last_was_step) then
+                     write(*,'(A,ES11.4,A,ES11.4,A)') '    gamma',         &
+                          secant_gamma, ', lambda', secant_lambda,         &
+                          ' (an estimate from two residuals; the last'//   &
+                          ' pass was extrapolated)'
+                  else
+                     write(*,'(A,ES11.4,A,ES11.4,A)') '    gamma',         &
+                          secant_gamma, ', lambda', secant_lambda,         &
+                          ' (the mode ratio: the last pass was plain)'
+                  endif
+                  write(*,'(A,ES10.3,A,ES10.3,A,ES10.3)') '    |r_k|/'//   &
+                       '|r_k-1|', extrapolation_decrease,                 &
+                       ', alignment |r_k - q r_k-1|/|r_k|',               &
+                       secant_alignment,                                  &
+                       ', |x_k - g_k-1|/|r_k-1|', secant_entry_gap
+               else if (extrapolation_measured) then
+                  ! The Anderson mixing: the columns kept of the pairs held,
+                  ! the fit, the coefficients and the weights of g_k ..
+                  ! g_{k-p} (w_j of the full step, before kappa).
+                  write(*,'(A,I0,A,I0,A,ES10.3,A,ES10.3,A,ES10.3)')       &
+                       '    Anderson columns ', anderson_columns, ' of ', &
+                       anderson_pairs_offered, ' held'//                  &
+                       ' before this pass; condition', anderson_condition,&
+                       ', fit residual |r_k - dR gamma|/|r_k|',           &
+                       anderson_fit_residual, ', |r_k|/|r_k-1|',          &
+                       extrapolation_decrease
+                  write(*,'(A,3ES11.3)') '    gamma',                     &
+                       anderson_gamma(1:max(anderson_columns,1))
+                  write(*,'(A,4ES11.3)') '    weights w_0..w_p of'//      &
+                       ' g_k..g_k-p (kappa = 1)',                         &
+                       anderson_weights(0:anderson_columns)
+                  write(*,'(A,ES10.3)') '    sum of |w_j| (kappa = 1)',   &
+                       anderson_weight_sum
+               endif
+               if (extrapolation_measured)                                &
+                  write(*,'(A,ES10.3,A,A,A,ES10.3,A,F6.2,A,F8.4,A)')      &
+                       '    kappa', extrapolation_kappa, ' set by ',      &
+                       trim(extrapolation_limit),                         &
+                       '; step |kappa s|/|r_k|',                          &
+                       extrapolation_step_ratio, ' against its cap',      &
+                       extrapolation_factor_cap - 1.0d0, '; proposed'//   &
+                       ' displacement from x_k (before the closure)',     &
+                       extrapolation_displacement, ' |r_k|'
+               if (extrapolation_applied)                                 &
+                  write(*,'(A,ES10.3,A,ES9.2,A,A)')                       &
+                    '    move of n_tot + n_e from x_k of the extrapolated'//&
+                    ' state', extrapolation_count_move_max, ' against'//  &
+                    ' the bound', trust_pass, '; re-closure: ',           &
+                    trim(extrapolation_closure_text)
+               if (len_trim(extrapolation_history_text) .gt. 0)           &
+                  write(*,'(A,A)') '    ', trim(extrapolation_history_text)
+            endif
+            ! Krasnoselskii-Mann step: x_next = (1-w)x + w*g(x).
+            ! R10 and H3+ cooling can alternate the H2 front. Gain -1
+            ! becomes 1-2w. Positive contracting modes approach the same
+            ! fixed point more slowly (gain l becomes 1-w+w*l).
+            ! With He_diffusion, the element step carries w*comp_omega.
+            if (damp_pass .and. carrier_relaxation_ran                        &
+                .and. outer_ending == outer_running .and. hydro_info == 0 &
+                .and. .not. wind_restored) then
+               call composition_closed_at_fixed_energy(                   &
+                    relaxed_species_fraction(f_sp_update_entry(1:N,:),    &
+                         f_sp(1:N,:), composition_relaxation),            &
+                    relaxation_entry_count, trust_pass, .true.,           &
+                    carrier_entry_count, update_count_move,               &
+                    update_count_move_max, relaxation_closed,             &
+                    relaxation_count_move, relaxation_status)
+               write(*,'(A,I0,4(A,ES12.5),2A)')                          &
+                    ' (composition relaxation) pass ', it_diff,            &
+                    ' weight ', composition_relaxation,                    &
+                    ' element factor ', comp_omega,                        &
+                    ' move of n_tot + n_e ', relaxation_count_move,        &
+                    ' against bound ', trust_pass, ': ', trim(relaxation_status)
+            endif
+         endif
+
+         if (adaptive_weight) then
+            if (.not. damp_pass) then
+               trigger_species = 'none'
+               trigger_amplitude = 0.d0
+            endif
+            write(*,'(A,I0,A,L1,2A,A,F7.4,3A,ES12.4)') ' (adaptive composition) pass ', &
+                 it_diff, ' damped=', relaxation_closed, ': ',            &
+                 trim(relaxation_reason), ' score ',                      &
+                 reversal_score, ' trigger=', trim(trigger_species), ' max |d|/abundance=', trigger_amplitude
          endif
 
          ! The two most recent residuals of the composition at the fixed
@@ -9713,6 +10264,9 @@
                      ', trust', trust_pass, ')'
               end block
             end block
+            ! The balance just printed uses the composition kept for the
+            ! wind. Drift and bound locations come from the carrier solve
+            ! on the plain return, before whole-composition relaxation.
             ! THREE CELLS, AND THEY ARE THREE DIFFERENT QUESTIONS (the
             ! review of 2026-09-15).  Where the composition MOVED
             ! most, where the movement bound was HELD, and where the
@@ -10457,12 +11011,1037 @@
       end subroutine rebuild_energy_at_held_pressure
 
 
+      subroutine composition_extrapolated_by_secant(u_entry, f_sp_entry,  &
+                     step_allowed, pair_last_held, pair_now_usable,        &
+                     f_sp_relaxed_last, f_sp_change_last,                  &
+                     y_elem_relaxed_last, y_elem_change_last,              &
+                     factor_cap, count_trust, count_entry,                 &
+                     f_sp_extrapolated, measured, ratio_defined, applied,  &
+                     secant_gamma, secant_lambda, secant_alignment,        &
+                     secant_decrease, secant_entry_gap, step_ratio,        &
+                     displacement, secant_kappa, secant_limit,             &
+                     secant_verdict)
+      ! THE SECANT EXTRAPOLATION OF THE COMPOSITION OF THE STATIONARY
+      ! ALTERNATION ("Composition extrapolation: secant", default none).
+      !
+      ! WHAT IS ITERATED. One outer pass of steady_wind_with_element_diffusion
+      ! is a map g = G(x) of the composition: x = the composition the
+      ! composition half of the pass is entered with (f_sp_update_entry, the
+      ! refreshed state of the solve), g = the composition the element and
+      ! carrier relaxations return at that wind (f_sp here). The plain
+      ! alternation hands g to the next solve. Near the stationary state the
+      ! error of that fixed-point iteration is dominated by one slowly
+      ! decaying mode (MEASURED on the LHS 1140 b He/H sequence: the H2+
+      ! carrier row at r = 1.019 R_p falls by a factor 0.936 a pass at He/H
+      ! 22.2 and 0.954 at 21.2, over 125 and over 150 passes). THE MODE IS
+      ! AN OSCILLATION: the ratio of successive composition changes measured
+      ! here is NEGATIVE, lambda = -0.89 at He/H 22.2 and -0.91 at 21.2
+      ! (replays of 2026-11-25), so the composition overshoots the fixed
+      ! point by a little less each pass.
+      !
+      ! THE METHOD: Anderson mixing of type II and depth 1, the secant form
+      ! of the Aitken / Irons-Tuck relaxation. From this pass's pair
+      ! (x_k, g_k) and the stored pair of the last one,
+      !    r_k = g_k - x_k,   dr = r_k - r_{k-1},   dg = g_k - g_{k-1},
+      !    gamma = <dr, r_k>/<dr, dr>,   s = -gamma dg,
+      !    x_{k+1} = g_k + kappa s = (1 - kappa gamma) g_k + kappa gamma g_{k-1},
+      ! with 0 < kappa <= 1 the only bound. For a single linear mode of
+      ! ratio lambda, after a plain pass gamma = lambda/(lambda - 1) and
+      ! kappa = 1 lands on the fixed point; the composition handed on then
+      ! lies 1/(1 - lambda) plain steps |r_k| from x_k: 15.6 for lambda =
+      ! 0.936, but 0.53 for the measured lambda = -0.89, where the step is a
+      ! weighted mean of the last two relaxed compositions (weights 0.53 and
+      ! 0.47), not a long extrapolation. lambda = gamma/(gamma - 1) is
+      ! printed every pass ("ratio undefined" at gamma = 1); after an
+      ! extrapolated pass it is an estimate from the residuals at two
+      ! sampled states, not the error ratio of that step.
+      !
+      ! THE INNER PRODUCT is taken over the independent part of the
+      ! composition only, physical cells, equal weights: every transported
+      ! carrier column (carrier_species_index of each solved carrier), each
+      ! divided by its maximum over the column of g_k, and, where helium
+      ! diffuses, the element mass fractions (element_mass_fractions), each
+      ! divided by its reservoir value (helium: the input He/H as a mass
+      ! fraction, X_base of relax_element_composition; a diffusing trace
+      ! metal: its base cell). Each component is scaled before any product
+      ! is formed, and <dr, dr> and <dr, r_k> are summed from dr itself, so
+      ! neither a small column maximum nor two nearly equal residuals lose
+      ! the estimate; a sum that is not finite, or a <dr, dr> not resolved
+      ! against the residuals, is no estimate and the pass is plain. The
+      ! eliminated species are not in the product: they are closed again
+      ! from the others.
+      !
+      ! THE STEP IS APPLIED TO EVERY SPECIES COLUMN of the physical cells as
+      ! the affine combination above, whose weights sum to one, so every
+      ! constraint linear in f_sp -- the H and He nucleus totals of a cell,
+      ! the mass closure, the stage sums -- is the same combination of the
+      ! two inventories and holds to rounding. Not logarithmic (that breaks
+      ! those sums) and no component is clipped (that breaks the affine
+      ! property). The upper ghosts take the outflow continuation and the
+      ! lower ones keep the reservoir prescription
+      ! (composition_closed_at_fixed_energy).
+      ! It is formed as g_k + kappa s, the expression the positivity bound
+      ! and the trial particle count use, and checked as realized
+      ! (mixed_composition_formed, module composition_mixing; the same rule
+      ! as composition_mixed_by_anderson states).
+      !
+      ! WHEN A PASS IS EXTRAPOLATED (all must hold; otherwise the pass is
+      ! plain and hands on g_k, as without the key):
+      !  - step_allowed (decided by the caller): the key is on, the
+      !    alternation runs and this is not the last pass, the solve
+      !    converged (info = 0) and no wind was restored on this pass, the
+      !    carrier relaxation ended on its fixed point or its step budget
+      !    (never on the movement bound), the element relaxation did not
+      !    fail, and the factor cap has not fallen below 2;
+      !  - pair_last_held: the stored pair is valid and was taken at the
+      !    same omega and movement bound (the caller drops it on a change of
+      !    either, and when the joint distance rose after an extrapolated
+      !    step). A call starts without one, so a new history needs two map
+      !    evaluations before its first step;
+      !  - an estimate exists (finite, resolved: above);
+      !  - lambda < 1, i.e. gamma < 1, and either |r_k| < |r_{k-1}| (the
+      !    residual falls) or the mode is an oscillation with
+      !    secant_growing_lambda_min <= lambda < 0 (a growing oscillation
+      !    is extrapolated like a decaying one). A ratio near +1 may mark a
+      !    turning point of the stationary family, which no extrapolation
+      !    crosses;
+      !  - the two residuals describe one mode: |r_k - q r_{k-1}| <= 0.1
+      !    |r_k| with q = <r_{k-1}, r_k>/<r_{k-1}, r_{k-1}>
+      !    (secant_alignment_max).
+      ! VALIDITY: one dominant real mode, the same over two passes, with
+      ! -3 <= lambda < 1. MEASURED on the LHS 1140 b He/H sequence: the
+      ! mode is an oscillation whose ratio passes -1 near He/H 18.5 (-0.93
+      ! to -1.04 there, -1.01 to -1.06 at He/H 17), where the plain
+      ! alternation no longer converges at all; the secant step converged
+      ! He/H 17 in 13 passes (replay of 2026-11-25). Two competing modes or
+      ! a moving binding cell fail the alignment test. A monotone mode with
+      ! a growing residual, or an oscillation faster than lambda = -3, is
+      ! refused and not covered.
+      ! "Composition update holds: pressure" is refused at input: its
+      ! rebuild does not report whether the chemistry of a proposed
+      ! composition closed.
+      !
+      ! THE BOUNDS, each by shrinking the one scalar kappa (the smallest
+      ! wins and is printed as the bound that set it):
+      !  - the step cap: kappa |s| <= (factor_cap - 1) |r_k| (factor_cap 20
+      !    at the start of a call, halved at each solve that fails on an
+      !    extrapolated composition). It limits how far a mode estimate
+      !    from two residuals is trusted; 1 + kappa |s|/|r_k| bounds the
+      !    displacement from x_k in units of |r_k| from above, and the
+      !    displacement itself is printed beside it;
+      !  - positivity: no species fraction with g > 0 falls below half of
+      !    g, and kappa = 0 if a fraction with g = 0 would turn negative.
+      !    This keeps every population, and so every closing stage (H I,
+      !    He I), inside its simplex without clipping;
+      !  - the movement bound: the particle count n_tot + n_e of every cell
+      !    stays within count_trust (the movement bound trust_pass of the
+      !    pass) of its value at x_k, the entry of the composition update;
+      !    where the plain update already moved a cell beyond it, kappa = 0.
+      !    The count is linear in f_sp at fixed rho, so kappa is set from
+      !    one trial evaluation; the closed state is measured again.
+      !
+      ! WHAT IS STORED: the pair of this pass (g_k and r_k, as fractions and
+      ! as element mass fractions) whenever pair_now_usable, whether or not
+      ! a step is taken; the caller records omega and the movement bound
+      ! beside it. The closure of the extrapolated composition and its
+      ! refusals are in composition_closed_at_fixed_energy.
+      real*8,  intent(in)    :: u_entry(3,1-Ng:N+Ng)
+      real*8,  intent(in)    :: f_sp_entry(1-Ng:N+Ng,n_species)
+      logical, intent(in)    :: step_allowed, pair_last_held
+      logical, intent(in)    :: pair_now_usable
+      real*8,  intent(inout) :: f_sp_relaxed_last(1:N,n_species)
+      real*8,  intent(inout) :: f_sp_change_last(1:N,n_species)
+      real*8,  intent(inout) :: y_elem_relaxed_last(1:N,1+n_melem)
+      real*8,  intent(inout) :: y_elem_change_last(1:N,1+n_melem)
+      real*8,  intent(in)    :: factor_cap, count_trust
+      real*8,  intent(out)   :: count_entry(1:N)
+      real*8,  intent(out)   :: f_sp_extrapolated(1:N,n_species)
+      logical, intent(out)   :: measured, ratio_defined, applied
+      real*8,  intent(out)   :: secant_gamma, secant_lambda
+      real*8,  intent(out)   :: secant_alignment, secant_decrease
+      real*8,  intent(out)   :: secant_entry_gap, step_ratio, displacement
+      real*8,  intent(out)   :: secant_kappa
+      character(len=*), intent(out) :: secant_limit, secant_verdict
+      ! The largest misalignment of the two residuals still read as one
+      ! mode (relative to |r_k|); the fraction of a relaxed population the
+      ! step may remove at most; the resolution of <dr, dr>: |dr| below this
+      ! many rounding units of the larger residual is not a measured
+      ! difference.
+      real*8, parameter :: secant_alignment_max = 0.1d0
+      real*8, parameter :: secant_keep_fraction = 0.5d0
+      real*8, parameter :: secant_dr_resolution = 100.0d0*epsilon(1.0d0)
+      ! The fastest growing oscillation extrapolated (gamma <= 0.75).
+      real*8, parameter :: secant_growing_lambda_min = -3.0d0
+      ! The largest |x_k - g_{k-1}|/|r_{k-1}| still read as a plain handoff
+      ! (measured 1e-8 to 3e-8 after plain passes, 0.47 after a step).
+      real*8, parameter :: secant_plain_entry_gap = 1.0d-6
+      real*8  :: y_relaxed(1-Ng:N+Ng,1+n_melem), y_entry(1-Ng:N+Ng,1+n_melem)
+      real*8  :: y_reservoir(1+n_melem)
+      real*8  :: f_try(1-Ng:N+Ng,n_species), step_secant(1:N,n_species)
+      real*8  :: count_relaxed(1-Ng:N+Ng), count_try(1-Ng:N+Ng)
+      real*8, dimension(1-Ng:N+Ng) :: d_hi, d_hii, d_hei, d_heii, d_heiii
+      real*8, dimension(1-Ng:N+Ng) :: d_heTR, d_e, d_tot
+      real*8  :: d_m(1-Ng:N+Ng,n_mion)
+      real*8  :: norm2_r_now, norm2_r_last, dot_r_now_last, norm2_dg
+      real*8  :: dot_dg_r_now, norm2_dr, dot_dr_r_now, col_scale
+      real*8  :: z_r_now, z_r_last, z_dr, z_dg, s_norm, step_k, s_j
+      real*8  :: kappa_cell, move_now, move_rate, sums(7)
+      integer :: ic, isp, j, k, n_y, mixed_outcome, j_bad, i_bad
+      character(len=24) :: where_text
+
+      measured         = .false.
+      ratio_defined    = .false.
+      applied          = .false.
+      secant_gamma     = 0.0d0
+      secant_lambda    = 0.0d0
+      secant_alignment = 0.0d0
+      secant_decrease  = 0.0d0
+      secant_entry_gap = 0.0d0
+      step_ratio       = 0.0d0
+      displacement     = 1.0d0
+      secant_kappa     = 0.0d0
+      secant_limit     = 'no step'
+      secant_verdict   = ''
+      count_entry      = 0.0d0
+      f_sp_extrapolated = f_sp(1:N,:)
+
+      ! The element mass fractions of g_k and x_k and their reservoirs.
+      n_y = 0
+      y_relaxed = 0.0d0;  y_entry = 0.0d0;  y_reservoir = 0.0d0
+      if (he_diffusion .and. thereis_He) then
+         n_y = 1
+         if (he_metal_diffusion .and. thereis_metals) n_y = 1 + n_melem
+         call element_mass_fractions(f_sp, y_relaxed)
+         call element_mass_fractions(f_sp_entry, y_entry)
+         y_reservoir(1) = bsp_mass(isp_HeI)*HeH/                           &
+                          (mass_per_H_nucleus_without_He()                 &
+                           + bsp_mass(isp_HeI)*HeH)
+         do k = 2, n_y
+            y_reservoir(k) = y_relaxed(1,k)
+         enddo
+      endif
+
+      ! THE INNER PRODUCTS, accumulated from scaled components as the
+      ! seven sums every quantity of the method is a function of.
+      norm2_r_now = 0.0d0;  norm2_r_last = 0.0d0;  dot_r_now_last = 0.0d0
+      norm2_dg    = 0.0d0;  dot_dg_r_now = 0.0d0
+      norm2_dr    = 0.0d0;  dot_dr_r_now = 0.0d0
+      if (pair_last_held) then
+         do ic = 1, n_carrier
+            if (.not. carrier_solved(ic)) cycle
+            isp = carrier_species_index(ic)
+            col_scale = maxval(abs(f_sp(1:N,isp)))
+            if (.not. (col_scale .gt. 0.0d0 .and.                          &
+                       col_scale .le. huge(1.0d0))) cycle
+            do j = 1, N
+               z_r_now  = (f_sp(j,isp) - f_sp_entry(j,isp))/col_scale
+               z_r_last = f_sp_change_last(j,isp)/col_scale
+               z_dr     = (f_sp(j,isp) - f_sp_entry(j,isp)                &
+                           - f_sp_change_last(j,isp))/col_scale
+               z_dg     = (f_sp(j,isp) - f_sp_relaxed_last(j,isp))/col_scale
+               norm2_r_now    = norm2_r_now    + z_r_now*z_r_now
+               norm2_r_last   = norm2_r_last   + z_r_last*z_r_last
+               dot_r_now_last = dot_r_now_last + z_r_now*z_r_last
+               norm2_dg       = norm2_dg       + z_dg*z_dg
+               dot_dg_r_now   = dot_dg_r_now   + z_dg*z_r_now
+               norm2_dr       = norm2_dr       + z_dr*z_dr
+               dot_dr_r_now   = dot_dr_r_now   + z_dr*z_r_now
+            enddo
+         enddo
+         do k = 1, n_y
+            col_scale = y_reservoir(k)
+            if (.not. (col_scale .gt. 0.0d0 .and.                          &
+                       col_scale .le. huge(1.0d0))) cycle
+            do j = 1, N
+               z_r_now  = (y_relaxed(j,k) - y_entry(j,k))/col_scale
+               z_r_last = y_elem_change_last(j,k)/col_scale
+               z_dr     = (y_relaxed(j,k) - y_entry(j,k)                  &
+                           - y_elem_change_last(j,k))/col_scale
+               z_dg     = (y_relaxed(j,k) - y_elem_relaxed_last(j,k))     &
+                          /col_scale
+               norm2_r_now    = norm2_r_now    + z_r_now*z_r_now
+               norm2_r_last   = norm2_r_last   + z_r_last*z_r_last
+               dot_r_now_last = dot_r_now_last + z_r_now*z_r_last
+               norm2_dg       = norm2_dg       + z_dg*z_dg
+               dot_dg_r_now   = dot_dg_r_now   + z_dg*z_r_now
+               norm2_dr       = norm2_dr       + z_dr*z_dr
+               dot_dr_r_now   = dot_dr_r_now   + z_dr*z_r_now
+            enddo
+         enddo
+         ! AN ESTIMATE EXISTS where every sum is finite, both residuals
+         ! and the change of the relaxed composition are nonzero, and |dr|
+         ! is resolved against the larger residual.
+         sums = [norm2_r_now, norm2_r_last, dot_r_now_last, norm2_dg,     &
+                 dot_dg_r_now, norm2_dr, dot_dr_r_now]
+         if (all(abs(sums) .le. huge(1.0d0)) .and.                        &
+             norm2_r_now .gt. 0.0d0 .and. norm2_r_last .gt. 0.0d0 .and.   &
+             norm2_dg .gt. 0.0d0 .and.                                    &
+             norm2_dr .gt. secant_dr_resolution**2                        &
+                            *max(norm2_r_now, norm2_r_last)) then
+            secant_gamma = dot_dr_r_now/norm2_dr
+            measured = abs(secant_gamma) .le. huge(1.0d0)
+         endif
+         if (measured) then
+            if (secant_gamma .ne. 1.0d0) then
+               secant_lambda = secant_gamma/(secant_gamma - 1.0d0)
+               ratio_defined = abs(secant_lambda) .le. huge(1.0d0)
+            endif
+            if (.not. ratio_defined) secant_lambda = 0.0d0
+            secant_decrease = sqrt(norm2_r_now/norm2_r_last)
+            secant_alignment = sqrt(max(norm2_r_now                        &
+                 - dot_r_now_last*dot_r_now_last/norm2_r_last, 0.0d0)      &
+                 /norm2_r_now)
+            ! |x_k - g_{k-1}| = |dg - r_k|: zero where the solve of this
+            ! pass kept the transported composition of the last relaxation.
+            secant_entry_gap = sqrt(max(norm2_dg - 2.0d0*dot_dg_r_now      &
+                 + norm2_r_now, 0.0d0)/norm2_r_last)
+         endif
+      endif
+
+      ! THE CONDITIONS, in the order they are reported.
+      if (.not. pair_last_held) then
+         secant_verdict = 'no stored pair: a history needs two map'//      &
+              ' evaluations'
+      else if (.not. step_allowed) then
+         secant_verdict = 'this pass is not a clean evaluation of the'//   &
+              ' map (failed or restored solve, or the carrier update'//    &
+              ' ended on its movement bound)'
+      else if (.not. measured) then
+         secant_verdict = 'no estimate: a sum is not finite, a residual'// &
+              ' is zero, or the two residuals do not differ resolvably'
+      else if (secant_decrease .ge. 1.0d0 .and. .not. (ratio_defined .and.&
+               secant_lambda .lt. 0.0d0 .and.                             &
+               secant_lambda .ge. secant_growing_lambda_min .and.         &
+               secant_entry_gap .le. secant_plain_entry_gap)) then
+         ! A GROWING OSCILLATION (secant_growing_lambda_min <= lambda < -1)
+         ! is extrapolated like a decaying one: the secant step lands on the
+         ! fixed point of one linear mode for any lambda /= 1. Only where
+         ! the ratio is measured on the plain map, i.e. this pass was
+         ! entered from the last relaxed composition (x_k = g_{k-1} within
+         ! secant_plain_entry_gap): after an extrapolated handoff two
+         ! residuals of opposite sign can come from a contracting map
+         ! sampled on both sides of its fixed point. A growing residual of a
+         ! monotone mode, or of an oscillation faster than the bound, is
+         ! not extrapolated. The bound -3 is a numerical policy (the
+         ! measured ratios reach -1.06), not a measured stability limit.
+         secant_verdict = 'the residual did not fall, |r_k| >= |r_k-1|'
+      else if (.not. (secant_gamma .lt. 1.0d0)) then
+         secant_verdict = 'lambda >= 1 or undefined: the alternation'//    &
+              ' does not contract along this mode'
+      else if (secant_alignment .gt. secant_alignment_max) then
+         secant_verdict = 'the two residuals are not one mode'//           &
+              ' (alignment above 0.1)'
+      else
+         ! THE BOUNDS ON KAPPA. s = -gamma dg, |s| on the inner product.
+         s_norm       = abs(secant_gamma)*sqrt(norm2_dg)
+         secant_kappa = 1.0d0
+         secant_limit = 'none (kappa = 1)'
+         if ((factor_cap - 1.0d0)*sqrt(norm2_r_now) .lt.                   &
+             secant_kappa*s_norm) then
+            secant_kappa = (factor_cap - 1.0d0)*sqrt(norm2_r_now)/s_norm
+            secant_limit = 'the step cap'
+         endif
+         do isp = 1, n_species
+            do j = 1, N
+               s_j = -secant_gamma*(f_sp(j,isp) - f_sp_relaxed_last(j,isp))
+               if (.not. (s_j .lt. 0.0d0)) cycle
+               if (f_sp(j,isp) .gt. 0.0d0) then
+                  kappa_cell = secant_keep_fraction*f_sp(j,isp)/(-s_j)
+               else
+                  kappa_cell = 0.0d0
+               endif
+               if (kappa_cell .lt. secant_kappa) then
+                  secant_kappa = kappa_cell
+                  write(where_text,'(A,I0,A,I0)') 'species ', isp,         &
+                       ', cell ', j
+                  if (f_sp(j,isp) .gt. 0.0d0) then
+                     secant_limit = 'positivity (half of the relaxed'//    &
+                          ' fraction), '//trim(where_text)
+                  else
+                     secant_limit = 'positivity (a zero fraction would'//  &
+                          ' turn negative), '//trim(where_text)
+                  endif
+               endif
+            enddo
+         enddo
+         ! THE MOVEMENT BOUND FROM x_k, from one trial evaluation of the
+         ! count at the step length the two bounds above leave (n_tot + n_e
+         ! is linear in f_sp at fixed rho, and the composition half holds
+         ! rho). The caloric maps and the base particle count that
+         ! get_species_densities refreshes are put back by evaluating g_k
+         ! last.
+         d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+         call get_species_densities(u_entry(1,:), f_sp_entry, d_hi, d_hii, &
+                                    d_hei, d_heii, d_heiii, d_heTR, d_m,   &
+                                    d_e, d_tot)
+         count_entry = d_tot(1:N) + d_e(1:N)
+         ! The step s = -gamma dg of every species column, the one
+         ! expression the positivity bound above, this trial and the
+         ! candidate below use.
+         step_secant = -secant_gamma*(f_sp(1:N,:) - f_sp_relaxed_last)
+         if (secant_kappa .gt. 0.0d0) then
+            step_k = secant_kappa
+            f_try = f_sp
+            f_try(1:N,:) = f_sp(1:N,:) + step_k*step_secant
+            d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+            call get_species_densities(u(1,:), f_try, d_hi, d_hii, d_hei,   &
+                                       d_heii, d_heiii, d_heTR, d_m, d_e,   &
+                                       d_tot)
+            count_try = d_tot + d_e
+         endif
+         d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+         call get_species_densities(u(1,:), f_sp, d_hi, d_hii, d_hei,       &
+                                    d_heii, d_heiii, d_heTR, d_m, d_e,      &
+                                    d_tot)
+         count_relaxed = d_tot + d_e
+         do j = 1, N
+            if (.not. (count_entry(j) .gt. 0.0d0)) cycle
+            move_now = count_relaxed(j)/count_entry(j) - 1.0d0
+            if (abs(move_now) .gt. count_trust) then
+               secant_kappa = 0.0d0
+               write(where_text,'(A,I0)') 'cell ', j
+               secant_limit = 'the movement bound: the plain update'//    &
+                    ' already moves n_tot + n_e beyond it, '//            &
+                    trim(where_text)
+               exit
+            endif
+            if (secant_kappa .le. 0.0d0) cycle
+            move_rate = (count_try(j) - count_relaxed(j))                  &
+                        /(step_k*count_entry(j))
+            if (move_rate .gt. 0.0d0) then
+               kappa_cell = (count_trust - move_now)/move_rate
+            else if (move_rate .lt. 0.0d0) then
+               kappa_cell = (count_trust + move_now)/(-move_rate)
+            else
+               cycle
+            endif
+            kappa_cell = max(kappa_cell, 0.0d0)
+            if (kappa_cell .lt. secant_kappa) then
+               secant_kappa = kappa_cell
+               write(where_text,'(A,I0)') 'cell ', j
+               secant_limit = 'the movement bound on n_tot + n_e from'//   &
+                    ' x_k, '//trim(where_text)
+            endif
+         enddo
+         step_ratio   = secant_kappa*s_norm/sqrt(norm2_r_now)
+         ! |r_k + kappa s|/|r_k|, the displacement of the composition handed
+         ! on from x_k in units of the plain step.
+         displacement = sqrt(max(norm2_r_now                               &
+              - 2.0d0*secant_kappa*secant_gamma*dot_dg_r_now               &
+              + (secant_kappa*secant_gamma)**2*norm2_dg, 0.0d0)/norm2_r_now)
+         ! THE CANDIDATE g_k + kappa s, checked as realized
+         ! (mixed_composition_formed, module composition_mixing): an
+         ! inadmissible fraction refuses the extra update, and a candidate
+         ! equal to g_k is no extra update.
+         if (secant_kappa .gt. 0.0d0) then
+            call mixed_composition_formed(N, n_species, f_sp(1:N,:),      &
+                      step_secant, secant_kappa, secant_keep_fraction,    &
+                      f_sp_extrapolated, mixed_outcome, j_bad, i_bad)
+            if (mixed_outcome .eq. mixed_formed) then
+               applied = .true.
+               secant_verdict = 'extrapolated'
+            else if (mixed_outcome .eq. mixed_equals_g) then
+               f_sp_extrapolated = f_sp(1:N,:)
+               secant_verdict = 'the extrapolated composition equals'//   &
+                    ' g_k (the step rounds away): no extra update'
+            else
+               f_sp_extrapolated = f_sp(1:N,:)
+               write(where_text,'(A,I0,A,I0)') 'species ', i_bad,         &
+                    ', cell ', j_bad
+               secant_verdict = 'the extrapolated composition is not'//   &
+                    ' admissible as formed (nonfinite, negative or below'//&
+                    ' half of g_k), '//trim(where_text)
+            endif
+         else
+            secant_verdict = 'kappa = 0, set by '//trim(secant_limit)
+         endif
+      endif
+
+      ! THE PAIR OF THIS PASS, stored for the next one.
+      if (pair_now_usable) then
+         f_sp_relaxed_last = f_sp(1:N,:)
+         f_sp_change_last  = f_sp(1:N,:) - f_sp_entry(1:N,:)
+         y_elem_relaxed_last = y_relaxed(1:N,:)
+         y_elem_change_last  = y_relaxed(1:N,:) - y_entry(1:N,:)
+      endif
+      end subroutine composition_extrapolated_by_secant
+
+
+      subroutine composition_mixed_by_anderson(u_entry, f_sp_entry,      &
+                     step_allowed, pairs_held, pair_now_usable, mix_slots, &
+                     f_sp_relaxed_stored, f_sp_change_stored,              &
+                     y_elem_relaxed_stored, y_elem_change_stored,          &
+                     factor_cap, count_trust, count_entry,                 &
+                     f_sp_extrapolated, measured, applied, mix_columns,    &
+                     mix_condition, mix_fit_residual, mix_gamma,           &
+                     mix_weights, mix_weight_sum, mix_decrease,            &
+                     mix_step_ratio, mix_displacement, mix_kappa,          &
+                     mix_limit, mix_verdict)
+      ! THE ANDERSON MIXING OF THE COMPOSITION OF THE STATIONARY
+      ! ALTERNATION ("Composition extrapolation: anderson <m>", m = 1, 2 or
+      ! 3; default none).
+      !
+      ! WHAT IS ITERATED: the map g = G(x) of composition_extrapolated_by_secant
+      ! (x_k = the composition the composition half of pass k is entered
+      ! with, g_k = the composition the element and carrier relaxations
+      ! return, r_k = g_k - x_k), with the same inner product (carrier
+      ! columns each divided by its maximum over the column of g_k, element
+      ! mass fractions by their reservoir value; physical cells; every
+      ! component scaled before a product is formed; the stored pairs are
+      ! kept unscaled and scaled at every pass by the scales of g_k).
+      !
+      ! WHY DEPTH m: below He/H ~ 8 on the LHS 1140 b sequence (MEASURED,
+      ! ew_sequence_lart1_20261126b, trial_0004 and trial_0005 k00, He/H 5)
+      ! the error is no longer one mode: the binding cell moves, two
+      ! successive residuals are misaligned by 0.1 to 0.6, and the depth-1
+      ! ratio jumps between -0.5 and -1.6. A fit to the last m residual
+      ! differences describes up to m modes (oscillating, growing, or a
+      ! complex pair).
+      !
+      ! THE METHOD: Anderson mixing of type II and depth m. The history
+      ! holds the pairs (g_{k-i}, r_{k-i}), i = 1..p, p <= m, of the last
+      ! clean map evaluations, newest first. With the consecutive
+      ! differences
+      !    dR_i = r_{k-i+1} - r_{k-i},   dG_i = g_{k-i+1} - g_{k-i},
+      ! the coefficients solve the least-squares problem
+      !    gamma = argmin |r_k - dR gamma|            (p unknowns),
+      ! and the step is s = -dG gamma,
+      !    x_{k+1} = g_k + kappa s = sum_{j=0..p} w_j g_{k-j},
+      !    w_0 = 1 - kappa gamma_1, w_j = kappa (gamma_j - gamma_{j+1}),
+      !    w_p = kappa gamma_p,       sum_j w_j = 1,
+      ! 0 < kappa <= 1. Depth 1 is the secant step: gamma = <dr, r_k>/
+      ! <dr, dr>, s = -gamma dg. The least-squares problem is solved by the
+      ! singular value decomposition of the scaled n x p matrix dR (LAPACK
+      ! dgesvd), never by the normal equations (which square its condition
+      ! number). THE CONDITION GUARD (anderson_coefficients, module
+      ! composition_mixing): a column that is not finite, or whose dR is not
+      ! resolved against the residuals it is the difference of (|dR_i| <=
+      ! 100 eps max(|r_{k-i+1}|, |r_{k-i}|)), ends the columns used there (a
+      ! zero dG_i is kept: the guard is on dR); while the condition number
+      ! s_1/s_p exceeds mix_condition_max, the OLDEST column is dropped and
+      ! the decomposition repeated. No column left: no estimate, the pass
+      ! is plain.
+      !
+      ! THE STEP IS APPLIED TO EVERY SPECIES COLUMN of the physical cells as
+      ! the affine combination above, whose weights sum to one, so every
+      ! constraint linear in f_sp -- the H and He nucleus totals of a cell,
+      ! the mass closure, the stage sums -- is the same combination of the
+      ! p + 1 relaxed inventories and holds to rounding. No component is
+      ! clipped and the combination is not logarithmic. The closure of the
+      ! mixed composition and its refusals are those of the secant
+      ! (composition_closed_at_fixed_energy). It is FORMED in the
+      ! difference form g_k + kappa s, s = sum_{j>=1} w_j (g_{k-j} - g_k),
+      ! the one expression the positivity bound and the trial particle
+      ! count also use, and checked as realized (mixed_composition_formed):
+      ! a fraction that is not finite, negative, or below half of g_k
+      ! refuses the extra update (an expanded weighted sum can lose a trace
+      ! fraction to cancellation); a candidate equal to g_k in every
+      ! fraction is no extra update: a plain pass, with no re-closure and
+      ! nothing a failed solve could be attributed to.
+      !
+      ! WHEN A PASS IS MIXED (all must hold; otherwise the pass is plain and
+      ! hands on g_k, as without the key):
+      !  - step_allowed, decided by the caller on the conditions of the
+      !    secant (a clean evaluation of the map, extrapolation not off);
+      !  - pairs_held >= 1: at least one stored pair, all taken at the
+      !    present omega and movement bound (the caller drops all of them
+      !    on a change of either, after a failed solve on a mixed
+      !    composition, on a pass that is not a clean evaluation, and when
+      !    the joint distance rose after a mixed step);
+      !  - an estimate exists (finite sums, nonzero residual, at least one
+      !    resolved and conditioned column);
+      !  - THE FIT RESIDUAL |r_k - dR gamma|/|r_k| <= mix_fit_residual_max:
+      !    the linear model of the stored pairs predicts at least that
+      !    reduction of the residual at the mixed point. It replaces the
+      !    single-mode alignment test and the conditions on the mode ratio
+      !    of the secant, which do not apply to p > 1 columns.
+      ! No condition is put on the sign or size of a mode ratio, nor on a
+      ! residual that rose between passes: growth is answered by the
+      ! caller's history drop on a rise of the joint distance after a step
+      ! and by the run's own limit on passes without progress.
+      !
+      ! THE BOUNDS, each by shrinking the one scalar kappa (the smallest
+      ! wins and is printed as the bound that set it):
+      !  - the step cap: kappa |s| <= (factor_cap - 1) |r_k|, as the
+      !    secant's (factor_cap 20 at the start of a call, halved at each
+      !    solve that fails on an extrapolated composition);
+      !  - the coefficient bound: sum_j |w_j(kappa)| <= mix_weight_sum_max.
+      !    The sum is |1 - kappa (1 - w_0)| + kappa sum_{j>=1} |w_j| with the
+      !    weights w_j of kappa = 1, convex in kappa and 1 at kappa = 0, so
+      !    the largest admissible kappa is found by bisection. It bounds the
+      !    amplification of what the inner product does not see: the noise
+      !    of the relaxed compositions (relaxations converged to a finite
+      !    tolerance) and the species outside it. With an oscillation at
+      !    depth 1 (0 < gamma < 1) the sum is 1 and the bound never acts;
+      !  - positivity: no species fraction with g_k > 0 falls below half of
+      !    g_k, and kappa = 0 if a fraction with g_k = 0 would turn negative
+      !    (on the full step of every species column);
+      !  - the movement bound: n_tot + n_e of every cell stays within
+      !    count_trust of its value at x_k (linear in f_sp at fixed rho, so
+      !    kappa is set from one trial evaluation; the closed state is
+      !    measured again by the closure).
+      ! VALIDITY: the map is close enough to linear over the stored pairs
+      ! that a fit of the last m residual differences predicts the residual
+      ! at the mixed point. mix_fit_residual_max = 0.5, mix_weight_sum_max
+      ! = 20 and mix_condition_max = 1e4 are numerical policy, not measured
+      ! limits. "Composition update holds: pressure" and the coupled carrier
+      ! solve are refused at input, as for the secant.
+      !
+      ! WHAT IS STORED: the pair of this pass (g_k and r_k, as fractions and
+      ! element mass fractions) whenever pair_now_usable, as the newest of
+      ! the history (the oldest of a full history is discarded), whether or
+      ! not a step is taken; the caller counts the pairs held.
+      real*8,  intent(in)    :: u_entry(3,1-Ng:N+Ng)
+      real*8,  intent(in)    :: f_sp_entry(1-Ng:N+Ng,n_species)
+      logical, intent(in)    :: step_allowed, pair_now_usable
+      integer, intent(in)    :: pairs_held, mix_slots
+      real*8,  intent(inout) :: f_sp_relaxed_stored(1:N,n_species,mix_slots)
+      real*8,  intent(inout) :: f_sp_change_stored(1:N,n_species,mix_slots)
+      real*8,  intent(inout) ::                                            &
+                     y_elem_relaxed_stored(1:N,1+n_melem,mix_slots)
+      real*8,  intent(inout) ::                                            &
+                     y_elem_change_stored(1:N,1+n_melem,mix_slots)
+      real*8,  intent(in)    :: factor_cap, count_trust
+      real*8,  intent(out)   :: count_entry(1:N)
+      real*8,  intent(out)   :: f_sp_extrapolated(1:N,n_species)
+      logical, intent(out)   :: measured, applied
+      integer, intent(out)   :: mix_columns
+      real*8,  intent(out)   :: mix_condition, mix_fit_residual
+      real*8,  intent(out)   :: mix_gamma(3), mix_weights(0:3)
+      real*8,  intent(out)   :: mix_weight_sum, mix_decrease
+      real*8,  intent(out)   :: mix_step_ratio, mix_displacement, mix_kappa
+      character(len=*), intent(out) :: mix_limit, mix_verdict
+      ! The largest fit residual still taken as a prediction (relative to
+      ! |r_k|); the largest sum of the absolute weights; the largest
+      ! condition number of the scaled difference matrix; the fraction of a
+      ! relaxed population the step may remove at most; the resolution of a
+      ! difference column against the residuals it is formed from.
+      real*8, parameter :: mix_fit_residual_max = 0.5d0
+      real*8, parameter :: mix_weight_sum_max   = 20.0d0
+      real*8, parameter :: mix_condition_max    = 1.0d4
+      real*8, parameter :: mix_keep_fraction    = 0.5d0
+      real*8, parameter :: mix_dr_resolution    = 100.0d0*epsilon(1.0d0)
+      real*8  :: y_relaxed(1-Ng:N+Ng,1+n_melem), y_entry(1-Ng:N+Ng,1+n_melem)
+      real*8  :: y_reservoir(1+n_melem)
+      real*8  :: f_try(1-Ng:N+Ng,n_species), step_full(1:N,n_species)
+      real*8  :: count_relaxed(1-Ng:N+Ng), count_try(1-Ng:N+Ng)
+      real*8, dimension(1-Ng:N+Ng) :: d_hi, d_hii, d_hei, d_heii, d_heiii
+      real*8, dimension(1-Ng:N+Ng) :: d_heTR, d_e, d_tot
+      real*8  :: d_m(1-Ng:N+Ng,n_mion)
+      ! The scaled vectors: r_k, the difference columns dR and dG, the
+      ! scaled step at kappa = 1; the scaled columns (species index, or
+      ! minus the element index) and their scales.
+      real*8, allocatable :: z_res(:), z_dres(:,:), z_dgen(:,:), z_step(:)
+      integer, allocatable :: mix_scaled_kind(:)
+      real*8,  allocatable :: mix_scale(:)
+      real*8  :: norm2_stored(0:3)
+      real*8  :: r_newer, r_older, g_newer, g_older, sc, s_norm
+      real*8  :: kappa_cell, move_now, move_rate, kappa_trial
+      integer :: ic, isp, j, k, i, l, n_y, n_scaled, mix_rows, iz, p_used
+      integer :: j_bound, i_bound, mixed_outcome
+      logical :: shortened, from_zero
+      character(len=24) :: where_text
+
+      measured         = .false.
+      applied          = .false.
+      mix_columns      = 0
+      mix_condition    = 0.0d0
+      mix_fit_residual = 0.0d0
+      mix_gamma        = 0.0d0
+      mix_weights      = 0.0d0
+      mix_weight_sum   = 0.0d0
+      mix_decrease     = 0.0d0
+      mix_step_ratio   = 0.0d0
+      mix_displacement = 1.0d0
+      mix_kappa        = 0.0d0
+      mix_limit        = 'no step'
+      mix_verdict      = ''
+      count_entry      = 0.0d0
+      f_sp_extrapolated = f_sp(1:N,:)
+
+      ! The element mass fractions of g_k and x_k and their reservoirs.
+      n_y = 0
+      y_relaxed = 0.0d0;  y_entry = 0.0d0;  y_reservoir = 0.0d0
+      if (he_diffusion .and. thereis_He) then
+         n_y = 1
+         if (he_metal_diffusion .and. thereis_metals) n_y = 1 + n_melem
+         call element_mass_fractions(f_sp, y_relaxed)
+         call element_mass_fractions(f_sp_entry, y_entry)
+         y_reservoir(1) = bsp_mass(isp_HeI)*HeH/                           &
+                          (mass_per_H_nucleus_without_He()                 &
+                           + bsp_mass(isp_HeI)*HeH)
+         do k = 2, n_y
+            y_reservoir(k) = y_relaxed(1,k)
+         enddo
+      endif
+
+      if (pairs_held .ge. 1) then
+         ! THE SCALED COLUMNS of the inner product: every solved carrier
+         ! (kind = its species index) and every diffusing element (kind =
+         ! minus its index), each with a finite positive scale.
+         allocate(mix_scaled_kind(n_carrier + n_y), mix_scale(n_carrier + n_y))
+         n_scaled = 0
+         do ic = 1, n_carrier
+            if (.not. carrier_solved(ic)) cycle
+            isp = carrier_species_index(ic)
+            sc  = maxval(abs(f_sp(1:N,isp)))
+            if (.not. (sc .gt. 0.0d0 .and. sc .le. huge(1.0d0))) cycle
+            n_scaled = n_scaled + 1
+            mix_scaled_kind(n_scaled) = isp
+            mix_scale(n_scaled)       = sc
+         enddo
+         do k = 1, n_y
+            sc = y_reservoir(k)
+            if (.not. (sc .gt. 0.0d0 .and. sc .le. huge(1.0d0))) cycle
+            n_scaled = n_scaled + 1
+            mix_scaled_kind(n_scaled) = -k
+            mix_scale(n_scaled)       = sc
+         enddo
+         mix_rows = N*n_scaled
+         allocate(z_res(mix_rows), z_step(mix_rows),                      &
+                  z_dres(mix_rows,pairs_held), z_dgen(mix_rows,pairs_held))
+         ! THE SCALED RESIDUAL r_k AND THE DIFFERENCE COLUMNS, each
+         ! component formed from unscaled differences and then scaled.
+         ! norm2_stored(i) = |r_{k-i}|^2, i = 0 (this pass) .. p.
+         norm2_stored = 0.0d0
+         iz = 0
+         do l = 1, n_scaled
+            sc = mix_scale(l)
+            do j = 1, N
+               iz = iz + 1
+               if (mix_scaled_kind(l) .gt. 0) then
+                  isp = mix_scaled_kind(l)
+                  r_newer = f_sp(j,isp) - f_sp_entry(j,isp)
+                  g_newer = f_sp(j,isp)
+               else
+                  k = -mix_scaled_kind(l)
+                  r_newer = y_relaxed(j,k) - y_entry(j,k)
+                  g_newer = y_relaxed(j,k)
+               endif
+               z_res(iz) = r_newer/sc
+               norm2_stored(0) = norm2_stored(0) + z_res(iz)**2
+               do i = 1, pairs_held
+                  if (mix_scaled_kind(l) .gt. 0) then
+                     r_older = f_sp_change_stored(j,isp,i)
+                     g_older = f_sp_relaxed_stored(j,isp,i)
+                  else
+                     r_older = y_elem_change_stored(j,k,i)
+                     g_older = y_elem_relaxed_stored(j,k,i)
+                  endif
+                  z_dres(iz,i) = (r_newer - r_older)/sc
+                  z_dgen(iz,i) = (g_newer - g_older)/sc
+                  norm2_stored(i) = norm2_stored(i) + (r_older/sc)**2
+                  r_newer = r_older
+                  g_newer = g_older
+               enddo
+            enddo
+         enddo
+         if (norm2_stored(1) .gt. 0.0d0 .and. norm2_stored(0) .gt. 0.0d0) &
+            mix_decrease = sqrt(norm2_stored(0)/norm2_stored(1))
+         ! THE LEAST-SQUARES PROBLEM (columns used, condition guard, SVD:
+         ! anderson_coefficients, module composition_mixing).
+         call anderson_coefficients(mix_rows, pairs_held, z_res, z_dres,  &
+                   z_dgen, norm2_stored(0:pairs_held), mix_condition_max, &
+                   mix_dr_resolution, p_used, mix_gamma, mix_condition,   &
+                   mix_fit_residual, z_step)
+         if (p_used .ge. 1) then
+            mix_columns    = p_used
+            mix_weights(0) = 1.0d0 - mix_gamma(1)
+            do i = 1, p_used - 1
+               mix_weights(i) = mix_gamma(i) - mix_gamma(i+1)
+            enddo
+            mix_weights(p_used) = mix_gamma(p_used)
+            mix_weight_sum = sum(abs(mix_weights(0:p_used)))
+            s_norm = sqrt(sum(z_step**2))
+            measured = all(abs(mix_gamma(1:p_used)) .le. huge(1.0d0)) .and.&
+                       mix_fit_residual .le. huge(1.0d0) .and.            &
+                       s_norm .le. huge(1.0d0)
+         endif
+      endif
+
+      ! THE CONDITIONS, in the order they are reported.
+      if (pairs_held .lt. 1) then
+         mix_verdict = 'no stored pair: a history needs two map'//         &
+              ' evaluations'
+      else if (.not. step_allowed) then
+         mix_verdict = 'this pass is not a clean evaluation of the'//      &
+              ' map (failed or restored solve, or the carrier update'//    &
+              ' ended on its movement bound)'
+      else if (.not. measured) then
+         mix_verdict = 'no estimate: a sum is not finite, the residual'//  &
+              ' is zero, or no difference column is resolved and'//        &
+              ' conditioned'
+      else if (mix_fit_residual .gt. mix_fit_residual_max) then
+         mix_verdict = 'the fit of the stored pairs leaves |r_k - dR'//    &
+              ' gamma| above 0.5 |r_k|'
+      else
+         ! THE FULL STEP OF EVERY SPECIES COLUMN at kappa = 1,
+         ! s = sum_{j>=1} w_j (g_{k-j} - g_k).
+         step_full = 0.0d0
+         do i = 1, p_used
+            step_full = step_full + mix_weights(i)*                       &
+                        (f_sp_relaxed_stored(:,:,i) - f_sp(1:N,:))
+         enddo
+         mix_kappa = 1.0d0
+         mix_limit = 'none (kappa = 1)'
+         ! The step cap.
+         if ((factor_cap - 1.0d0)*sqrt(norm2_stored(0)) .lt.               &
+             mix_kappa*s_norm) then
+            mix_kappa = (factor_cap - 1.0d0)*sqrt(norm2_stored(0))/s_norm
+            mix_limit = 'the step cap'
+         endif
+         ! The coefficient bound (bisection on the convex sum).
+         call kappa_bound_of_weight_sum(p_used, mix_weights(0:p_used),    &
+                                        mix_weight_sum_max, mix_kappa,    &
+                                        shortened)
+         if (shortened) mix_limit = 'the coefficient bound (sum |w_j|'//  &
+                                    ' <= 20)'
+         ! Positivity, on the full step of every species column.
+         call kappa_bound_of_positivity(N, n_species, f_sp(1:N,:),        &
+                   step_full, mix_keep_fraction, mix_kappa, j_bound,      &
+                   i_bound, from_zero)
+         if (j_bound .gt. 0) then
+            write(where_text,'(A,I0,A,I0)') 'species ', i_bound,          &
+                 ', cell ', j_bound
+            if (from_zero) then
+               mix_limit = 'positivity (a zero fraction would turn'//     &
+                    ' negative), '//trim(where_text)
+            else
+               mix_limit = 'positivity (half of the relaxed fraction),'// &
+                    ' '//trim(where_text)
+            endif
+         endif
+         ! THE MOVEMENT BOUND FROM x_k, from one trial evaluation of the
+         ! count at the step length the bounds above leave, as in the
+         ! secant; g_k is evaluated last, which puts back the caloric maps
+         ! and the base particle count get_species_densities refreshes.
+         d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+         call get_species_densities(u_entry(1,:), f_sp_entry, d_hi, d_hii, &
+                                    d_hei, d_heii, d_heiii, d_heTR, d_m,   &
+                                    d_e, d_tot)
+         count_entry = d_tot(1:N) + d_e(1:N)
+         if (mix_kappa .gt. 0.0d0) then
+            f_try = f_sp
+            f_try(1:N,:) = f_sp(1:N,:) + mix_kappa*step_full
+            d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+            call get_species_densities(u(1,:), f_try, d_hi, d_hii, d_hei,   &
+                                       d_heii, d_heiii, d_heTR, d_m, d_e,   &
+                                       d_tot)
+            count_try = d_tot + d_e
+         endif
+         d_hei = 0.0d0;  d_heii = 0.0d0;  d_heiii = 0.0d0;  d_heTR = 0.0d0
+         call get_species_densities(u(1,:), f_sp, d_hi, d_hii, d_hei,       &
+                                    d_heii, d_heiii, d_heTR, d_m, d_e,      &
+                                    d_tot)
+         count_relaxed = d_tot + d_e
+         kappa_trial = mix_kappa
+         do j = 1, N
+            if (.not. (count_entry(j) .gt. 0.0d0)) cycle
+            move_now = count_relaxed(j)/count_entry(j) - 1.0d0
+            if (abs(move_now) .gt. count_trust) then
+               mix_kappa = 0.0d0
+               write(where_text,'(A,I0)') 'cell ', j
+               mix_limit = 'the movement bound: the plain update'//        &
+                    ' already moves n_tot + n_e beyond it, '//             &
+                    trim(where_text)
+               exit
+            endif
+            if (mix_kappa .le. 0.0d0) cycle
+            move_rate = (count_try(j) - count_relaxed(j))                  &
+                        /(kappa_trial*count_entry(j))
+            if (move_rate .gt. 0.0d0) then
+               kappa_cell = (count_trust - move_now)/move_rate
+            else if (move_rate .lt. 0.0d0) then
+               kappa_cell = (count_trust + move_now)/(-move_rate)
+            else
+               cycle
+            endif
+            kappa_cell = max(kappa_cell, 0.0d0)
+            if (kappa_cell .lt. mix_kappa) then
+               mix_kappa = kappa_cell
+               write(where_text,'(A,I0)') 'cell ', j
+               mix_limit = 'the movement bound on n_tot + n_e from'//      &
+                    ' x_k, '//trim(where_text)
+            endif
+         enddo
+         mix_step_ratio   = mix_kappa*s_norm/sqrt(norm2_stored(0))
+         ! |r_k + kappa s|/|r_k|, the displacement of the composition
+         ! handed on from x_k in units of the plain step.
+         mix_displacement = sqrt(sum((z_res + mix_kappa*z_step)**2)       &
+                                 /norm2_stored(0))
+         ! THE CANDIDATE, g_k + kappa s by the expression the bounds and
+         ! the trial count used, checked as realized
+         ! (mixed_composition_formed): an inadmissible fraction refuses
+         ! the extra update, and a candidate equal to g_k is no extra
+         ! update (a plain pass: no re-closure, nothing to attribute a
+         ! failed solve to).
+         if (mix_kappa .gt. 0.0d0) then
+            call mixed_composition_formed(N, n_species, f_sp(1:N,:),      &
+                      step_full, mix_kappa, mix_keep_fraction,            &
+                      f_sp_extrapolated, mixed_outcome, j_bound, i_bound)
+            if (mixed_outcome .eq. mixed_formed) then
+               applied = .true.
+               mix_verdict = 'extrapolated'
+            else if (mixed_outcome .eq. mixed_equals_g) then
+               f_sp_extrapolated = f_sp(1:N,:)
+               mix_verdict = 'the mixed composition equals g_k (the'//    &
+                    ' step rounds away): no extra update'
+            else
+               f_sp_extrapolated = f_sp(1:N,:)
+               write(where_text,'(A,I0,A,I0)') 'species ', i_bound,       &
+                    ', cell ', j_bound
+               mix_verdict = 'the mixed composition is not admissible'//  &
+                    ' as formed (nonfinite, negative or below half of'//  &
+                    ' g_k), '//trim(where_text)
+            endif
+         else
+            mix_verdict = 'kappa = 0, set by '//trim(mix_limit)
+         endif
+      endif
+
+      ! THE PAIR OF THIS PASS, stored as the newest of the history.
+      if (pair_now_usable) then
+         do i = mix_slots, 2, -1
+            f_sp_relaxed_stored(:,:,i)   = f_sp_relaxed_stored(:,:,i-1)
+            f_sp_change_stored(:,:,i)    = f_sp_change_stored(:,:,i-1)
+            y_elem_relaxed_stored(:,:,i) = y_elem_relaxed_stored(:,:,i-1)
+            y_elem_change_stored(:,:,i)  = y_elem_change_stored(:,:,i-1)
+         enddo
+         f_sp_relaxed_stored(:,:,1)   = f_sp(1:N,:)
+         f_sp_change_stored(:,:,1)    = f_sp(1:N,:) - f_sp_entry(1:N,:)
+         y_elem_relaxed_stored(:,:,1) = y_relaxed(1:N,:)
+         y_elem_change_stored(:,:,1)  = y_relaxed(1:N,:) - y_entry(1:N,:)
+      endif
+      end subroutine composition_mixed_by_anderson
+
+
+      subroutine composition_closed_at_fixed_energy(                 &
+                     f_sp_trial, count_entry, count_trust,         &
+                     carrier_ran, count_carrier_entry, count_move,        &
+                     count_move_max, closed, count_move_new_max,          &
+                     closure_text)
+      ! Close a relaxed or extrapolated trial on the conserved wind.
+      ! (a) Extend the physical fractions through the outflow ghosts.
+      !     The lower ghosts retain their reservoir composition.
+      !     The upper ghosts take cell N, the zero-gradient rule of the
+      !     plain path (binary_element_diffusion, carrier_outflow_ghost).
+      ! (b) Rebuild the molecular densities imposed by the chemistry.
+      !     Stale nmol_eq/nox_eq would re-impose the plain return's molecules.
+      ! (c) Solve the chemistry at fixed mass, momentum and energy.
+      ! (d) Recompute the primitives, particle counts and diffusivities.
+      ! (e) Check the particle-count movement from the update entry.
+      !     On success, refresh the carrier movement from its own entry.
+      ! A refusal restores the plain return, including the carrier state
+      ! and imposed molecular densities, for the next wind solve.
+      real*8,  intent(in) :: f_sp_trial(1:N,n_species)
+      real*8,  intent(in) :: count_entry(1:N), count_trust
+      logical, intent(in) :: carrier_ran
+      real*8,  intent(in) :: count_carrier_entry(1:N)
+      real*8,  intent(inout) :: count_move(1:N), count_move_max
+      logical, intent(out) :: closed
+      real*8,  intent(out) :: count_move_new_max
+      character(len=*), intent(out) :: closure_text
+      type(thermochemical_state) :: state_relaxed
+      type(carrier_module_state) :: carriers_relaxed
+      real*8  :: u_relaxed(3,1-Ng:N+Ng), move_new(1:N)
+      real*8, allocatable :: nmol_relaxed(:,:), nox_relaxed(:,:)
+      real*8  :: closure_increment
+      integer :: closure_cycles_now, closure_reason, jg
+      logical :: chem_closed
+
+      closed             = .false.
+      count_move_new_max = 0.0d0
+      move_new           = 0.0d0
+      closure_text       = ''
+      call save_thermochemical_state(state_relaxed, f_sp, p, T, heat,     &
+                                     cool, eta)
+      call save_carrier_module_state(carriers_relaxed)
+      u_relaxed = u
+      if (allocated(nmol_eq)) nmol_relaxed = nmol_eq
+      if (allocated(nox_eq))  nox_relaxed  = nox_eq
+
+      ! (a)
+      f_sp(1:N,:) = f_sp_trial
+      do jg = N+1, N+Ng
+         f_sp(jg,:) = f_sp(N,:)
+      enddo
+      ! (b)
+      rho = u(1,:)
+      call molecular_carrier_densities_from_state(rho, f_sp)
+      ! (c)
+      closure_cycles_now = 0
+      call equilibrate_chemistry_at_fixed_conserved_state(u, f_sp, p, T,   &
+                heat, cool, eta, chem_closed, closure_cycles_now,          &
+                closure_reason, closure_increment)
+      if (.not. chem_closed) closure_text = 'REFUSED: '//                  &
+           trim(chem_closure_reason_text(closure_reason))
+      ! (d)
+      if (chem_closed) then
+         rho = u(1,:)
+         call get_species_densities(rho,f_sp,nhi,nhii,nhei,nheii,         &
+                                    nheiii,nheiTR,nm,ne,n_tot)
+         call U_to_W(u,W)
+         rho = W(1,:);  v = W(2,:);  p = W(3,:);  E = u(3,:)
+         call comp_T_from_p(p,n_tot,ne,T)
+         if (.not. every_species_is_finite(f_sp) .or.                     &
+             .not. all(p(1:N) .gt. 0.0d0 .and. p(1:N) .le. huge(1.0d0)) .or.&
+             .not. all(T(1:N) .gt. 0.0d0 .and. T(1:N) .le. huge(1.0d0))) then
+            chem_closed  = .false.
+            closure_text = 'REFUSED: the closed state is not finite'
+         endif
+      endif
+      if (chem_closed) call carrier_diffusivities_of_state(rho, f_sp)
+      ! (e)
+      if (chem_closed) then
+         where (count_entry .gt. 0.0d0)
+            move_new = abs((n_tot(1:N) + ne(1:N))/count_entry - 1.0d0)
+         end where
+         count_move_new_max = maxval(move_new)
+         if (count_move_new_max .gt. count_trust) then
+            chem_closed  = .false.
+            closure_text = 'REFUSED: the move of n_tot + n_e from x_k'//   &
+                 ' exceeds the movement bound'
+         endif
+      endif
+      if (chem_closed) then
+         closed = .true.
+         if (carrier_ran) then
+            move_new = 0.0d0
+            where (count_carrier_entry .gt. 0.0d0)
+               move_new = abs((n_tot(1:N) + ne(1:N))/count_carrier_entry  &
+                              - 1.0d0)
+            end where
+            count_move     = move_new
+            count_move_max = maxval(move_new)
+         endif
+         write(closure_text,'(A,I0,A)') 'closed at the fixed conserved'//  &
+              ' state in ', closure_cycles_now, ' cycle(s)'
+         return
+      endif
+
+      ! THE RELAXED STATE PUT BACK, whole.
+      u = u_relaxed
+      call restore_thermochemical_state(state_relaxed, u(1,:), f_sp, p, T, &
+                                        heat, cool, eta)
+      call restore_carrier_module_state(carriers_relaxed)
+      if (allocated(nmol_relaxed)) nmol_eq = nmol_relaxed
+      if (allocated(nox_relaxed))  nox_eq  = nox_relaxed
+      rho = u(1,:)
+      call get_species_densities(rho,f_sp,nhi,nhii,nhei,nheii,            &
+                                 nheiii,nheiTR,nm,ne,n_tot)
+      n_part_cell1 = state_relaxed%n_part_cell1
+      call U_to_W(u,W)
+      rho = W(1,:);  v = W(2,:);  p = W(3,:);  E = u(3,:)
+      call comp_T_from_p(p,n_tot,ne,T)
+      end subroutine composition_closed_at_fixed_energy
+
+
       subroutine allocate_state_vectors
       ! Allocate the grid-sized state, flux and diagnostic vectors of the
       ! marching loop, now that the number of computational cells N is known.
       ! The bounds 1-Ng:N+Ng (and the leading 3 of the conservative /
-      ! primitive vectors) are the ones the declarations used to carry, and
-      ! the zero start reproduces the static storage they came from.
+      ! primitive vectors) are those of a static declaration at this N, and
+      ! the zero start matches static storage.
 
       allocate(Rres(3,1-Ng:N+Ng))
       allocate(R_plm(3,1-Ng:N+Ng), R_weno(3,1-Ng:N+Ng),                   &

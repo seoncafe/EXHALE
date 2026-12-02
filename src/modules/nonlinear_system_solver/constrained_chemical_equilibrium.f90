@@ -2139,7 +2139,7 @@
 		close(iu)
 		return
 	endif
-	! Format 2 (2026-09-13) records the cell the dump was written from.
+	! Format 2 records the cell the dump was written from.
 	jcell_in = 0
 	if (ver .eq. 2) read(iu,*) jcell_in
 	read(iu,*) thereis_HeITR, thereis_metals, thereis_oxychem

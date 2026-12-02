@@ -373,7 +373,7 @@
       ! table), and the node-to-node indices of Table 6 all do (0.00 to
       ! 0.89).  A power law between columns keeps each interval's index at
       ! that node-to-node value.  An interpolant linear in s against log n,
-      ! used before 2026-09-24, does not: where s rises by two decades
+      ! the obvious alternative, does not: where s rises by two decades
       ! across one interval (e.g. 0.0049 to 0.2894 at 2000 K between 1e8 and
       ! 1e10 cm^-3) its local index reaches 12.6 just above the lower column
       ! against 0.17 just below it, and over r = 1.25-1.40 R_p of a

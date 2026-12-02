@@ -4,8 +4,12 @@
       !
       !   d n_i/dt + (1/r^2) d/dr [ r^2 ( n_i v + Phi_i ) ] = P_i - L_i
       !
-      !   Phi_i = - n_tot (D_i + K_zz) d f_i/dr
-      !           - n_i D_i [ 1/H_i - 1/H_atm ]        (f_i = n_i/n_tot)
+      !   Phi_i = - n_tot D_i d x_i/dr - n_rho K_zz d f_i/dr
+      !           - n_i D_i [ 1/H_i - 1/H_atm ]
+      !
+      !   x_i = n_i/n_tot the particle mixing ratio, f_i = n_i/n_rho the
+      !   amount of i per unit mass, n_rho = rho/m_H (section 3, WHAT THE
+      !   EDDY TERM MIXES)
       !
       ! for the molecular carriers i = H2, OH, H2O, CO, and, in the same
       ! block system, the transported H+, He+, He++, and He 2^3S stages
@@ -49,7 +53,7 @@
       ! relaxes to its own local balance.
       !
       ! Molecular ions H2+, H3+, and HeH+ are transported with the
-      ! molecular carriers; the former local-only approximation is recorded
+      ! molecular carriers; the comparison with a local-only closure is recorded
       ! in the same M3 result.
       ! Species still closed by their local balance include:
       !  - O(1D).  Its lifetime is 1.6e-3 s at the HD 189733 b base and it
@@ -105,6 +109,39 @@
       ! limit, since eddy mixing is what holds the composition well mixed
       ! below the homopause.  The run says so at startup rather than
       ! refusing, so that the K_zz = 0 limit stays available as a test.
+      !
+      ! WHAT THE EDDY TERM MIXES.  Eddy mixing exchanges parcels of gas; it
+      ! does not move one species through the others.  In a hydrodynamic
+      ! frame that advects with the mass-weighted (barycentric) velocity it
+      ! therefore carries no net mass, sum_i m_i Phi_i(eddy) = 0, and it acts
+      ! on the quantity a parcel carries with it, the amount of the species
+      ! per unit mass:
+      !
+      !    Phi_i(eddy) = - n_rho K_zz d f_i/dr ,   f_i = n_i/n_rho ,
+      !
+      ! n_rho = rho/m_H, so f_i m_i/m_H is the mass fraction of i.  This is
+      ! the form the element operator uses for helium (the eddy term of
+      ! binary_element_diffusion acts on the helium mass fraction), so the
+      ! hydrogen a carrier moves by eddy mixing and the hydrogen the element
+      ! operator moves are the same flux.  Written on the particle mixing
+      ! ratio x_i = n_i/n_tot instead, the eddy flux differs from it by
+      !
+      !    - n_tot K_zz d x_i/dr - ( - n_rho K_zz d f_i/dr )
+      !                          = - n_i K_zz d ln(mbar)/dr ,
+      !
+      ! and the particle-ratio law, applied to every species, moves the net
+      ! mass sum_i m_i Phi_i = - n_tot K_zz dmbar/dr wherever the mean
+      ! particle mass varies (MEASURED at the 1 microbar matching face of
+      ! LHS 1140 b, He/H 1.18: 7.2e7 g/s, about half the escape rate, with
+      ! dln(mbar) = -7.2e-6 a cell).  The element operator constrains the
+      ! elemental fluxes separately, so with the particle-ratio law the H2
+      ! carrier and its element disagree by that amount.  Where mbar is
+      ! uniform the two forms are the same.  Molecular
+      ! diffusion stays on the particle mixing ratio: its driving force is
+      ! the partial-pressure gradient, -p grad x_i (SETTLING below).  The
+      ! closure itself, a gradient diffusion with the coefficient K_zz, is
+      ! the standard eddy-diffusion parametrization of unresolved vertical
+      ! motions, valid on scales larger than their mixing length.
       !
       ! SETTLING.  G_i = (m_i - m_bar) g_eff/(k T), with m_bar the mean mass
       ! per gas particle (rho/n_tot) and g_eff = -(1/rho) dp/dr the settling
@@ -201,7 +238,8 @@
       ! species and the chemistry is dense within a cell).  Face N carries
       ! zero diffusive flux, and so does face 0 unless a handoff states the
       ! carrier's base partition (section 5).  The drift term switches from central to
-      ! donor-cell on the same Peclet test the element operator uses.
+      ! donor-cell where the central stencil would not be monotone, judged
+      ! from its exact central slopes (carrier_face_coefficients).
       !
       ! THE MATERIAL ADVECTION OF A CARRIER IS NOT IN THESE ROWS.  It is the
       ! divergence of the hydrodynamic face mass flux, F_rho(j) Y_c(j)/m_c,
@@ -434,6 +472,7 @@
       ! The diagnostic interventions, so that a test driver can state what
       ! each of them does to the operator without running the binary.
       public :: carrier_face_coefficients, carrier_face_flux
+      public :: central_drift_is_monotone
       public :: carrier_jacobian_options_setup, carrier_outflow_ghost
       public :: carrier_advective_band_derivative
       ! Save and restore of the module arrays carrier_steady_residual
@@ -881,7 +920,7 @@
       ! iterate (carrier_newton_converged); the verdict asks it again of the
       ! state that is handed back, after the element limiter, with the
       ! round-off exception of carrier_row_roundoff.
-      real(dp), parameter :: carrier_accept_tol = newton_floor
+      real(dp), parameter, public :: carrier_accept_tol = newton_floor
       ! THE SMALLEST ROW RESIDUAL THIS ASSEMBLY CAN TELL FROM ZERO, as a
       ! fraction of the row's FULL terms.  A carrier row is a sum of the
       ! time term, two face fluxes, an advective term, the deferred
@@ -1190,7 +1229,7 @@
       ! partition is not a quantity this operator computes but incoming
       ! data, and section 117 already pins it on the ghosts of the
       ! ionization sweep.  Leaving the base cell free while the ghost below
-      ! it is pinned puts the same defect section 117 removed one cell
+      ! it is pinned puts the defect section 117 treats one cell
       ! higher up: the equation of state and the species state would again
       ! describe different gas across one face.  So where the handoff speaks,
       ! the advective inflow at the base face carries ITS composition.
@@ -1813,7 +1852,7 @@
 
       ! The H2 thermochemistry table is built here, serially, if no caller
       ! built it yet: the carrier source terms read it inside parallel
-      ! regions, and a lazy build there was removed on 2026-09-13.
+      ! regions, where a lazy build would be a data race.
       ! The main program initializes it at startup; this
       ! covers a test driver that enters through the carriers.
       if (thereis_mol .and. .not. h2_thermochemistry_ready())             &
@@ -1874,12 +1913,12 @@
             call advected_carrier_register(isp_HeTR, .false.)
          ! THE MOLECULAR IONS (P3 of md/changes_v100_to_v110_20261017.md:
          ! "advected and mixed by eddy diffusion"), in index order after
-         ! He 2^3S.  Until 2026-10-18 they were solved but not registered,
-         ! so carrier_state read their advected columns past the end of
+         ! He 2^3S.  They are registered as well as solved: an unregistered
+         ! carrier makes carrier_state read its advected columns past the end of
          ! the declared set: uninitialized memory, and no advection
          ! (MEASURED: a build with locals initialized to signaling NaN
-         ! trapped there on the first step of hp_zero_seed, and the
-         ! production build gave run-to-run different states). No handoff
+         ! traps there on the first step of hp_zero_seed, and the
+         ! production build gives run-to-run different states). No handoff
          ! states their base fraction: the inner ghosts take the base
          ! cell's own, as for the stages.
          if (carrier_solved(ic_H2p))                                     &
@@ -2933,7 +2972,7 @@
       !   * the radiation the layer sees: the photolysis rates cph_klw,
       !     cph_jh2o and cph_joh, and with them the shielding columns they
       !     were built from;
-      !   * the transport coefficients Dco, Agrd, Bdrf and the upwind
+      !   * the transport coefficients Dco, Agrd, Aedd, Bdrf and the upwind
       !     directions updrf, the geometry rp and rep, the settling
       !     acceleration geff
       !     and the signal rate;
@@ -2983,7 +3022,7 @@
       ! are formed here only to be handed on unread.
       real(dp), dimension(1-Ng:N+Ng)           :: msum, Frho
       real(dp), dimension(1-Ng:N+Ng)           :: nH_free, nO_free, nC_free
-      real(dp), dimension(0:N,n_carrier_max)       :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max)       :: Agrd, Aedd, Bdrf
       integer,  dimension(0:N,n_carrier_max)       :: updrf
       type(carrier_checkpoint) :: chk_entry, chk_attempt
       type(element_completion) :: wb_completion
@@ -3054,8 +3093,8 @@
       call carrier_diffusivities(f_sp, rho, TK, ntot, Dco)
       if (.not. allocated(pct_Dco)) allocate(pct_Dco(1-Ng:N+Ng,n_carrier_max))
       pct_Dco = Dco
-      call carrier_face_coefficients(ntot, TK, mbar, geff, Dco, rp,      &
-                                     Agrd, Bdrf, updrf)
+      call carrier_face_coefficients(ntot, nrho, TK, mbar, geff, Dco,    &
+                                     rp, Agrd, Aedd, Bdrf, updrf)
       call carrier_stage_face_state(rho, TK, f_sp, carrier_rows_advect,  &
                                     Frho)
       call carrier_photolysis(rho, TK, f_sp)
@@ -3087,8 +3126,9 @@
          call carrier_checkpoint_take(chk_attempt, fc)
          fctry = fc
          call solve_carriers(fctry, fc, nrho, wfac, step*dt_phys, rp,     &
-                             rep, msum, Frho, Agrd, Bdrf, updrf, TK,      &
-                             sigrate, nH_free, nO_free, nC_free, verdict)
+                             rep, msum, Frho, Agrd, Aedd, Bdrf, updrf,    &
+                             TK, sigrate, nH_free, nO_free, nC_free,      &
+                             verdict)
          nsub = nsub + 1
          carrier_work%substeps_attempted =                                &
               carrier_work%substeps_attempted + 1
@@ -3134,7 +3174,7 @@
             if (nhalve .eq. 0) carrier_work%intervals_retried =           &
                                     carrier_work%intervals_retried + 1
             ! EVERY REFUSAL LEFT IS ONE A SHORTER SUBSTEP MAY ANSWER: a
-            ! row at the round-off of its own terms no longer refuses, it
+            ! row at the round-off of its own terms does not refuse, it
             ! is accepted and counted, so the controller halves only for
             ! rows that carry more imbalance than the arithmetic explains.
             if (nhalve .ge. carrier_retry_max) then
@@ -4438,7 +4478,7 @@
       real(dp), dimension(1-Ng:N+Ng) :: rp, rep, dt_big, sigrate
       real(dp), dimension(1-Ng:N+Ng) :: msum, Frho
       real(dp), dimension(1-Ng:N+Ng) :: nH_free, nO_free, nC_free
-      real(dp), dimension(0:N,n_carrier_max) :: Agrd, Bdrf, Jf, dJl, dJr
+      real(dp), dimension(0:N,n_carrier_max) :: Agrd, Aedd, Bdrf, Jf, dJl, dJr
       integer,  dimension(0:N,n_carrier_max) :: updrf
       real(dp), dimension(1:N,n_carrier_max) :: res
       real(dp) :: rnorm_unused, cs, sc, rel, w, nH_avail
@@ -4487,8 +4527,8 @@
       call carrier_advective_state(.true., rho, f_sp, msum, Frho)
       dt_big = 1.0d30                 ! kills the time term exactly
       call carrier_diffusivities(f_sp, rho, TK, ntot, Dco)
-      call carrier_face_coefficients(ntot, TK, mbar, geff, Dco, rp,      &
-                                     Agrd, Bdrf, updrf)
+      call carrier_face_coefficients(ntot, nrho, TK, mbar, geff, Dco,    &
+                                     rp, Agrd, Aedd, Bdrf, updrf)
       call carrier_stage_face_state(rho, TK, f_sp, .true., Frho)
       ! The stage sum identity of THIS state, measured on the same face
       ! fluxes the rows below are the divergence of.
@@ -4512,7 +4552,7 @@
       ! actual argument reaches carrier_residual absent.
       call carrier_residual(fc, fc, nrho, wfac, dt_big, rp, rep, msum,    &
                             Frho, .true.,                                 &
-                            Agrd, Bdrf, updrf, nH_free, nO_free,          &
+                            Agrd, Aedd, Bdrf, updrf, nH_free, nO_free,    &
                             nC_free, sigrate, res, Jf, dJl, dJr,          &
                             rnorm_unused, absent_out = absent_out,        &
                             base_face_out = base_face_flux,               &
@@ -4812,7 +4852,7 @@
       ! time [cm^-3 s^-1], and it is the inverse of the conversion
       ! carrier_mass_fractions applies on the way in.
       !
-      ! The former cell-velocity discretization and its distinct fixed
+      ! A cell-velocity discretization and its distinct fixed
       ! point are recorded in ../EXHALE_v1.00/md/b4_spatial_operator_design_20260906.md
       ! section 4. The same face-flux divergence is used in marching and
       ! stationary carrier equations.
@@ -5289,22 +5329,31 @@
       end subroutine carrier_cell_densities
 
 
-      ! Face gradient and drift coefficients of each carrier, and the
-      ! Peclet-hybrid donor switch.  Faces 0 and N are left at zero, which
-      ! IS the zero-diffusive-flux boundary of sec. 5.
-      subroutine carrier_face_coefficients(ntot, TK, mbar, geff, Dco,    &
-                                           rp, Agrd, Bdrf, updrf)
+      ! Face coefficients of each carrier -- molecular diffusion on the
+      ! particle mixing ratio (Agrd), eddy mixing on the amount per unit
+      ! mass (Aedd, section 3, WHAT THE EDDY TERM MIXES), settling drift
+      ! (Bdrf) -- and the Peclet-hybrid donor switch.  Face N is left at
+      ! zero, and so is face 0 unless a handoff states the carrier's base
+      ! partition (then face 0 is open against the Dirichlet ghost); a zero
+      ! face IS the zero-diffusive-flux boundary of sec. 5.
+      subroutine carrier_face_coefficients(ntot, nrho, TK, mbar, geff,   &
+                                           Dco, rp, Agrd, Aedd, Bdrf,    &
+                                           updrf)
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: ntot, TK
+      ! nrho = rho/m_H, the density the carrier unknown is a fraction of.
+      real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: nrho
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: mbar, geff
       real(dp), dimension(1-Ng:N+Ng,n_carrier_max), intent(in)  :: Dco
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: rp
-      real(dp), dimension(0:N,n_carrier_max),       intent(out) :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max),       intent(out) :: Agrd, Aedd
+      real(dp), dimension(0:N,n_carrier_max),       intent(out) :: Bdrf
       integer,  dimension(0:N,n_carrier_max),       intent(out) :: updrf
       real(dp), dimension(1-Ng:N+Ng) :: Gco
-      real(dp) :: dr_f, ntf, Df, Gf, Kf
+      real(dp) :: dr_f, ntf, nrf, Df, Gf, Kf, wcl, wcr
       integer  :: j, ic, jfirst, jlast
 
       Agrd  = 0.0d0
+      Aedd  = 0.0d0
       Bdrf  = 0.0d0
       updrf = 0
       call carrier_jacobian_options_setup()
@@ -5312,8 +5361,8 @@
       ! CARRIER COLUMN, AND NONE CROSSES THE INNER END UNLESS A HANDOFF
       ! STATES THE PARTITION THERE.  The loop below runs over the interior
       ! faces j = 1 .. N-1, and over face 0 as well for a carrier whose base
-      ! partition is stated (carrier_base_composition_imposed); Agrd and
-      ! Bdrf stay zero at r_{N+1/2} always and at r_{1/2} otherwise.  The
+      ! partition is stated (carrier_base_composition_imposed); Agrd, Aedd
+      ! and Bdrf stay zero at r_{N+1/2} always and at r_{1/2} otherwise.  The
       ! rule is one rule for the operator, for the certification that
       ! measures its rows and for the fixed-wind relaxation that drives them
       ! to zero.
@@ -5341,11 +5390,12 @@
       ! below the base (base.inp q_H2_base, or the lower-atmosphere
       ! profile at its matching level), the inner ghosts hold that partition
       ! as a Dirichlet value and the base face carries the same flux an
-      ! interior face carries, -n (D + K_zz) dX/dr - n D G X, between ghost 0
-      ! and cell 1, with K_zz continuous across the face (kzz_cell of the
-      ! ghost is the profile's coefficient below the level, the scalar
-      ! He_Kzz without a profile).  The gas below the face is the lower
-      ! atmosphere's, mixed by the same eddies as the gas above it; a face
+      ! interior face carries, -n D dX/dr - n_rho K_zz df/dr - n D G X,
+      ! between ghost 0 and cell 1, with K_zz continuous across the face
+      ! (kzz_cell of the ghost is the profile's coefficient below the
+      ! level, the scalar He_Kzz without a profile).  The gas below the
+      ! face is the lower atmosphere's, mixed by the same eddies as the gas
+      ! above it; a face
       ! closed to that flux lets the reservoir partition reach cell 1 only
       ! by the base mass flux, at 0.2 cm/s against an eddy speed
       ! K_zz/H = 250 cm/s on LHS 1140 b (MEASURED,
@@ -5379,12 +5429,21 @@
          do j = jfirst, jlast
             dr_f = max(rp(j+1) - rp(j), 1.0d0)
             ntf  = 0.5d0*(ntot(j) + ntot(j+1))
+            nrf  = 0.5d0*(nrho(j) + nrho(j+1))
             Df   = 0.5d0*(Dco(j,ic) + Dco(j+1,ic))
             Gf   = 0.5d0*(Gco(j) + Gco(j+1))
             Kf   = 0.5d0*(kzz_cell(j) + kzz_cell(j+1))
-            Agrd(j,ic) = ntf*(Df + Kf)/dr_f
+            Agrd(j,ic) = ntf*Df/dr_f
+            Aedd(j,ic) = nrf*Kf/dr_f
             Bdrf(j,ic) = ntf*Df*Gf
-            if (abs(Bdrf(j,ic))*dr_f .le. 2.0d0*ntf*(Df + Kf)) then
+            ! The central drift only where its stencil is monotone, with the
+            ! face's own wc = n_rho/n_tot (the factor every caller passes
+            ! carrier_face_flux); otherwise the drift goes to the donor cell,
+            ! whose slopes have the right signs for either sign of Bdrf.
+            wcl = nrho(j)/max(ntot(j), 1.0d-99)
+            wcr = nrho(j+1)/max(ntot(j+1), 1.0d-99)
+            if (central_drift_is_monotone(Agrd(j,ic), Aedd(j,ic),         &
+                                          Bdrf(j,ic), wcl, wcr)) then
                updrf(j,ic) = 0        ! central: the drift is resolved
             else if (Bdrf(j,ic) .ge. 0.0d0) then
                updrf(j,ic) = -1       ! settling inward: donor is cell j+1
@@ -5394,6 +5453,22 @@
          enddo
       enddo
       end subroutine carrier_face_coefficients
+
+
+      ! WHETHER THE CENTRAL DRIFT STENCIL OF ONE FACE IS MONOTONE: its two
+      ! central slopes, taken from carrier_face_flux itself (the routine the
+      ! rows and their Jacobian are assembled from, so the choice is decided
+      ! on the same expressions and not on a rearranged inequality that can
+      ! round the other way at the cutoff),
+      !    dJ/df_l = (Agr - Bst/2) wc_l + Aed >= 0 ,
+      !    dJ/df_r = (-Agr - Bst/2) wc_r - Aed <= 0 .
+      logical function central_drift_is_monotone(Agr, Aed, Bst, wcl, wcr)
+      real(dp), intent(in) :: Agr, Aed, Bst, wcl, wcr
+      real(dp) :: Jf, dJl, dJr
+      call carrier_face_flux(0.0d0, 0.0d0, wcl, wcr, Agr, Aed, Bst, 0,   &
+                             Jf, dJl, dJr)
+      central_drift_is_monotone = (dJl .ge. 0.0d0) .and. (dJr .le. 0.0d0)
+      end function central_drift_is_monotone
 
 
       ! THE FACE STATE THE IONIZATION STAGE ROWS RIDE ON, frozen over one
@@ -6249,13 +6324,13 @@
       ! adoption uses the final limiter and the residual of the returned
       ! state.  Below zero the derivative is that of the clipped value,
       ! zero.  This is not always
-      ! the derivative the former forward difference took: with a carrier
+      ! the derivative a forward difference takes: with a carrier
       ! at zero and its element budget exhausted by other carriers, no
-      ! single-carrier step is admissible and that difference stepped
+      ! single-carrier step is admissible and such a difference steps
       ! outward, along the clipped continuation (derivative zero), while
-      ! the selected derivative is the unclipped one; the latter is exact
+      ! the selected derivative is the unclipped one; the selected one is exact
       ! for every direction that stays inside the budget or on its
-      ! boundary, the former only for directions that leave it
+      ! boundary, the forward difference only for directions that leave it
       ! (src/tests/carrier_source_kinks measures every clip).
       subroutine carrier_source_and_density_derivatives(j, nc, nH_free,   &
                                                         nO_free, src,     &
@@ -6363,13 +6438,16 @@
       ! Face flux of one carrier and its two derivatives.  The drift term is
       ! linear in f (not the X(1-X) form of the element operator, whose two
       ! factors exist because that variable is one half of a binary pair).
-      subroutine carrier_face_flux(fl, fr, wcl, wcr, Agr, Bst, upw,      &
+      subroutine carrier_face_flux(fl, fr, wcl, wcr, Agr, Aed, Bst, upw, &
                                    Jf, dJl, dJr)
       ! fl, fr are the unknown -- the fraction per unit mass -- and wcl, wcr
-      ! turn each into the PARTICLE mixing ratio X = wc*y whose gradient
+      ! turn each into the PARTICLE mixing ratio X = wc*f whose gradient
       ! drives molecular diffusion and whose value the settling drift acts
-      ! on.  The two are not the same variable wherever mbar varies.
-      real(dp), intent(in)  :: fl, fr, wcl, wcr, Agr, Bst
+      ! on.  The two are not the same variable wherever mbar varies.  Eddy
+      ! mixing acts on the fraction per unit mass itself (Aed = n_rho
+      ! K_zz/dr; section 3, WHAT THE EDDY TERM MIXES), so a carrier of
+      ! uniform f has no eddy flux whatever mbar does.
+      real(dp), intent(in)  :: fl, fr, wcl, wcr, Agr, Aed, Bst
       integer,  intent(in)  :: upw
       real(dp), intent(out) :: Jf, dJl, dJr
       real(dp) :: wl, wr
@@ -6383,9 +6461,10 @@
          wl = 1.0d0
          wr = 0.0d0
       endif
-      Jf  = -Agr*(wcr*fr - wcl*fl) - Bst*(wl*wcl*fl + wr*wcr*fr)
-      dJl =  (Agr - Bst*wl)*wcl
-      dJr = (-Agr - Bst*wr)*wcr
+      Jf  = -Agr*(wcr*fr - wcl*fl) - Aed*(fr - fl)                    &
+            - Bst*(wl*wcl*fl + wr*wcr*fr)
+      dJl =  (Agr - Bst*wl)*wcl + Aed
+      dJr = (-Agr - Bst*wr)*wcr - Aed
       end subroutine carrier_face_flux
 
 
@@ -6567,7 +6646,7 @@
       real(dp), dimension(1-Ng:N+Ng) :: nd, ntot, TK, mbar, wfac
       real(dp), dimension(1-Ng:N+Ng) :: rp, rep, dtd, dtp, geff
       real(dp), dimension(1-Ng:N+Ng,n_carrier_max) :: Dco, dh
-      real(dp), dimension(0:N,n_carrier_max) :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max) :: Agrd, Aedd, Bdrf
       integer,  dimension(0:N,n_carrier_max) :: updrf
       logical  :: car_bsp(n_bsp)
       real(dp) :: cp_part, kTe, urv, crv
@@ -6608,8 +6687,8 @@
       call carrier_geometry(dtd, rp, rep, dtp)
       call mixture_pressure_acceleration(rho, Tcode, f_sp, geff)
       call carrier_diffusivities(f_sp, rho, TK, ntot, Dco)
-      call carrier_face_coefficients(ntot, TK, mbar, geff, Dco, rp,      &
-                                     Agrd, Bdrf, updrf)
+      call carrier_face_coefficients(ntot, nd, TK, mbar, geff, Dco,      &
+                                     rp, Agrd, Aedd, Bdrf, updrf)
 
       ! The enthalpy difference of every carrier against the nuclei that
       ! recoil, cell by cell [erg per carrier particle].
@@ -6647,8 +6726,8 @@
          if (carrier_base_composition_imposed(ic)) jfirst = 0
          do j = jfirst, N-1
             call carrier_face_flux(f_sp(j,isp), f_sp(j+1,isp), wfac(j),   &
-                                   wfac(j+1), Agrd(j,ic), Bdrf(j,ic),     &
-                                   updrf(j,ic), Jfc, dJl, dJr)
+                                   wfac(j+1), Agrd(j,ic), Aedd(j,ic),     &
+                                   Bdrf(j,ic), updrf(j,ic), Jfc, dJl, dJr)
             q(j) = q(j) + Jfc*0.5d0*(dh(j,ic) + dh(j+1,ic))
          enddo
       enddo
@@ -7129,8 +7208,8 @@
 
 
       subroutine carrier_residual(fc, fc_old, nrho, wfac, dt_phys, rp,   &
-                                  rep, msum, Frho, advect, Agrd, Bdrf,   &
-                                  updrf,                                 &
+                                  rep, msum, Frho, advect, Agrd, Aedd,   &
+                                  Bdrf, updrf,                           &
                                   nH_free, nO_free, nC_free, sigrate,    &
                                   res, Jf, dJl, dJr, rnorm, rnorm_phys,   &
                                   absent_out, base_face_out, merit_scale, &
@@ -7153,14 +7232,15 @@
       ! Mass of the mixture per unit of f_sp, and the face mass flux of the
       ! mass row of this state: the two the advective term is built from.
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: msum, Frho
-      real(dp), dimension(0:N,n_carrier_max),       intent(in)  :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max),       intent(in)  :: Agrd, Aedd
+      real(dp), dimension(0:N,n_carrier_max),       intent(in)  :: Bdrf
       integer,  dimension(0:N,n_carrier_max),       intent(in)  :: updrf
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: nH_free
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: nO_free
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: nC_free
       ! Signal-crossing rate (|v| + c_s)/dr of each cell [1/s].  It carries
-      ! the absolute floor of the row scale below, which used to be carried
-      ! by 1/dt -- see there.
+      ! the absolute floor of the row scale below, in place of 1/dt -- see
+      ! there.
       real(dp), dimension(1-Ng:N+Ng),           intent(in)  :: sigrate
       real(dp), dimension(1:N,n_carrier_max),       intent(out) :: res
       real(dp), dimension(0:N,n_carrier_max),       intent(out) :: Jf, dJl, dJr
@@ -7319,7 +7399,7 @@
          endif
          do j = 1, N-1
             call carrier_face_flux(fc(j,ic), fc(j+1,ic), wfac(j),        &
-                                   wfac(j+1), Agrd(j,ic),                &
+                                   wfac(j+1), Agrd(j,ic), Aedd(j,ic),    &
                                    Bdrf(j,ic), updrf(j,ic),              &
                                    Jf(j,ic), dJl(j,ic), dJr(j,ic))
          enddo
@@ -7331,8 +7411,9 @@
          ! Jacobian (solve_carriers).
          if (carrier_base_composition_imposed(ic))                       &
             call carrier_face_flux(fc(0,ic), fc(1,ic), wfac(0), wfac(1), &
-                                   Agrd(0,ic), Bdrf(0,ic), updrf(0,ic),  &
-                                   Jf(0,ic), dJl(0,ic), dJr(0,ic))
+                                   Agrd(0,ic), Aedd(0,ic), Bdrf(0,ic),   &
+                                   updrf(0,ic), Jf(0,ic), dJl(0,ic),     &
+                                   dJr(0,ic))
       enddo
 
       ! CELL-LOCAL, AND THE ONE THING THAT WAS NOT.  Every term of a carrier
@@ -7571,8 +7652,8 @@
       ! Jacobian is the exact derivative of the residual's source rows
       ! (carrier_source_and_density_derivatives).
       subroutine solve_carriers(fc, fc_old, nrho, wfac, dt_phys, rp,     &
-                                rep, msum, Frho, Agrd, Bdrf, updrf, TK,  &
-                                sigrate,                                 &
+                                rep, msum, Frho, Agrd, Aedd, Bdrf, updrf, &
+                                TK, sigrate,                             &
                                 nH_free, nO_free, nC_free, verdict)
       real(dp), dimension(1-Ng:N+Ng,n_carrier_max), intent(inout) :: fc
       real(dp), dimension(1-Ng:N+Ng,n_carrier_max), intent(in)    :: fc_old
@@ -7582,7 +7663,8 @@
       real(dp), dimension(1-Ng:N+Ng),           intent(in)    :: msum
       real(dp), dimension(1-Ng:N+Ng),           intent(in)    :: Frho, TK
       real(dp), dimension(1-Ng:N+Ng),           intent(in)    :: sigrate
-      real(dp), dimension(0:N,n_carrier_max),       intent(in)    :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max),       intent(in)    :: Agrd, Aedd
+      real(dp), dimension(0:N,n_carrier_max),       intent(in)    :: Bdrf
       integer,  dimension(0:N,n_carrier_max),       intent(in)    :: updrf
       real(dp), dimension(1-Ng:N+Ng),           intent(in)    :: nH_free
       real(dp), dimension(1-Ng:N+Ng),           intent(in)    :: nO_free
@@ -7656,8 +7738,8 @@
       if (carrier_rows_advect)                                            &
          call carrier_advective_face_coefficients(Frho, advj, advm)
       call carrier_residual(fc, fc_old, nrho, wfac, dt_phys, rp, rep,    &
-                            msum, Frho, carrier_rows_advect, Agrd, Bdrf, &
-                            updrf, nH_free, nO_free,                     &
+                            msum, Frho, carrier_rows_advect, Agrd, Aedd, &
+                            Bdrf, updrf, nH_free, nO_free,               &
                             nC_free, sigrate, res, Jf, dJl, dJr, rnorm,  &
                             rnormp, merit_scale=mscale)
       rmerit = carrier_merit(res, mscale)
@@ -7887,7 +7969,7 @@
             ! The value s0 is the source at the same densities and is not
             ! used here.  The dual evaluation writes no stage-channel record
             ! (stage_channels_watch): that diagnostic receives the residual
-            ! evaluations only, and no longer the 1 + n_solved difference
+            ! evaluations only, and not the 1 + n_solved difference
             ! evaluations of a watched cell, by intent.
             call carrier_cell_densities(fc(j,:), j, nrho(j), nc)
             call carrier_source_and_density_derivatives(j, nc, nH_free(j), &
@@ -7915,8 +7997,9 @@
          if (carrier_jacobian_action_on .and. .not. carrier_jacobian_action_done) then
             carrier_jacobian_action_done = .true.
             call carrier_jacobian_action_report(fc, fc_old, nrho, wfac,    &
-                       dt_phys, rp, rep, msum, Frho, Agrd, Bdrf, updrf,   &
-                       nH_free, nO_free, nC_free, sigrate, aa, bb, cc)
+                       dt_phys, rp, rep, msum, Frho, Agrd, Aedd, Bdrf,    &
+                       updrf, nH_free, nO_free, nC_free, sigrate, aa, bb, &
+                       cc)
          endif
 
          rhs = -res
@@ -7962,7 +8045,7 @@
                  carrier_work%damped_residual_evaluations + 1
             call carrier_residual(ftry, fc_old, nrho, wfac, dt_phys, rp, &
                                   rep, msum, Frho, carrier_rows_advect,  &
-                                  Agrd, Bdrf, updrf, nH_free,            &
+                                  Agrd, Aedd, Bdrf, updrf, nH_free,      &
                                   nO_free, nC_free, sigrate, res, Jf,    &
                                   dJl, dJr, rtry, rtryp,                 &
                                   merit_scale=mscale)
@@ -8076,7 +8159,7 @@
       ! state is bitwise unchanged by it.
       call carrier_residual(fc, fc_old, nrho, wfac, dt_phys, rp, rep,    &
                             msum, Frho, carrier_rows_advect, Agrd,       &
-                            Bdrf, updrf, nH_free, nO_free,               &
+                            Aedd, Bdrf, updrf, nH_free, nO_free,         &
                             nC_free, sigrate, res, Jf, dJl, dJr, rnorm,  &
                             rnormp)
       pct_newton_resid = rnorm
@@ -8488,7 +8571,7 @@
          enddo
          ! WITH THE He 2^3S LEVEL CARRIED the simplex is three-dimensional,
          !    x(He II) + x(He III) + x3 <= 1 - n_HeH+/n_He,nuc,
-         ! the level no longer reserved in the bound (it is one of the
+         ! the level not reserved in the bound (it is one of the
          ! states being bounded) and the ground singlet the remainder.
          if (carrier_solved(ic_HeTR)) then
             do j = 1, N+Ng
@@ -9295,12 +9378,12 @@
       ! own evaluation rather than the iterate's, which is one reason the
       ! key is a diagnostic one.
       subroutine carrier_jacobian_action_report(fc, fc_old, nrho, wfac,    &
-                 dt_phys, rp, rep, msum, Frho, Agrd, Bdrf, updrf,         &
-                 nH_free, nO_free, nC_free, sigrate, aa, bb, cc)
+                 dt_phys, rp, rep, msum, Frho, Agrd, Aedd, Bdrf,          &
+                 updrf, nH_free, nO_free, nC_free, sigrate, aa, bb, cc)
       real(dp), dimension(1-Ng:N+Ng,n_carrier_max), intent(in) :: fc, fc_old
       real(dp), dimension(1-Ng:N+Ng), intent(in) :: nrho, wfac, dt_phys
       real(dp), dimension(1-Ng:N+Ng), intent(in) :: rp, rep, msum, Frho
-      real(dp), dimension(0:N,n_carrier_max), intent(in) :: Agrd, Bdrf
+      real(dp), dimension(0:N,n_carrier_max), intent(in) :: Agrd, Aedd, Bdrf
       integer,  dimension(0:N,n_carrier_max), intent(in) :: updrf
       real(dp), dimension(1-Ng:N+Ng), intent(in) :: nH_free, nO_free
       real(dp), dimension(1-Ng:N+Ng), intent(in) :: nC_free, sigrate
@@ -9332,13 +9415,13 @@
       call carrier_outflow_ghost(fp)
       call carrier_outflow_ghost(fm)
       call carrier_residual(fp, fc_old, nrho, wfac, dt_phys, rp, rep,     &
-                            msum, Frho, carrier_rows_advect, Agrd, Bdrf,  &
-                            updrf, nH_free, nO_free, nC_free, sigrate,    &
-                            resp, Jfl, dJll, dJrl, rl, rlp)
+                            msum, Frho, carrier_rows_advect, Agrd, Aedd,  &
+                            Bdrf, updrf, nH_free, nO_free, nC_free,       &
+                            sigrate, resp, Jfl, dJll, dJrl, rl, rlp)
       call carrier_residual(fm, fc_old, nrho, wfac, dt_phys, rp, rep,     &
-                            msum, Frho, carrier_rows_advect, Agrd, Bdrf,  &
-                            updrf, nH_free, nO_free, nC_free, sigrate,    &
-                            resm, Jfl, dJll, dJrl, rl, rlp)
+                            msum, Frho, carrier_rows_advect, Agrd, Aedd,  &
+                            Bdrf, updrf, nH_free, nO_free, nC_free,       &
+                            sigrate, resm, Jfl, dJll, dJrl, rl, rlp)
       Fd = (resp - resm)/(2.0d0*hstep)
       Jv = 0.0d0
       do j = 1, N
@@ -9606,10 +9689,10 @@
       ! trial. EVERY ONE OF THOSE IS A STATEMENT ABOUT THE STATE HANDED
       ! BACK, which is what the closure is asked about; the count of cells
       ! whose ROOT SEARCH left the element simplex is reported and decides
-      ! nothing. Until 2026-09-13 ok started true and
-      ! the exhausted loop fell through with it (the review of
-      ! 2026-09-12): an algebraically consistent (p, T) beside a chemistry
-      ! evaluated at an earlier temperature was handed back as closed.
+      ! nothing. ok starts false: were it true, the exhausted loop would
+      ! fall through with it (the review of 2026-09-12) and an
+      ! algebraically consistent (p, T) beside a chemistry evaluated at an
+      ! earlier temperature would be handed back as closed.
       real(dp), dimension(3,1-Ng:N+Ng),         intent(in)    :: u
       real(dp), dimension(1-Ng:N+Ng,n_species), intent(inout) :: f_sp
       real(dp), dimension(1-Ng:N+Ng),           intent(out)   :: p, T

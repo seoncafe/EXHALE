@@ -294,10 +294,10 @@
 	s_h2 = (/ (sigma_H2(e_v(i)), i = 1,Nl) /)
 	! The cross-section vectors are allocated HERE, once, for every branch
 	! above (power law, monochromatic, loaded SED): Nl is known only now.
-	! Until 2026-09-05 the two spectral branches allocated them and the SED
-	! branch did not; s_hi..s_h2 survived by assignment reallocation, the two
+	! Allocated inside the spectral branches, they would be missing in the SED
+	! branch: s_hi..s_h2 would survive by assignment reallocation, the two
 	! channel vectors by a guard here, and s_h2_di by nothing -- every
-	! molecular run with a loaded spectrum stopped at its first element
+	! molecular run with a loaded spectrum would stop at its first element
 	! assignment below.
 	if (.not. allocated(s_h2_di)) allocate(s_h2_di(Nl))
 	if (.not. allocated(s_h2_dd)) allocate(s_h2_dd(Nl))

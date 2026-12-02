@@ -30,8 +30,8 @@ particle.  Two elemental sums are reported in that case, one over the gas
 phase and one including the condensed carriers; their difference IS the cold
 trap.
 
-THE MODEL TOP IS THE MATCHING SURFACE (user decision 2026-10-07,
-md/AN_overlap_structural_design_20261008.md).  Above p_match the gas is the
+THE MODEL TOP IS THE MATCHING SURFACE
+(md/AN_overlap_structural_design_20261008.md).  Above p_match the gas is the
 wind's: EXHALE alone gives T(p), r(p) and the hydrogen partition there, so
 the chemistry column ends with its top FACE at p_match, where the escape
 fluxes cross, and nothing of it is held isothermal above the match.
@@ -1659,7 +1659,7 @@ def main():
                     help='agreement of the matching-level temperature between'
                          ' successive column solutions [K] (default 1)')
     ap.add_argument('--column-energy-max-iterations', type=int, default=8)
-    # DEFAULT off (user decision 2026-10-10, after the measurement of
+    # DEFAULT off (from the measurement of
     # md/eddy_heat_transport_column_20261010.md): with the chemistry's
     # K_zz as a heat diffusivity no reference climate exists above
     # K_zz ~ 1.4e6 cm^2 s^-1 (xi_w = 1; 1.8e5 at the per-model geometry):

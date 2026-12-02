@@ -684,7 +684,7 @@
       ! cells is replaced by the anchor row F_j = Y_j - Yfix_j, pinning them
       ! to the warm-start state, so that Newton solves for the WIND on top of
       ! a given base state. Set via set_base_fix before a solve.
-      ! NB: it was previously assumed that the cell-1 momentum row cannot be
+      ! NB: one might assume that the cell-1 momentum row cannot be
       ! satisfied at all, the lower BC (hard-pinned rho_bc/p_bc ghosts + the
       ! v-valve max(v,0)) leaving it non-zero at any steady interior solution.
       ! Direct measurement on the HD 209458 b hand-off state does not support
@@ -852,7 +852,7 @@
       integer :: n_resid_eval      = 0
       ! Equilibrium sweeps of the LAST residual evaluation, and the total
       ! over a solve: the composition is eliminated at the state being
-      ! evaluated (eval_residual), so a residual evaluation is no longer one
+      ! evaluated (eval_residual), so a residual evaluation is not a single
       ! sweep and the two counts are what the cost of that elimination is
       ! read from.
       integer :: n_eq_sweeps_last  = 0
@@ -2453,10 +2453,10 @@
       ! Diagonal scaling of the Newton system and of the line-search merit:
       ! the characteristic scale of each conserved unknown in its own cell.
       ! The three numbers come from state_scales_of_cell (steady_residual.f90).
-      ! Since section 143 they are NOT what the convergence measure divides by:
+      ! They are NOT what the convergence measure divides by (section 143):
       ! each residual row is divided by the largest term that row itself
       ! contains (residual_row_scale), so the merit and the acceptance test are
-      ! no longer one expression apart. That is deliberate and it was measured
+      ! not one expression apart. That is deliberate and it was measured
       ! -- scaling this system by those quantities as well, the mass row's
       ! varying by a factor 9 across the first two cells, left the molecular
       ! hot-Uranus solve with no descent direction after 179 iterations against
@@ -17149,9 +17149,9 @@
                   gm_m, gm_rtol, gmit, gm_outcome, gm_resid_rel,          &
                   gm_snorm_leg, AsN, delta)
       ! A KRYLOV LEG IS NOT WHAT A TRUST REGION GUARANTEES; THE CAUCHY POINT
-      ! IS. Where the Krylov cycle could not sample its first direction the
-      ! step used to be abandoned, and on a bound-constrained system that is
-      ! a whole iteration lost to the geometry of the feasible set: MEASURED
+      ! IS. Where the Krylov cycle cannot sample its first direction, abandoning
+      ! the step loses, on a bound-constrained system, a whole iteration
+      ! to the geometry of the feasible set: MEASURED with that rule
       ! on the coupled `mol_carrier` reload, 12 of 20 outer iterations ended
       ! on "no Krylov direction could be sampled" with the merit standing at
       ! 7.93 and the carrier of cell 215 pinned at zero eleven decades below
@@ -18091,8 +18091,8 @@
       ! THE ACCEPTANCE BOUNDS THE QUANTITY THE STATE IS JUDGED BY, beside
       ! the merit it descends on.
       !
-      ! The two are different functionals, and only the first used to be
-      ! bounded: the merit is || F/Drow ||_2, a 2-norm on the Newton's own
+      ! The two are different functionals, and a merit window bounds only
+      ! the first: the merit is || F/Drow ||_2, a 2-norm on the Newton's own
       ! column scales, while info = 0 rests on a MAXIMUM over cells of each
       ! row against its own largest term (resid_relnorm and the
       ! certification's row entries). A Grippo window on the merit alone
@@ -18385,9 +18385,9 @@
       if (nspec_row .gt. 0)                                              &
          call measure_the_closure_map_at_the_base(Y, f_sp, Drow)
       ! Line-search merit: the scaled 2-norm over the WHOLE domain 1..N. It has
-      ! covered every physical cell since it was written, and it stays that
-      ! way: restricting it to the wind -- a volume-weighted RMS of F/D over
-      ! [j_min:N] -- was tried on 2026-08-11 and again on 2026-08-13, and both
+      ! covers every physical cell, and it has to:
+      ! restricting it to the wind -- a volume-weighted RMS of F/D over
+      ! [j_min:N] -- was measured on 2026-08-11 and again on 2026-08-13, and both
       ! times it broke solves that converge with the whole-domain norm:
       ! photo_deep_secion_cont goes info = 0 at ||R|| = 7.28e-4 in 4 outer
       ! iterations against info = 2 at 3.25e-3 in 15, and examples/15
@@ -18649,10 +18649,10 @@
          ! weights recomputed (mode 0, trust_region_step), and the Krylov
          ! leg, the Cauchy product and the products of later trials are
          ! formed between those evaluations, so the model is the
-         ! recomputed-weight map as well. Before 2026-10-31 the base point
-         ! was taken in mode 2 here while every product after the first
-         ! merit evaluation of trust_region_step ran in mode 0, so those
-         ! products differenced two maps: [F0(Y + h v) - F2(Y)]/h, which is
+         ! recomputed-weight map as well. Under the trust region the base point
+         ! is therefore taken in mode 0 here: in mode 2, with every product after
+         ! the first merit evaluation of trust_region_step in mode 0, those
+         ! products would difference two maps: [F0(Y + h v) - F2(Y)]/h, which is
          ! the mode-0 derivative plus [F0(Y) - F2(Y)]/h
          ! (md/briefs/crosscheck_k07_coupled_gate2c_r3_20261030_codex.md
          ! section 3).

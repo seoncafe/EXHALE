@@ -150,11 +150,11 @@ drive them toward their Boltzmann ratio $3e^{-19.82\,{\rm eV}/kT}$
 (\texttt{deexcitation\_rate\_HeI\_23S\_11S}, written with the Boltzmann factor
 cancelled, so it stays finite where $q_{13}$ underflows, and not negligible
 in cool gas: $q_{31g}/(q_{31a}+q_{31b}) = 0.054$ at $10^4$\,K, 0.15 at
-5000\,K, 0.56 at 3000\,K and 2.7 at 2000\,K, MEASURED 2026-10-05 from the
+5000\,K, 0.56 at 3000\,K and 2.7 at 2000\,K, computed from the
 coded rates); $q_{31a}$ and $q_{31b}$ are the
 collisional conversions to $2^1$S and to $2^1$P, the latter together with
 every singlet level above it (\texttt{excitation\_rate\_HeI\_23S\_singlets\_n3},
-0.019 of $q_{31a}+q_{31b}$ at $10^4$\,K, MEASURED 2026-10-05), all
+0.019 of $q_{31a}+q_{31b}$ at $10^4$\,K, computed from the coded rates), all
 of the form $C\,\Upsilon\,e^{-E/kT}/(g_i\sqrt{T})$ with the Maxwellian
 constant $C = h^2/[(2\pi m_e)^{3/2}k^{1/2}] = 8.629132\times10^{-6}$
 cm$^3$\,s$^{-1}$\,K$^{1/2}$, the effective collision strengths of
@@ -307,8 +307,8 @@ carried or reservoir H$_2$ partition, the carried oxygen carriers, an identity
 row) replaces a kinetic balance that is not an equation of the cell, so its
 gross rate enters no $G_E$, and the row itself is written $x - x_{\rm fix}$
 after the scaling (\texttt{mark\_constraint\_rows\_of\_cell},
-\texttt{chemical\_row\_layout.f90}; until 2026-10-07 the solve scale counted
-the replaced balances, update log stage~3 section~116). The judgment of a
+\texttt{chemical\_row\_layout.f90}; the replaced balances are not counted
+in the solve scale). The judgment of a
 candidate uses the same turnover at the candidate itself. A row that carries no reaction at the
 evaluated state (an absent element's identity row) keeps the reciprocal of the
 upper bound with every species at the whole of its element, which is 1 there.
@@ -474,8 +474,8 @@ the Maxwellian average of the H$^+$\,$+$\,He(1s$^2$) cross section of
 reversibility, $E_r = E_f + 10.989$\,eV in the center-of-mass frame with
 statistical weights 4 and 1, so that the reverse threshold lies at
 $x_{\rm th} = 13.655$\,eV/u.  Their calculation starts at 15\,eV/u and their
-fit stays finite below the threshold, where the channel is closed, so since
-2026-09-26 the reverse cross section between the threshold and 15\,eV/u is
+fit stays finite below the threshold, where the channel is closed, so the
+reverse cross section between the threshold and 15\,eV/u is
 %
 \begin{equation}
   \sigma_r(x) = \sigma_r(15)\,
@@ -496,7 +496,7 @@ $4.41\times10^{-17}$).  The rate is tabulated from 300\,K to $10^5$\,K
 interpolated linearly in $\ln k$ against $1/T$, the first chord continued
 below 300\,K and the $10^5$\,K value held above.  The non-radiative channel
 is 3.3 percent of the radiative one at $10^4$\,K and 5.9 percent at
-$10^3$\,K (MEASURED 2026-10-05 from \texttt{he\_h\_cx\_rates}), so He$^+$ + H
+$10^3$\,K (computed from \texttt{he\_h\_cx\_rates}), so He$^+$ + H
 is removed almost entirely by radiative charge transfer; the reverse
 ${\rm He} + {\rm H}^+ \to {\rm He}^+ + {\rm H}$ is the detailed-balance
 reverse of the non-radiative channel alone, and its helium reactant is the
@@ -512,9 +512,9 @@ of the radiative charge-transfer cross section to He$^+(1s)$ of
 no rate coefficient]{West1982},
 tabulated over $10^2$--$10^5$\,K and held at the ends:
 $2.0\times10^{-13}$\,cm$^3$\,s$^{-1}$ at $10^3$\,K and $1.65\times10^{-13}$ at
-$10^4$\,K (MEASURED 2026-10-05); over $10^3$--$3\times10^4$\,K it is 16--20
-times the constant $1.0\times10^{-14}$ of Kingdon \& Ferland (1996) carried
-before 2026-09-26, which is the default value their section~2 assigns to every
+$10^4$\,K (computed from the coded table); over $10^3$--$3\times10^4$\,K it is
+16--20 times the constant $1.0\times10^{-14}$ of Kingdon \& Ferland (1996),
+which is not used: it is the default value their section~2 assigns to every
 reaction without a significant non-radiative channel and not an average of
 these cross sections.
 The table is a calculation above $10^3$\,K and an extrapolation below. The
@@ -545,10 +545,23 @@ rate coefficient cannot do, and it disagrees with that paper's own Figure 19,
 the average of the \citet{Cohen1971} and \citet{Morgner1979} cross sections;
 the expression above agrees with Figure 19 to 10--20 percent, so the two
 independent calculations agree and the published fit is the outlier.
-The corresponding He($2^3$S)$+$H$_2$ coefficient is
-$k = aT^{b}e^{c/T}$ with the \citet{Cohen1977} amplitudes of the
-\citet{GarciaMunoz2025} network file, reproducing its Table A.5 to 0.13
-percent. Both split 0.9\,:\,0.1 between the Penning and the associative
+The corresponding He($2^3$S)$+$H$_2$ coefficient (\texttt{ioniz\_HeI23S\_H2})
+joins a measurement and a calculation in temperature. At $T\le700$\,K it is
+the flowing-afterglow measurement of \citet[Eq.~2 and Table~III]{Lindinger1974},
+$k = 1.9\times10^{-9}\exp(-\Delta E/0.057 - \Delta E/kT)$\,cm$^3$\,s$^{-1}$
+with $\Delta E = 0.072$\,eV for H$_2$ (data over 300--900\,K, the expression
+stated by the authors for 273--900\,K, quoted uncertainty 30 percent), with $T$
+held at 273\,K below 273\,K, an edge rule and not a measurement. At
+$T\ge900$\,K it is $k = 5.408222\times10^{-12}\,T^{0.675388}\,e^{-696.275/T}$
+\,cm$^3$\,s$^{-1}$, the \citet{Cohen1977} rate in the form of the
+\citet{GarciaMunoz2025} network file, reproducing its Table A.5
+(500--$10^4$\,K) to 0.13 percent and evaluated unclamped above $10^4$\,K.
+Between 700 and 900\,K, $k = k_{\rm L}(T)^{1-w}\,k_{\rm C}(T)^{w}$ with
+$w = (T - 700\,{\rm K})/200\,{\rm K}$, the measured and the calculated form
+both evaluated at the local $T$ (so $\ln k$ is not linear in $T$ there); the
+two forms differ by 16 percent at 900\,K. The measurement is the total destruction of
+the metastable by H$_2$, and the whole of it is taken as ionization (Penning
+plus associative), an assumption the experiment does not test. Both split 0.9\,:\,0.1 between the Penning and the associative
 branch.
 
 \subsection{Solving one cell}
@@ -713,12 +726,12 @@ of the regression case \texttt{hydrostatic\_column} the H$^+$ row above
 $1.0097\,R_p$ has $x({\rm H^+}) \le 4\times10^{-17}$ and an imbalance of
 $10^{-6}$ to $10^{-3}$ of its gross rate whose correction is of the order of
 $x({\rm H^+})$ itself; the floor accepts it and refuses nothing a
-representable composition could improve. Until 2026-10-07 the atomic
-layouts were measured against an upper bound of each row's rates with every
-reactant at the whole of its element; on the LHS\,1140\,b atomic state
-\texttt{ew\_fid\_atomic\_nocond} that bound exceeded the gross H$^+$ rate by
-$3.9\times10^{12}$ at the base and $2.1\times10^{2}$ at 26\,$R_p$, so a 1 per
-cent move of H$^+$ was admitted inside about 1.35\,$R_p$ (MEASURED,
+representable composition could improve. The atomic layouts are not
+measured against an upper bound of each row's rates with every reactant at
+the whole of its element: on the LHS\,1140\,b atomic state
+\texttt{ew\_fid\_atomic\_nocond} that bound exceeds the gross H$^+$ rate by
+$3.9\times10^{12}$ at the base and $2.1\times10^{2}$ at 26\,$R_p$, so it would
+admit a 1 percent move of H$^+$ inside about 1.35\,$R_p$ (MEASURED,
 \texttt{src/tests/acceptance\_scale}). A slow row inside a fast group (a
 small share $(P_i+L_i)/G_E$) is admitted with a relative error of its species
 up to about \texttt{ieq\_res\_tol}$/((P_i+L_i)/G_E)$; the measurement of those
@@ -1220,8 +1233,9 @@ $\tau_{\rm S} = (\pi e^{2}/m_ec)f_{\rm Ly\alpha}\lambda_{\rm Ly\alpha}
 n_{\rm HI}/|{\rm d}v/{\rm d}r|$, on the radial ray (the angle average over
 the direction dependence of the Sobolev depth is not taken). Its quotient
 comes from the one evaluation of $(1-e^{-x})/x$ at \eqref{eq:rad:cellmean},
-so $\beta_{\rm S}\to1$ as $\tau_{\rm S}\to0$ (the closed form used until
-2026-10-01 returned 0 below $\tau_{\rm S}\approx10^{-16}$). The two combine
+so $\beta_{\rm S}\to1$ as $\tau_{\rm S}\to0$ (the plain closed form
+$(1-e^{-x})/x$ in double precision returns 0 below
+$\tau_{\rm S}\approx10^{-16}$). The two combine
 as $\beta_{\rm tot} = \beta + \beta_{\rm S}(1-\beta)$, and $\beta_{\rm tot}$
 is the $\beta$ of \eqref{eq:ion:jlya}. The trapped internal field and the stellar term are
 \begin{equation}

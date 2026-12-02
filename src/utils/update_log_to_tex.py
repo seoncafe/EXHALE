@@ -12,8 +12,8 @@ The appendices are not in the Markdown logs. The code-size appendix lives in
 docs/Update_EXHALE_appendix.tex, which is written by hand; for a stage whose
 entry in STAGES names it, the postamble emits \\appendix and
 \\input{Update_EXHALE_appendix} after the converted body (the path is
-relative to docs/, where latexmk runs). It follows the current log: it was
-input by the stage 2 twin until 2026-09-25 and by the stage 3 twin since.
+relative to docs/, where latexmk runs). It follows the current log: the
+twin of the latest stage inputs it.
 Regenerate after appending to a log or editing the appendix:
 
     python3 src/utils/update_log_to_tex.py 3

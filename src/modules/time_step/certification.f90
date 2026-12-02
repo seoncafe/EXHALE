@@ -297,8 +297,8 @@
       ! the other run settings in global_parameters (parameters.f90).
       real*8, parameter, public :: cert_regime_layer_r = 1.10d0
 
-      ! THE REGION A CARRIER OR ELEMENTAL TRANSPORT ROW IS JUDGED ON (user
-      ! decision of 2026-11-12, "Certification region: all | wind"). Each
+      ! THE REGION A CARRIER OR ELEMENTAL TRANSPORT ROW IS JUDGED ON
+      ! ("Certification region: all | wind"). Each
       ! such row is one equation in every cell, with a tolerance that is one
       ! number for its kind, and its balance is a cancellation of advective
       ! terms in the wind and of eddy and settling terms in the layer. Every
@@ -330,8 +330,8 @@
       ! by nothing else.
       logical, save :: cert_wind_verdict_admitted = .false.
 
-      ! WHAT THE NUMBER OF A TRANSPORT ROW IS (user decision of 2026-09-10;
-      ! the five anchors are MEASURED). Which cells it gates in is the
+      ! WHAT THE NUMBER OF A TRANSPORT ROW IS (the five anchors
+      ! are MEASURED). Which cells it gates in is the
       ! certification region above.
       !
       ! THE TOLERANCE, 1e-5. It is the coarser of the
@@ -814,9 +814,9 @@
       ! stationary restart or the direct steady route) makes no claim either,
       ! but its state is the solver's last iterate, not a relaxation
       ! snapshot: it is written with the reason 'stationary_solve_failed'
-      ! and the run exits 3 (user decision 2026-10-10; until then it was
-      ! written as a "relaxation snapshot" and exited 0, which hid the
-      ! failure from scripts). Set by the caller that knows the solve's info.
+      ! and the run exits 3 (a "relaxation snapshot" label with exit
+      ! 0 would hide the failure from scripts). Set by the caller that
+      ! knows the solve's info.
       logical, save :: stationary_solve_failed = .false.
 
       contains
@@ -1423,8 +1423,8 @@
       real*8,           intent(in)    :: tol_row
       real*8,           intent(in)    :: res(1:N), scale(1:N)
       logical, optional, intent(in)   :: absent(1:N)
-      ! A CARRIER ABSENT AND UNSOURCED ON A REGION (user decision
-      ! 2026-11-12). sustained(j) is the abundance the row's own sources
+      ! A CARRIER ABSENT AND UNSOURCED ON A REGION.
+      ! sustained(j) is the abundance the row's own sources
       ! (production and incoming transport) could sustain in cell j against
       ! its loss frequency (chemical loss and outgoing transport over n_c),
       ! over the absence floor (carrier_residual, sustained_out); a species
@@ -2158,9 +2158,9 @@
       ! is not a state of the equations the run states it solves.
       if (.not. rep%carrier_history_ok) certified = .false.
       ! H3+ COOLING OUTSIDE ITS PUBLISHED TEMPERATURE INTERVAL IS REPORTED,
-      ! NOT REFUSED (user decisions 2026-11-05 and 2026-11-12: keep the
-      ! treatment of h3p_cooling.f90, document the applicability limit and
-      ! flag the affected cells; the same rule as EXHALE_v1.00). A cell
+      ! NOT REFUSED (the treatment of h3p_cooling.f90 is kept, its
+      ! applicability limit documented and the affected cells flagged; the
+      ! same rule as EXHALE_v1.00). A cell
       ! that carries H3+ above 5000 K (emission held at the 5000 K value)
       ! or outside the 300-5000 K rows of the non-LTE table (nearest row
       ! used) is counted in the state map, which the report prints, and
@@ -2960,7 +2960,7 @@
       ! one pass over its own cells (h3p_cooling_domain_map_of_state).
       !
       ! THEY ARE INFORMATIONAL AND DO NOT INVALIDATE BY THEMSELVES
-      ! (2026-09-06): the extrapolating branch below the
+      ! -- the extrapolating branch below the
       ! tabulated collider range is the exact collisional limit of the same
       ! model, not a guess outside it, so a cell counted there is described
       ! by the model and not merely clamped to its edge. The count is
@@ -2969,7 +2969,7 @@
       ! limit of its own model has to say so where it is counted.
       !
       ! THE CO DESTRUCTION MODEL IS THE SECOND SUCH CLOSURE
-      ! (2026-09-06). Its row destroys CO and never forms it, which holds
+      ! of this kind. Its row destroys CO and never forms it, which holds
       ! where tau_dest << tau_res << tau_form; the cells where that ordering
       ! fails are counted here. They are informational for the same reason:
       ! where the destruction is too slow to matter the omitted formation is
@@ -3227,8 +3227,8 @@
          ! Where the wind window has standing, the base boundary upwinds
          ! the contact on the sign of the window's mass flux and not on the
          ! matched face velocity, whose sign on a converged state is set by
-         ! the boundary's own pressure residual (user decision of
-         ! 2026-09-19). That choice presumes the window and the base face
+         ! the boundary's own pressure residual (an adopted rule).
+         ! That choice presumes the window and the base face
          ! carry the flux in one direction; the base face mass flux the
          ! Riemann solve assembled for this same state is the local
          ! measure, so a disagreement is stated here instead of assumed

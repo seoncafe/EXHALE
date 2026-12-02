@@ -266,10 +266,9 @@ stencil, not gas on the line of sight: they see the unattenuated beam and add
 no depth to the cells below (\texttt{calc\_column\_dens},
 \texttt{utilities.f90}; the same start holds for the Ly$\alpha$ line-center
 depth of \texttt{lya\_rt.f90} and the fine-structure escape column of
-\texttt{Cool\_coeff.f90}). Until 2026-10-11 the column started at
-$r(N+N_g)$ and counted the ghosts; past the Roche ridge a hydrostatic ghost
-of $10^{41}$\,cm$^{-3}$ then shielded the whole domain (update log stage~3
-section~138).
+\texttt{Cool\_coeff.f90}). A column that counted the ghosts would let a
+hydrostatic ghost past the Roche ridge (of order $10^{41}$\,cm$^{-3}$)
+shield the whole domain.
 The photoionization rate of one particle of absorber $a$ and the
 photoheating rate of the gas are then
 \begin{equation}
@@ -341,7 +340,7 @@ form above, with an error of at most $2.2\times10^{-14}$. The closed form
 alone does not do below the switch: $e^{-x}$ is rounded to a double next to 1,
 so $(1-e^{-x})/x$ is a staircase in $x$ with relative steps of about
 $\epsilon/x$, a discontinuous function of the densities $\Delta\tau$ is formed
-from (2026-10-01, Sec.~\ref{sec:steady:jfnk}). Only this mean makes the photons the cell absorbs
+from (Sec.~\ref{sec:steady:jfnk}). Only this mean makes the photons the cell absorbs
 equal the photons the beam loses across it; a one-point rule at the inner
 face is low by 42 percent at $\Delta\tau=1$, the depth a cell carries at the
 ionization front. The optional \texttt{alpha} form of the 2-D approximation replaces
@@ -564,10 +563,10 @@ and likewise for He\,{\sc i} and H$_2$; the H$_2$ secondaries additionally
 make one proton per 22 H$_2^+$ ions \citep[after their eq.~10]{Dalgarno1999}, which is an added yield and not a share.
 
 \paragraph{Activation.} The key \texttt{Secondary\_ionization} is
-\emph{on} by default (\texttt{use\_sec\_ion = .true.}) and, since 2026-10-09,
-applied from step 0 (\texttt{True} or \texttt{Immediate},
-\texttt{sec\_ion\_immediate = .true.}; update log stage~3 section~127).
-\texttt{Secondary\_ionization: Staged} keeps the earlier default: the runtime
+\emph{on} by default (\texttt{use\_sec\_ion = .true.}) and applied from
+step 0 (\texttt{True} or \texttt{Immediate},
+\texttt{sec\_ion\_immediate = .true.}).
+\texttt{Secondary\_ionization: Staged} delays it: the runtime
 flag \texttt{sec\_ion\_active} stays false until the marching has settled
 without the coupling (the state change over a monitor window below
 \texttt{march\_change\_th}, out of the PLM stage, or the steady gates met;

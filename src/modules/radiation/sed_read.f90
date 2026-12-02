@@ -525,7 +525,7 @@
       ! start of band B2, which is also the red end of the line list the
       ! H2 self-shielding table is built from (lyman_werner.f90 sec. 1).
       ! No dilution is applied: EXHALE's SED is already at the planet.
-      ! The former 912-1110 A band and solar-surface flux comparison are in
+      ! Why the band is not 912-1110 A, and the solar-surface flux comparison:
       ! ../EXHALE_v1.00/md/Update_EXHALE_stage1.md section 134.3.
       !
       ! Every one of these intervals is OUTSIDE the ionizing range read_sed

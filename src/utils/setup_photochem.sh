@@ -1,7 +1,7 @@
 #!/bin/bash
 # setup_photochem.sh -- put a Photochem source tree into the state EXHALE's
 # lower-atmosphere profile handoff runs on: upstream v0.9.3 plus the changes
-# of src/utils/photochem_exhale.patch (nine files changed, one test file
+# of src/utils/photochem_exhale.patch (eleven files changed, one test file
 # added).
 #
 # Photochem is a third-party code.  At v0.9.3 the Clima and Equilibrate
@@ -39,7 +39,25 @@
 #     undefined residual is read); simple_solver solves for
 #     log10(T_surf - T_trop) with MINPACK hybrd at epsfcn = 1e-8, divides the
 #     flux and skin-temperature rows by their scales, and rejects a returned
-#     point whose normalized residual exceeds 1e-7.
+#     point whose normalized residual exceeds 1e-7 or is not finite.  Before
+#     a profile is built it refuses a trial with a nonfinite temperature
+#     (also a fixed T_trop), with T_surf at or above the upper end of the
+#     temperature range of all species' heat-capacity data, or, when T_trop
+#     is solved for, with T_trop below its lower end (10-6000 K for the
+#     species of the LHS 1140 b column); a nonfinite residual row is a
+#     failed evaluation.  A failed evaluation at a trial point restarts
+#     hybrd from its last accepted point with the initial trust radius
+#     reduced from hybrd1's factor 100 (about 300 dex, in practice the full
+#     Newton step) to about
+#     0.3, then 0.03, in the log10 unknowns; the radius can grow again.  A
+#     start far below the root then no longer stops on a first trial at
+#     1e6 K or more.  A solve whose first attempt succeeded and passed the
+#     guard keeps its path; the equations and the acceptance test are
+#     unchanged on the retained range, but where several admissible roots
+#     exist another path can reach another root.  The failure messages name
+#     hybrd's info code, the residual and the restarts.
+#   - tests/clima/test_python.py: refusal of a nonfinite fixed T_trop, a
+#     nonfinite start and a nonfinite residual row.
 #   - photochem/extensions/gasgiants.py: EvoAtmosphereGasGiant and
 #     GasGiantData take equilibrium_mass_tol (default 1e-12, validated), and
 #     composition_at_metallicity checks the elemental closure of every
@@ -221,8 +239,20 @@ need "$c" "mv%x(1) = log10(T_guess_ - self%T_trop)" \
     "Clima simple_solver: unknown is the contrast T_surf - T_trop"
 need "$c" "fvec_(1) = (ISR*rad_enhancement - OLR + self%surface_heat_flow)/flux_scale" \
     "Clima simple_solver: scaled flux residual"
-need "$c" "Temperature solve returned residuals above the normalized tolerance." \
+need "$c" "Temperature solve returned residuals above the normalized tolerance (" \
     "Clima simple_solver: returned point checked"
+need "$c" "lies outside the heat-capacity data range of the species." \
+    "Clima simple_solver: trials outside the heat-capacity data range refused"
+need "$c" "real(dp), parameter :: factor_restart(2) = [0.1_dp, 0.01_dp]" \
+    "Clima simple_solver: restart with a reduced step bound after a failed trial"
+need "$c" "Nonfinite trial surface temperature" \
+    "Clima simple_solver: nonfinite temperatures refused"
+need "$c" "Nonfinite residual of the temperature solve" \
+    "Clima simple_solver: nonfinite residual rows refused"
+need "$c" "Temperature solve returned a nonfinite residual." \
+    "Clima simple_solver: returned point finite"
+need tests/clima/test_python.py "def test_temperature_solve_refuses_nonfinite_values(" \
+    "test present: test_temperature_solve_refuses_nonfinite_values"
 g=photochem/extensions/gasgiants.py
 need "$g" "equilibrium_mass_tol must be finite and positive" \
     "gasgiants: equilibrium_mass_tol argument, validated"

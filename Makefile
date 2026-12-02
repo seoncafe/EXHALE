@@ -204,6 +204,7 @@ SRC := \
   src/modules/nonlinear_system_solver/enorm.f90 \
   src/modules/nonlinear_system_solver/hybrd1.f90 \
   src/modules/nonlinear_system_solver/newton_solver.f90 \
+  src/modules/nonlinear_system_solver/composition_mixing.f90 \
   src/modules/nonlinear_system_solver/qform.f90 \
   src/modules/nonlinear_system_solver/r1mpyq.f90 \
   src/modules/nonlinear_system_solver/System_HeH.f90 \
@@ -297,6 +298,8 @@ DIFT_SRC := \
   src/modules/init/parameters.f90 \
   src/modules/init/species_table.f90 \
   src/modules/functions/utilities.f90 \
+  src/modules/functions/element_census.f90 \
+  src/modules/lower_atmosphere/element_inventory.f90 \
   src/modules/lower_atmosphere/lower_column.f90 \
   src/modules/lower_atmosphere/molecular_infrared_data.f90 \
   src/modules/states/caloric_eos.f90 \

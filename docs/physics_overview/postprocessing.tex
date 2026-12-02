@@ -80,8 +80,7 @@ molecular weight are formed again from that composition, then the ionized
 fraction of the photoelectron partition, and only then the heating, the
 energy solve and the output pressure (the written $p$ equals
 $(n_{\rm tot}+n_e)kT$ of the written composition to $7.8\times10^{-16}$,
-MEASURED on \texttt{wasp\_full} with \texttt{pp\_metals = 2}, against
-$4.4\times10^{-8}$ before 2026-10-01).  Without these terms
+MEASURED on \texttt{wasp\_full} with \texttt{pp\_metals = 2}).  Without these terms
 the corrected temperature of a conduction-dominated layer answers another
 equation (7900~K against the run's 5500~K at 1.2~$R_p$ on the fiducial
 LHS~1140~b atomic case).
@@ -113,18 +112,17 @@ populations of a linear rate system nonnegative; the run log counts all
 three.  BDF2 is L-stable, like backward Euler, so in the stiff limit a
 population that relaxes within the cell returns its local equilibrium; the
 trapezoid rule, A- but not L-stable, would alternate about it from cell to
-cell.  Until 2026-09-27 every step was backward Euler with the rates at $r_j$
-and the residence time at $r_{j-1}$, a first-order recursion that was the
-main source of the first-order grid convergence of the He\,10830 equivalent
-width.  MEASURED on nine certified LHS~1140\,b states (He/H 1.6, 1.8 and 2.13
+cell.  A first-order recursion (backward Euler with the rates at $r_j$ and
+the residence time at $r_{j-1}$) would make the post-process the main source
+of first-order grid convergence of the He\,10830 equivalent width.
+MEASURED on nine certified LHS~1140\,b states (He/H 1.6, 1.8 and 2.13
 on 500, 1000 and 2000 cells) with the state held fixed, the post-process
-share of the equivalent-width error falls from $+3.0$/$+1.0$ percent to
-below $3\times10^{-4}$, the \texttt{\_adv} $2^3$S column converges at order
-1.98--2.14 (1.00--1.01 before), and a closed-form column test gives 1.99; the
-equivalent width itself moves by $-3.9$ percent (500 cells) to $-0.97$ per
-cent (2000 cells) at He/H $=1.6$ and still converges at first order, what
-remains being the solved state's own base closure and the transit
-integration.
+share of the equivalent-width error is below $3\times10^{-4}$ against
+$+3.0$/$+1.0$ percent for that first-order recursion, the \texttt{\_adv}
+$2^3$S column converges at order 1.98--2.14 (1.00--1.01 with the first-order
+recursion), and a closed-form column test gives 1.99; the equivalent width
+itself still converges at first order, what remains being the solved
+state's own base closure and the transit integration.
 
 Three properties of that pass are worth stating.
 
@@ -136,11 +134,10 @@ Three properties of that pass are worth stating.
   divergence is the mass row of the state itself, the face mass fluxes of
   its Riemann solve differenced over the cell,
   $(A_{j+1/2}F_{j+1/2}-A_{j-1/2}F_{j-1/2})/{\rm d}V_j$, so the term is an
-  exact zero wherever the two faces carry the same flux. (Until 2026-09-27
-  it was the same operator applied to the cell-centered $\rho v r^{2}$ of two
-  neighboring cells, which at the base of a quasi-hydrostatic layer carries
-  the odd-even pattern of the cell-centered velocity; its difference set the
-  temperature of the lower layer.)
+  exact zero wherever the two faces carry the same flux. (The same operator
+  applied to the cell-centered $\rho v r^{2}$ of two neighboring cells would
+  carry the odd-even pattern of the cell-centered velocity at the base of a
+  quasi-hydrostatic layer into the temperature of the lower layer.)
 \item A cell is corrected only where the correction means something. Above
   the Damk\"ohler number $10^{2}$, formed with the \emph{slowest} relaxing
   species of the solved system, the gas reaches local equilibrium many times
@@ -335,7 +332,7 @@ the generation \texttt{pass\_state/<id>/} named by \texttt{pass\_state/current}
 is the state of the last completed outer pass of an alternating stationary
 run, never certified (Sec.~\ref{sec:steady:partitioned}). The two \texttt{\_adv} files carry a
 \texttt{\# derived\_from:} line rather than the \texttt{\# coupling:} header
-of a state file (item L9, 2026-09-17): they describe an advection-corrected
+of a state file: they describe an advection-corrected
 composition, which is not the composition any certification was made on, so the
 input state's certification pair is carried there as provenance and not as a
 claim about the numbers in the file. The Python loader
@@ -436,10 +433,9 @@ numbers (Sec.~\ref{sec:postprocessing:adv}), and the share of the
 line-center depth it carries is reported as a contribution.
 
 What the choice costs was MEASURED on \texttt{wasp\_full}, which carries
-both states, as the peak transit depth relative to itself (before the
-atomic-data corrections of 2026-09-24/25, which moved both states, and
-before the post-processor took the solver's $n=2$ rates; not re-measured
-since): He\,{\sc i} 10830
+both states, as the peak transit depth relative to itself (measured with
+atomic data and $n=2$ rates that the code no longer uses, and not measured
+again with the present ones): He\,{\sc i} 10830
 $-0.64$ percent, H$\alpha$ $-1.28$, H$\beta$ $-3.48$, Ly$\alpha$ unchanged
 at its saturated ceiling, and the optically thin metal lines $+0.1$ to $+0.8$.
 The metastable helium column is 12 percent \emph{larger} in the solved
@@ -467,8 +463,7 @@ another.
 \begin{enumerate}
 \item The excess absorption $(\max T - T)/\max T$ is formed from the
   synthetic transit depth of \texttt{tpm\_He10830.txt} (column~4,
-  \texttt{T\_rot+instr}; user decision 2026-10-06, before it the
-  instrument-only column~3), which is convolved with the planet rotation
+  \texttt{T\_rot+instr}), which is convolved with the planet rotation
   (tidally locked, the azimuthal disk average) and the instrument at the
   instrument's own resolving power, on its own air-wavelength grid
   (\texttt{transit\_file\_air\_excess}).

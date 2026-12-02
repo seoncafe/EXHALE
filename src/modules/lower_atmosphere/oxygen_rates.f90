@@ -342,7 +342,7 @@
       ! (md/p38_line_overlap_shielding.md sec. 4.4).  So 912-1201 A is one
       ! interval with one line absorber, and splitting it at 1110 A would
       ! normalize the H2 pumping per photon of a band narrower than the band
-      ! the lines drink from. The former 1110 A split and its photon-ledger discrepancy are
+      ! the lines drink from. A split at 1110 A and its photon-ledger discrepancy are
       ! recorded in ../EXHALE_v1.00/md/Update_EXHALE_stage2.md section 7,
       ! item LW-NORM-B.
       !

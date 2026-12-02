@@ -234,9 +234,7 @@ log being the certification's closing line (a gfortran runtime error also
 exits 2, without that line); 3 when the stationary solve of a steady route (a
 stationary restart or the direct steady route) returned info $\ne0$, its last
 iterate written with \texttt{cert\_reason=stationary\_solve\_failed}
-(\texttt{certification\_note\_stationary\_solve\_failed}; until 2026-10-10
-that iterate was written as a relaxation snapshot and the run exited 0,
-update log stage~3 section~127.5).  Certification is a diagnostic beside the default physical-time
+(\texttt{certification\_note\_stationary\_solve\_failed}).  Certification is a diagnostic beside the default physical-time
 marching profile criterion of Sec.~\ref{sec:numerics:du}. The default
 criterion in both trees adds no stationary-root, drift-trend, slow-chemistry or
 observable-change gate. A stationary route still reports its own exit
@@ -406,7 +404,7 @@ evaluation of Sec.~\ref{sec:radiation:transfer} (one
 \texttt{one\_minus\_exp\_over\_x} in \texttt{utilities.f90}, a Taylor series
 below $x = 10^{-2}$, the code's one definition of the
 quotient) the same state certifies in
-one outer pass (MEASURED 2026-10-01, \texttt{md/Update\_EXHALE\_stage3.md}
+one outer pass (MEASURED, \texttt{md/Update\_EXHALE\_stage3.md}
 section~58).
 
 The solve is a Jacobian-free Newton-Krylov iteration in the sense of
@@ -656,10 +654,9 @@ compressing a cell.  MEASURED both ways: with no seed rule the step is at
 face~0 and cell~1 falls to 57\,K (route~B, sink 19.67 and heat 19.31 code
 units; \texttt{md/cold\_base\_cell\_diagnosis\_20261009.md}) or 83\,K
 (LHS\,1140\,b He/H 1.2); with the ghost's ratio given to the whole uniform base
-region ($1..N_{\rm low}$, the rule of update log stage~3 section~126 until
-2026-10-28) the step is at cells $N_{\rm low}/N_{\rm low}+1$ and cell~51 falls
+region ($1..N_{\rm low}$) the step is at cells $N_{\rm low}/N_{\rm low}+1$ and cell~51 falls
 to 20--55\,K.  So on the stationary restart route the seed's ratio is a
-geometric blend over the base region (section~161):
+geometric blend over the base region:
 \[
 \ln r_j^{\rm seed} = \ln r_g + w_j\,(\ln r_j^{\rm loaded} - \ln r_g), \qquad w_j =
 \frac{j}{N_{\rm low}+1},
@@ -668,15 +665,15 @@ $r_g$ the $n({\rm H\,I})/n({\rm H}_2)$ of ghost~0, each cell keeping its
 hydrogen nuclei and its mass ($f({\rm H\,I}) + 2f({\rm H}_2)$ held, $f$ a
 number per unit mass); a cell with no H\,I or no H$_2$ keeps its loaded
 values, and a marching run is not changed, since it evolves the seed in time.
-MEASURED (section~161): the cold cell at the top of the base region is gone
+MEASURED (update log stage~3 section~161): the cold cell at the top of the base region is gone
 (pass~1: route~B 20.2\,K $\to$ 207.5\,K, He/H 1.2 29.6\,K $\to$ 229.9\,K), but
 a broad cool layer remains below it (He/H 1.2 final state 360--400\,K over
 cells 45--56, against a seed whose coolest cell is 501\,K), because the blend
-still changes the ratio by many decades over the 50 cells.  A carrier
-relaxation before the first solve, added with the section~126 seed, was removed
-(section~127.5): that seed put all the hydrogen of the seeded cells into
-H$_2$, so a carrier relaxation at frozen element densities asked for up to 1.31
-times a cell's hydrogen and the element limiter refused every entry.
+still changes the ratio by many decades over the 50 cells.  No carrier
+relaxation is taken before the first solve: on a seed whose base cells hold
+all their hydrogen in H$_2$, a carrier relaxation at frozen element densities
+asks for up to 1.31 times a cell's hydrogen and the element limiter refuses
+every entry.
 
 \paragraph{The progress control.}
 A pass makes progress when the joint distance of the state to the
@@ -696,15 +693,15 @@ back toward its start and never above it) and the
 carrier movement bound, the largest relative change of one cell's particle
 count $n_{\rm tot}+n_e$ one pass may make (start $10^{-2}$,
 \texttt{EXHALE\_CARRIER\_TRUST}; floor $10^{-3}$; ceiling $0.5$), answer to
-the hydrodynamic solve that consumes the update (revised 2026-09-27).
+the hydrodynamic solve that consumes the update.
 \emph{A pass whose carrier update ended on its movement bound is not a pass
 without progress} as long as the solve that consumed it converged and the
 joint distance rose by no more than a factor $1.1$: the state moved by the
 whole bound, and the relative measures cannot show it because residual and
 scale fall together.  MEASURED on the LHS~1140\,b He/H\,$=1.8$ state with
 transported ionization stages, every pass ended on the bound while the gated
-measure stood at $2.17$ to $2.20\times10^{-2}$; the earlier control read that
-as stagnation, halved the bound to its floor and ended the loop, while the
+measure stood at $2.17$ to $2.20\times10^{-2}$; a control that reads that
+as stagnation halves the bound to its floor and ends the loop, while the
 same state with the bound held at $0.5$ certified in 14 passes.  Such a pass
 is neither counted toward the ending nor allowed to shorten a step, and the
 bound doubles, up to $0.5$.  The bound halves when a bound-limited update
@@ -730,6 +727,117 @@ transported stages (the state above certifies from $0.5$ and not from
 $10^{-2}$), and the molecular He/H\,$=0.083$ continuation, where a growing
 bound makes the H$_2$ row of the outermost cells overshoot and neither control
 certifies.
+
+\paragraph{Relaxation of the composition update.}
+One pass, written as a fixed-point iteration, maps the composition $x_k$ its
+composition half is entered with (the species fractions per unit mass of the
+refreshed state of the solve) to the composition $g_k=G(x_k)$ the element and
+carrier relaxations return at that wind, and the plain alternation hands $g_k$
+to the next solve. The key \texttt{Composition relaxation: w}, $0<w\le1$
+(default 1, the plain alternation), hands on instead the Krasnoselskii--Mann
+iterate
+\[
+x_{k+1} = (1-w)\,x_k + w\,g_k
+\]
+of every species fraction of the physical cells
+(\texttt{relaxed\_species\_fraction}). It has the fixed points of $G$; a mode
+of $G$ with gain $\lambda$ gets the gain $1-w+w\lambda$, so an alternating
+mode ($\lambda=-1$) is damped to $1-2w$ while a contracting monotone mode
+approaches its fixed point more slowly. With \texttt{He\_diffusion} the
+element part of the update, already under-relaxed by $\omega$, is carried
+with $w\omega$. The mixture is affine in the fractions, so the H and He
+nucleus totals, the mass closure and the stage sums of every cell hold to
+rounding. The mixed composition is then closed on the conserved wind of the
+solve (\texttt{composition\_closed\_at\_fixed\_energy}): the upper ghosts take
+the composition of cell $N$ and the lower ones keep the reservoir
+composition, the molecular densities the chemistry imposes are rebuilt from
+the mixed fractions, the chemistry is solved at fixed mass, momentum and
+energy, and the primitive state, the particle counts and the diffusivities
+are recomputed. The closed state is refused when the chemistry does not
+close, when it is not finite, or when the particle count $n_{\rm tot}+n_e$ of
+a cell moved from its value at $x_k$ by more than the carrier movement bound
+of the pass; a refused closure restores the plain return $g_k$ whole
+(composition, carrier state and imposed molecular densities), so the next
+solve consumes either a closed mixed state or the plain one. Only a pass
+whose solve converged, whose wind was not restored and whose carrier
+relaxation ran is relaxed. A weight below 1 requires \texttt{Solver: Newton},
+\texttt{Molecular chemistry: True}, \texttt{Molecular carrier transport:
+True}, \texttt{Composition update holds: energy} and \texttt{Coupled carrier
+solve: False}; the run stops at input otherwise.
+
+\texttt{Composition relaxation: w when oscillating} ($w<1$) applies the
+weight only where the alternation reverses. On consecutive passes whose solve
+converged it compares, for every solved carrier, the radial vector of the
+plain correction $d=g_k-x_k$ of that carrier's fraction with that of the
+previous pass through the reversal score
+\[
+S = -\frac{2\,d_{\rm now}\cdot d_{\rm prev}}{|d_{\rm now}|^2+|d_{\rm prev}|^2}
+\]
+(\texttt{carrier\_reversal\_score}), which is 1 for equal and opposite
+corrections and small where one of them is much smaller than the other
+(exactly opposite vectors reach $S\ge0.5$ at amplitude ratios 0.268 to
+3.732). Both vectors are scaled by their common largest component, and a pair
+in which either correction does not exceed
+$\max(\texttt{carrier\_accept\_tol},64\epsilon)$ ($10^{-8}$) times the largest
+fraction that carrier holds scores zero, so changes at the accuracy of the
+carrier solve itself are ignored. The largest score over the carriers decides:
+at $S\ge0.5$ that pass and the next three are relaxed with $w$, otherwise the
+plain return is handed on. The threshold and the length of the hold are
+empirical choices, stated at the code, made on the LHS~1140\,b front-stall
+and contracting-wind cases. Every pass prints the decision, the score and the
+carrier that set it.
+
+\paragraph{Extrapolation of the composition.}
+\texttt{Composition extrapolation: none|secant|anderson m} (default
+\texttt{none}) changes only the iterate the next hydrodynamic solve consumes;
+the stationary equations, their certification and the accepted state are
+those of the plain alternation. With $r_k=g_k-x_k$ the change of pass $k$,
+\texttt{secant} (\texttt{composition\_extrapolated\_by\_secant}) hands on
+\[
+x_{k+1} = g_k + \kappa s,\qquad s=-\gamma\,(g_k-g_{k-1}),\qquad
+\gamma=\frac{\langle\Delta r,r_k\rangle}{\langle\Delta r,\Delta r\rangle},
+\quad \Delta r=r_k-r_{k-1},
+\]
+Anderson mixing of type II and depth 1, the secant form of the
+Aitken/Irons--Tuck relaxation: for one linear mode of ratio $\lambda$ the step
+with $\kappa=1$ lands on its fixed point. It is taken only where
+$\lambda=\gamma/(\gamma-1)<1$ and either $|r_k|<|r_{k-1}|$ or the mode is an
+oscillation with $-3\le\lambda<0$ measured on the plain map (the pass entered
+from the last relaxed composition, $|x_k-g_{k-1}|\le10^{-6}|r_{k-1}|$; the
+bound $-3$ is a numerical choice, the ratios measured on the LHS~1140~b
+sequence reached $-1.06$), and where the two residuals describe one
+mode, $|r_k-qr_{k-1}|\le0.1|r_k|$ with
+$q=\langle r_{k-1},r_k\rangle/\langle r_{k-1},r_{k-1}\rangle$.
+\texttt{anderson m}, $m=1$, 2 or 3 (\texttt{composition\_mixed\_by\_anderson},
+\texttt{composition\_mixing.f90}), takes the coefficients from the
+least-squares problem $\gamma=\arg\min|r_k-\Delta R\,\gamma|$ over the last
+$p\le m$ residual differences, solved by the singular value decomposition with
+the number of columns limited to the number of rows and the oldest column
+dropped while the condition number exceeds $10^4$, and the step
+$s=-\Delta G\,\gamma$ is taken where the fit residual
+$|r_k-\Delta R\gamma|/|r_k|$ is at most 0.5; the sum of the absolute values of
+the affine weights, at most 20, bounds $\kappa$. The inner product runs over
+the independent part of the composition only: each transported carrier
+column divided by its largest value in $g_k$ and, where helium diffuses, the
+element mass fractions divided by their reservoir values. Both steps are
+affine combinations of relaxed compositions, with weights summing to one,
+applied to every species column of the physical cells, so the linear
+constraints of a cell hold to rounding; $\kappa\le1$ is shortened by a step
+cap $\kappa|s|\le(c-1)|r_k|$ ($c=20$, halved at each solve that fails on an
+extrapolated composition, the extrapolation stopping below $c=2$), by
+positivity (no fraction falls below half of its relaxed value) and by the
+carrier movement bound on $n_{\rm tot}+n_e$ against $x_k$, and the
+extrapolated composition is closed on the wind as a relaxed one is above. A
+pair enters the history only from a clean pass (converged solve, no wind
+restored, element relaxation not failed, carrier relaxation ended at its
+fixed point or its step budget, not on the movement bound); the history is
+dropped where $\omega$ or the movement bound changed and where the joint
+distance rose after an extrapolated step. The extrapolation is refused at
+input with \texttt{Coupled carrier solve: True} or \texttt{On stall} and with
+\texttt{Composition update holds: pressure}. With \texttt{Composition
+relaxation} below 1 it requires the adaptive form (\texttt{when
+oscillating}): a relaxed pass offers no pair and drops the history, and the
+fit starts again from the first plain pass after the hold.
 
 \paragraph{The state of every pass, kept.}
 Every pass after which the iteration goes on publishes the state the next pass
@@ -765,7 +873,7 @@ With \texttt{Coupled carrier solve: True} the alternation does not arise for
 the carriers at all: $n(\mathrm{H_2})$ becomes a fourth Newton unknown per
 cell, one solve returns a wind and a carrier partition that are steady states
 of each other, and the outer loop runs once.  A third value,
-\texttt{On stall} (2026-09-17), runs the alternation and hands the state to
+\texttt{On stall}, runs the alternation and hands the state to
 that block at the pass where the alternation gives up: the joint distance has
 not fallen in three consecutive passes AND the carrier relaxation of this pass
 and of the two before it ended on the movement bound.  What is known about the

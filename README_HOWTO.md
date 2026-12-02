@@ -1150,6 +1150,27 @@ band uses the incident flux with no H I resonance scattering so it is an upper
 bound, and the Damkohler and diffusive-time columns of `Oxygen_chemistry.txt`
 say where the answer is chemistry and where it is transport. Default off.
 
+`Composition relaxation: 0.5` sets the weight w of the whole composition
+returned to the wind (0 < w <= 1, default 1). A weight below 1 requires the
+stationary molecular carrier alternation: `Solver: Newton`,
+`Molecular chemistry: True`, `Molecular carrier transport: True`,
+`Composition update holds: energy` and `Coupled carrier solve: False`.
+A weight below 1 without `when oscillating` damps every eligible update and
+requires `Composition extrapolation: none`. A half step suppresses an alternating mode of gain -1.
+Positive contracting modes converge more slowly to the same steady state.
+Use `Composition relaxation: 0.5 when oscillating` to damp a reversal of comparable
+corrections for a transported species. The same weight applies to the next three updates.
+With this suffix, secant or Anderson extrapolation can act on undamped updates.
+Damping clears the extrapolation history.
+
+`Composition extrapolation: secant` or `Composition extrapolation: anderson <m>`
+(m = 1, 2 or 3; default `none`) accelerates the same alternation: the composition
+the next pass starts from is the relaxed one extrapolated by a secant step of the
+last two passes, or by Anderson mixing of the last m + 1 passes, with its chemistry
+closed again at the held energy. The stationary equations and their certification
+are unchanged; a refused trial hands on the plain relaxed composition. It requires
+`Composition update holds: energy` and `Coupled carrier solve: False`.
+
 **A coupled steady solve on a molecular layer must carry the H2 row.**
 
 ```
@@ -1462,7 +1483,9 @@ drives it (`src/utils/element_flux_closure.py`), run on Photochem `v0.9.3`
 with `src/utils/photochem_exhale.patch`: Equilibrate tests the elemental
 mass balance of every element against its own tolerance and defines its
 convergence flag on every return, two of Clima's root solves are confined to
-their physical domain and scaled, and the gas-giant extension checks the
+their physical domain and scaled (the temperature solve also refuses trial
+temperatures outside the heat-capacity data of its species, and nonfinite
+values), and the gas-giant extension checks the
 elemental closure of each equilibrium level.
 
 **[`README_photochem.md`](README_photochem.md) is the whole procedure**:

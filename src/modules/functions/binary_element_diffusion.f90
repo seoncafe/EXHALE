@@ -311,8 +311,8 @@
       ! negated, to the donor neighbor and to nothing else.
       !
       ! The clip asserts 0 <= X <= 1 after the solve; each step also
-      ! reports the signed pre-clip excursions. The measured bounds and
-      ! former lagged-form overshoot are recorded in
+      ! reports the signed pre-clip excursions. The measured bounds and the
+      ! overshoot of the lagged form are recorded in
       ! ../EXHALE_v1.00/md/binary_diffusion_design.md.
       !
       ! Helium element diffusion is gated on he_diffusion (default
@@ -3361,8 +3361,8 @@
          ! multiplied by the hydrogen ratio rH of the same cell, so each cell
          ! keeps its own metal/H and that ratio is not advected.  This is
          ! exact only for a metal/H ratio that is uniform in radius; a
-         ! nonuniform ratio stays frozen in each cell.  Kept as it is by user
-         ! decision of 2026-11-11.  Size on the LHS 1140 b campaign states:
+         ! nonuniform ratio stays frozen in each cell.  This approximation is
+         ! kept.  Size on the LHS 1140 b campaign states:
          ! net column defect 3e-11 (He/H 2.09) to 1.5e-7 (He/H 14) of the
          ! metal escape rate (EXHALE_v1.20/md/
          ! marching_acceleration_implementation_plan_20261110.md, 4.2).
@@ -5821,8 +5821,8 @@
       ! A binary mixture has ONE independent diffusive flux: the operator
       ! computes J_He and the hydrogen component carries -J_He, so J_He + J_1
       ! is zero by construction and there is nothing there to measure -- it
-      ! used to be printed as max|Jf - Jf|, which is an identical zero
-      ! wearing the clothes of a measurement, and is gone.  The quantity that
+      ! is not printed, since max|Jf - Jf| would be an identical zero
+      ! wearing the clothes of a measurement.  The quantity that
       ! actually guards the discretization is the mass closure: it is what keeps rho -- owned by the hydro -- consistent with
       ! the composition the operator hands back, and it is nonzero the moment
       ! the write-back stops meeting both element totals exactly.

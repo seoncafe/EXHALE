@@ -607,11 +607,11 @@
       !   wing A = threshold -> Cooper minimum   (E <= x3 ~ 34.7 eV),
       !   bridge = log-linear rise to the bump   (x3 < E < x4 ~ 45.6 eV),
       !   wing B = bump -> high-E tail           (E >= x4).
-      ! Each wing is a ~4% fit to the former Norcross-1971 broken PL / TOPbase
+      ! Each wing is a ~4% fit to the Norcross (1971) broken PL / TOPbase
       ! background; the bridge joins them continuously.  Threshold (E<4.78 eV)
       ! and the high-E tail are handled by wing A/B themselves (no hard cutoff).
       ! See docs/photoion_cross_sections.tex (sec. "He 2^3S as two VFKY96
-      ! forms") and docs/Update_EXHALE.  The wings refit the former Norcross
+      ! forms") and docs/Update_EXHALE.  The wings refit the Norcross
       ! (1971) broken power law with a TOPbase tail.
       ! Note: Oklopcic calculations include HeITR only in the
       ! range [4.8-13.6] eV
@@ -620,16 +620,16 @@
       real*8, intent(in) :: E
       real*8 :: logE, x3, x4, y3b, y4b, mb
       ! VFKY96 fit parameters [E_th,E_0,sigma_0,y_a,P,y_w,y_0,y_1] (Mb, eV):
-      !   wing A -- former segments 1-2 (threshold -> Cooper min, ~4.8-34.7 eV)
+      !   wing A -- Norcross segments 1-2 (threshold -> Cooper min, ~4.8-34.7 eV)
       ! EthA is the global He 2^3S ionization threshold, not a fit parameter:
       ! as in sigma_HeI it only gates where wing A turns on, and it is the
       ! same energy that floors the photon grid when the metastable is
-      ! carried, so the grid's lowest bin no longer starts below the
-      ! turn-on.  E0A ... y1A are the fitted parameters and are unchanged.
+      ! carried, so the grid's lowest bin does not start below the
+      ! turn-on.  E0A ... y1A are the fitted parameters.
       real*8, parameter :: E0A=2.645d0, s0A=2.08d1,  yaA=1.0d12,             &
                            PA=3.42d0,    ywA=2.681d0, y0A=1.956d0, y1A=2.603d0
       real*8, parameter :: EthA=e_th_HeTR
-      !   wing B -- former segments 4-5 (bump -> tail, ~45.6-320 eV and beyond)
+      !   wing B -- Norcross segments 4-5 (bump -> tail, ~45.6-320 eV and beyond)
       real*8, parameter :: EthB=45.59d0, E0B=49.68d0, s0B=1.052d3, yaB=4.393d-2, &
                            PB=2.941d0,   ywB=1.717d0, y0B=5.488d-5,y1B=1.118d0
 

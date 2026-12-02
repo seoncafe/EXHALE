@@ -161,7 +161,7 @@ different times.
 
 ## 7. What the patch changes
 
-`src/utils/photochem_exhale.patch` changes nine files of the upstream tree
+`src/utils/photochem_exhale.patch` changes eleven files of the upstream tree
 and adds one test file.
 
 - **Equilibrate mass balance** (`src/equilibrate/equilibrate_cea.f90`): the
@@ -199,9 +199,24 @@ and adds one test file.
 - **Clima** (`src/clima/clima_adiabat.f90`): `make_profile_bg_gas` brackets
   and bisects the background partial pressure; `simple_solver` solves for
   `log10(T_surf - T_trop)` with scaled residuals and rejects a returned point
-  whose normalized residual exceeds 1e-7.
+  whose normalized residual exceeds 1e-7 or is not finite. Before a profile
+  is built, a trial is refused if a temperature is not finite, if `T_surf`
+  is at or above the upper end of the temperature range covered by the
+  heat-capacity data of all species, or, when the tropopause temperature is
+  solved for, if `T_trop` is below the lower end of that range (the range
+  depends on the species file; 10-6000 K for the species of the LHS 1140 b
+  column). A nonfinite residual is refused as well. After a refused or
+  failed evaluation at a trial point the solve restarts from its last
+  accepted point with an initial trust radius of about 0.3, then 0.03, in
+  the log10 temperature unknowns; the radius can grow again as steps are
+  accepted. The residual equations and the acceptance test are the same on
+  the retained temperature range, so the restart changes the path, not the
+  equations; where more than one admissible root exists, a different start
+  can reach a different one.
 - **Bindings and tests**: the two attributes above in
   `bindings/equilibrate/`; tests in `tests/photochem/test_python.py`,
+  `tests/clima/test_python.py` (refusal of nonfinite temperatures and
+  residuals),
   `tests/equilibrate/test_returned_state_guards.py`,
   `tests/equilibrate/test_python.py` and
   `tests/equilibrate/test_equilibrate.f90`.

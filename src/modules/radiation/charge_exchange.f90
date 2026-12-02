@@ -244,7 +244,7 @@
       !   Validity: 1e2 - 1e5 K, the calculated range. Outside it the rate is
       !             held at the endpoint, not extrapolated (see
       !             electron_capture_O2p_from_H).
-      !   Default : 1.0 = the published rate, made the default on 2026-08-30
+      !   Default : 1.0 = the published rate
       !             (docs/Update_EXHALE_stage1.pdf section 107, measurement in section
       !             103). Charge transfer beats O III recombination wherever
       !             n(H0)/n_e exceeds a few 1e-3 -- k_CT/alpha_rec is
@@ -2171,12 +2171,12 @@
       !       of it. Band carried above 1e4 K: 0.85x - 1.9x.
       !       BELOW 1000 K a digitization of Courtney et al. (2021) Fig. 3
       !       (the NLTE zero-density curve without stimulated processes,
-      !       about 3% a point, made in the MoCHII tree on 2026-09-26)
+      !       about 3% a point, made in the MoCHII tree)
       !       lies 1.9x above this fit at 100 K and 2.8x at 10 K, while it
       !       agrees within 2% over 1e3 - 1e4 K. A fit to their tabulated
       !       rate (University of Georgia Molecular Opacity Project) would
-      !       replace this power law; the site no longer exists (2026-09-27). The same
-      !       row is carried by MoCHII (agreed 2026-09-26).
+      !       replace this power law; the site is offline (checked 2026-09-27). The same
+      !       row is carried by MoCHII.
       !       PUBLISHED RANGE 1 - 1000 K: their introduction says they
       !       present the rate coefficient of the radiative processes "for
       !       temperatures up to 1000 K", and Table I stops there. EXHALE
@@ -2515,7 +2515,7 @@
       ! energy, capture on the ion-induced dipole potential with a transfer
       ! probability independent of energy (an assumption over forward
       ! energies 0 - 1.08 eV that no calculation tests). The same form is
-      ! carried by MoCHII (2026-09-26), so the two codes agree.
+      ! carried by MoCHII, so the two codes agree.
       ! Interpolated linearly in ln k against 1/T; the first chord is
       ! continued below 300 K and the 1e5 K value is held above 1e5 K.
       !
@@ -2525,8 +2525,8 @@
       !     15 eV/u that bracket the carried one: the fit carried through
       !     the threshold (finite there, so sigma_f ~ 1/E_f and a rate
       !     growing without bound as T falls) gives 1.32x at 1e4 K, 2.1x at
-      !     3e3 K and 3.6x at 1e3 K; sigma_r = 0 below 15 eV/u, carried
-      !     here before 2026-09-26, closes a channel that is open and gives
+      !     3e3 K and 3.6x at 1e3 K; sigma_r = 0 below 15 eV/u
+      !     closes a channel that is open and gives
       !     0.46x at 1e4 K, 0.039x at 3e3 K and 1.5e-5x at 1e3 K. At the
       !     carried value the channel is 3.3% of the radiative one at 1e4 K
       !     and 5.9% at 1e3 K.
@@ -2553,8 +2553,8 @@
       ! entirely by radiative charge transfer in this whole range.
       !
       ! Kingdon & Ferland (1996), ApJS 106, 205, Table 1 row He+ (a =
-      ! 7.47e-6, b = 2.06, c = 9.93, d = -3.89, 6e3 - 1e5 K), carried here
-      ! before 2026-09-26, is a fit to the Zygelman et al. values WITHOUT
+      ! 7.47e-6, b = 2.06, c = 9.93, d = -3.89, 6e3 - 1e5 K), not carried,
+      ! is a fit to the Zygelman et al. values WITHOUT
       ! the 1/4: it lies within 13 - 30% of the singlet-conditional
       ! Maxwellian average at 5e4 - 1e5 K and 55x above it at 1e4 K, which
       ! puts it 93x above the carried value at 1e4 K and 3500x at 1e5 K
@@ -2616,7 +2616,7 @@
       ! the Coulomb-trajectory values they plot in Fig. 6 (Winter & Lane;
       ! 0.034 a0^2 at 100 eV, falling steeply below) give below 1e-15 at
       ! 1e5 K, 0.5% of this rate, if taken as zero below 100 eV (DERIVED).
-      ! The former Kingdon & Ferland (1996) constant and measured rate
+      ! The Kingdon & Ferland (1996) constant (not carried) and the rate
       ! comparison are in the same record, section 12.9.
       ! The photon carries the whole defect: no collisional reverse, and no
       ! heat to the gas (charge_exchange_heating).

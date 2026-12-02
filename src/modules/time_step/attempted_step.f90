@@ -71,9 +71,9 @@
       ! down in exactly one place, molecular_reaction_heat, and every
       ! reaction heat, every photoevent partition and every reservoir sum
       ! reads it there, so none of them can disagree with the others about
-      ! how much energy a particle holds. This module used to carry a
-      ! second copy of that table with no entry for OH, H2O and CO, so an
-      ! oxygen-network run reported a reservoir with three species missing.
+      ! how much energy a particle holds. A second copy of that table here,
+      ! without entries for OH, H2O and CO, would make an oxygen-network run
+      ! report a reservoir with three species missing.
       use molecular_reaction_heat, only: species_formation_energy
       ! ONE EVALUATOR, ONE SET OF TOLERANCES. The
       ! equations a physical step is judged by live in certification.f90 as
@@ -1490,8 +1490,8 @@
       ! Mass and total-energy rows: err_atol + err_rtol|u|, in the code
       ! units u is held in (rho and E never approach zero).
       !
-      ! MOMENTUM ROW: A FRACTION OF THE WIND MASS FLUX (user decision
-      ! 2026-11-11). The row protects the mass flux rho v r^2 of every cell
+      ! MOMENTUM ROW: A FRACTION OF THE WIND MASS FLUX.
+      ! The row protects the mass flux rho v r^2 of every cell
       ! to wind_mass_flux_fraction of the wind's: in code units the scale
       ! is wind_mass_flux_fraction*wind_flux/r_j^2, u(2) being rho v and
       ! A = r^2 the face area of every domain mode, so the allowance of the

@@ -1,17 +1,10 @@
-% The v1.20 tree: solution routes and its differences from v1.10 and v1.00.
-% Keep before the inherited chapters.
 \clearpage
-\section{The v1.20 tree}\label{sec:v110-user}
+\section{Solution routes and acceptance}\label{sec:v110-user}
 
-This manual describes the physical options and output schemas of the v1.20
-source tree. Shared descriptions also apply to the v1.00 and v1.10 branches
-where stated. Planet-specific timings, residuals and convergence examples
-retained from v1.00 are historical v1.00 measurements, not v1.20 results.
-The regional test, the stationary lower-boundary closure and the items P1--P9
-(\S\ref{sec:v110-changes}) are shared with v1.10;
-\S\ref{sec:v120-algorithms} lists what the v1.20 tree computes differently
-from v1.10. A stable marching profile and a stationary certificate answer
-different questions.
+This manual describes the physical options and output schemas of v1.20.
+Planet-specific timings, residuals, and convergence examples drawn
+from the v1.00 chapters are measurements with v1.00. The stated
+configurations identify the scope of those comparisons.
 
 \subsection{Marching acceptance and stationary convergence}
 
@@ -42,9 +35,9 @@ using global physical time steps, with Newton solving disabled. A local-time
 step, molecular chemistry, stationary restart, or post-processing-only run with
 this option stops at startup. The absence of the key leaves the regional
 monitor disabled.
-The reconstruction must be fixed from the first step: a PLM stage, a
-PLM--WENO3 ramp, or an update map is refused. If secondary ionization is
-enabled, it must also be active from the first step; the default immediate
+The reconstruction must be fixed from the first step. The monitor refuses
+a PLM--WENO3 transition or an update map. If secondary ionization is
+enabled, it must also be active from the first step. The default immediate
 secondary-ionization setting meets this condition.
 The Huang and Salz inputs under
 \texttt{examples/regional\_convergence/} are complete inputs
@@ -143,8 +136,8 @@ python3 /path/to/EXHALE/EXHALE_plots.py --regional --save output/regional
 The first invocation refreshes the display every 60 seconds. The second
 writes PDF figures. The regional view shows physical profiles and progress
 separately for the lower, transition, and upper regions. The plotter reads
-existing output; it does not advance a calculation. The old profile view is
-available with \texttt{--profiles}.
+existing output; it does not advance a calculation. For radial profiles
+use \texttt{--profiles}.
 
 \subsection{Stationary lower-boundary closure and current scope}
 
@@ -153,20 +146,14 @@ thermodynamics at a fixed column. Certification of the stored state also
 checks the boundary result; an unclosed boundary cannot establish a certified
 stationary state. The relevant modules are
 \texttt{src/modules/states/stationary\_boundary\_chemistry.f90} and
-\texttt{reservoir\_composition.f90}. This implementation does not by itself
-establish stationary convergence for the historical Yan, Huang, or Salz
-states. No such claim follows from the new regional test.
+\texttt{reservoir\_composition.f90}. Stationary convergence requires the
+configured residual and certification tests. Regional stabilization alone
+does not establish it.
 
-The older \texttt{Max steps} input and \path{EXHALE_MAXSTEPS}
+The \texttt{Max steps} input and \path{EXHALE_MAXSTEPS}
 environment control set separate caps. Similarly,
 \path{EXHALE_MARCH_FLUX_TH} changes the marching stop, while
 \texttt{Flux spread tol} belongs to stationary acceptance. These values must
 not be substituted for one another. \path{EXHALE_MONITOR_STEPS} must be a
-positive integer in the current source. The inherited v1.00 descriptions of
-experimental environment settings do not establish that they are documented
-user inputs of this tree.
-
-The regression harness (\path{backup/regression/}) is not part of the
-GitHub repository; in a checkout without it, \texttt{make check} reports
-the missing harness and exits nonzero.
-
+positive integer. Without the optional regression harness,
+\texttt{make check} reports the missing harness and exits nonzero.

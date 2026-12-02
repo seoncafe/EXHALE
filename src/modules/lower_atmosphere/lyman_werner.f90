@@ -28,10 +28,10 @@
       ! 700-3200 K, where the vibrationally excited levels are populated and
       ! pump in lines that lie longward of 1110 A; at saturation those lines
       ! carry about a third of the dissociations the table rates
-      ! (md/p38_line_overlap_shielding.md sec. 4.4).  The band ran to
-      ! 1110 A until 2026-09-06 while the table's line list ran past it, and
-      ! the table then rated 45 per cent more line absorptions than the beam
-      ! lost (sec. 3a).  One band, one line list, one normalization.
+      ! (md/p38_line_overlap_shielding.md sec. 4.4).  A band ending at
+      ! 1110 A while the table's line list runs past it would make the
+      ! table rate 45 per cent more line absorptions than the beam
+      ! loses (sec. 3a).  One band, one line list, one normalization.
       !
       ! DB96 characterize a radiation field by the photon flux in that band
       ! (their eq. [21], F = c n_phot for a beam) and tabulate F and the
