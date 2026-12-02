@@ -256,9 +256,10 @@ CONFIG_DEFAULTS = {
     # exactly as it was.
     'input_keys': [],
     'input_drop': None,
-    # The energy coupling (module docstring); off leaves every command line
-    # and record as it was.
-    'energy_coupling': False,
+    # The energy coupling (module docstring) has no fixed default here: a
+    # config that omits energy_coupling takes the value of
+    # wind_attenuated_starlight (resolve_coupling), so it is on by default.
+    # Off leaves every command line and record as it was.
     'energy_coupling_omega': 0.5,
     # 6 K: the numerical EW target 0.0058 percent-angstrom over the measured
     # 1.0e-3 percent-angstrom per kelvin (update log stage 3, section 75).

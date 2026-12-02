@@ -40,7 +40,10 @@ neutral-chemical response, and the optically thin H3+ infrared loss
 (`src/utils/lower_column/`), and the closure also requires the spectrum the
 new wind transmits to agree with the one the column was solved under. The
 closure's energy coupling defaults to the same value and is therefore on as
-well. Section 1 of the user manual lists what
+well. The inputs include the v1.20 key
+`Composition extrapolation: none|secant|anderson <m>`
+(m = 1, 2 or 3; default `none`) for the stationary molecular carrier
+alternation. Section 1 of the user manual lists what
 this branch shares with v1.10 beyond v1.00 (items P1-P9) and the spectral
 and chemistry algorithms of v1.20; its section 4.8 and section 6.7 of
 `docs/EXHALE_physics_and_algorithms.pdf` describe the closure with the
@@ -181,6 +184,7 @@ The full tree, with the third-party codes fetched on demand:
 | Question | Document |
 |---|---|
 | How do I do X (exact lines, commands, expected output)? | [`README_HOWTO.md`](README_HOWTO.md) |
+| How do the EXHALE versions differ? | [`README_versions.md`](README_versions.md) |
 | What does each input key, output column and option mean? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) (section 1: solution routes and the changes against v1.00 and v1.10; section 4.8: the lower atmosphere as a profile) |
 | Which equations and algorithms does the code apply? | [`docs/EXHALE_physics_and_algorithms.pdf`](docs/EXHALE_physics_and_algorithms.pdf), sources in `docs/physics_overview/` |
 | What do the numbered example configurations add? | [`examples/README.md` (v1.00)](https://github.com/seoncafe/EXHALE/blob/v1.00/examples/README.md) |
@@ -265,4 +269,4 @@ and [`docs/stationary_vs_marching_lhs1140b.pdf`](docs/stationary_vs_marching_lhs
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 18:45 KST
+Last updated: 2026-12-02 20:13 KST

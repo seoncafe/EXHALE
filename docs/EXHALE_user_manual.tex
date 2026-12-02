@@ -52,7 +52,7 @@ input parameter (with a brief physical meaning), every output file (column by
 column, with units), the analysis tools, and a set of worked examples. The
 equations and algorithms as the code applies them are in
 \texttt{EXHALE\_physics\_and\_algorithms.pdf}.
-this document is the practical user guide.
+This document is the practical user guide.
 \end{quote}
 
 \tableofcontents
@@ -4534,6 +4534,64 @@ restored by a restart; to continue at the values of the
 \texttt{\# pass\_snapshot} line, pass them as
 \texttt{EXHALE\_CARRIER\_TRUST=<b>} and \texttt{EXHALE\_DIFF\_OMEGA=<w>}
 (Table~\ref{tab:env}).
+
+\subsection{\texttt{wind\_face\_optical\_depth.txt}: the wind above the base face}
+\label{sec:windfaceoutput}
+\emph{What}: the radial continuum optical depth of the wind from the outer
+face $r_{\rm edg}(N)$ down to the base face $r_{\rm edg}(0)$,
+$\tau(\lambda)=\sum_s N_s\sigma_s(E)+N_e\sigma_{\rm T}$ at $E=hc/\lambda$,
+with $N_s=\sum_{j=1}^{N}n_s(j)\,\Delta r_j\,R_0\,f_{\rm opa}(j)$ the wind's own
+column rule (cell-centered density times the full cell width, $f_{\rm opa}$
+the opacity-model factor of the wind's columns, 1 unless \texttt{Opacity
+model} is \texttt{P}; electrons without it). The absorbers and cross sections
+are the wind's: H\,\textsc{i}, the He\,\textsc{i} ground singlet, He\,\textsc{ii}
+and He\,$2\,^3$S with the run's opacity model, the H$_2$ photoabsorption
+continuum (zero longward of 80.4\,nm), every photoionized metal stage the run
+carries, and Thomson scattering on free electrons. The bins carry no line: the
+H\,\textsc{i} Lyman series, the He\,\textsc{i} resonance lines and the
+H$_2$ Lyman--Werner lines are absent from them, and so are H$_2^+$, H$_3^+$,
+HeH$^+$, OH, H$_2$O and CO. \emph{When}: with every equilibrium
+\texttt{Hydro\_ioniz.txt}\,/\,\texttt{Ion\_species.txt} pair the run writes,
+not with the \texttt{\_adv} pair nor with a molecular seed's \texttt{\_IC}
+pair (\path{src/modules/files_IO/wind_face_optical_depth.f90}, called from
+\path{write_output.f90}). The lower-atmosphere closure with the
+wind-attenuated starlight reads it (\S\ref{sec:lowerprofile}).
+
+\emph{Format}: the first line is \texttt{\# EXHALE wind\_face\_optical\_depth 1};
+the header then states the producing build, the pair (\texttt{state\_pair})
+and its rolling checksums as written (\texttt{state\_pair\_checksum}, the
+\texttt{PAIR\_CHECKSUM} rule of \texttt{conserved\_state.txt}),
+\texttt{face\_radius\_cm}, \texttt{grid\_cells}, \texttt{path radial},
+the column rule, \texttt{dayside\_dilution}, the
+\texttt{lower\_profile\_solution\_id} the wind consumed (or \texttt{none}),
+\texttt{opacity\_model}, the bins and the absorbers not included, and the
+total column of every absorber as
+\texttt{\# column\_<absorber>\_cm2} (\texttt{HI}, \texttt{HeI\_singlet},
+\texttt{HeII}, \texttt{HeTR}, \texttt{H2}, \texttt{e} and each photoionized
+metal stage). In a molecular run the H$_2$ column follows for the
+Lyman--Werner lines as temperature layers, one
+\texttt{\# lyman\_werner\_lines H2 N\_H2\_cm2 <N> T\_H2\_K <T>} line for each:
+the cells grouped by $\lfloor\ln T/\ln 1.5\rfloor$, with the column-weighted
+temperature of each group. The data are 1193 rows, 1192 bins of 0.1\,nm from
+0.85 to 120.05\,nm (centers 0.9, 1.0, \dots, 120.0\,nm) and the last bin
+[120.05, 120.10]\,nm, with $\tau$ at the bin center, not a bin mean. 10
+columns: \texttt{1--2}~$\lambda_{\rm lo}$, $\lambda_{\rm hi}$ [nm],
+\texttt{3}~$\tau_{\rm total}$, and its parts \texttt{4}~H\,\textsc{i},
+\texttt{5}~He\,\textsc{i} singlet, \texttt{6}~He\,\textsc{ii},
+\texttt{7}~He\,$2\,^3$S, \texttt{8}~H$_2$, \texttt{9}~the metals summed,
+\texttt{10}~electrons.
+
+\emph{Validity}: the rows are written to \texttt{wind\_face\_optical\_depth.txt.part}
+and renamed when complete, after any face file of an earlier state has been
+removed. When that removal, a value (a non-finite or negative optical depth,
+a non-positive face radius, an invalid H$_2$ density, temperature or layer),
+the checksum read of the pair, or any write fails, no file is published, the
+run log states \texttt{NO VALID FACE FILE FOR THIS STATE} with the reason,
+and the run continues; a published face is announced in the run log by
+\texttt{(wind\_face\_optical\_depth) wrote}. A consumer recomputes the
+checksums of the pair it uses and refuses a face that is absent, has a
+partial file beside it, or names another pair
+(\path{src/utils/wind_face_state.py}).
 
 \subsection{\texttt{Cooling\_breakdown.txt}}
 Radiative cooling by channel [erg\,cm$^{-3}$\,s$^{-1}$] vs.\ radius. Columns:
