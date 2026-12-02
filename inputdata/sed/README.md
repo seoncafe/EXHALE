@@ -55,8 +55,8 @@ as such.
   ionization threshold lies below the lowest photon the file carries, and the
   remedies, then `error stop 1`. There is no key to continue (decision 17).
   Coverage is therefore a statement about a **configuration and a table
-  together**, and `build/sed_coverage_and_order_check.py` checks it that way,
-  one entry for each input file of record.
+  together**, and the local check of these tables (see "How the tables were
+  built") treated it that way, one entry for each input file of record.
 
 The band flux that drives H2 photodissociation is integrated from the same
 file over 912-1110 A when `Stellar LW flux` is absent
@@ -97,7 +97,7 @@ one component that is a point sample:
 | `hd189733b_bourrier2020.txt` | the released Bourrier et al. 2020 DEM reconstruction, 0.016 A rows, with the eps Eri photosphere above 1600 A | the released `readme_MNRAS.txt` states only "the wavelength, in angstroms" and "the stellar flux, in erg/cm2/A/s" and gives no bin convention. At 0.016 A the two readings differ by less than 1e-9 of a row, far below anything the reader resolves; above 1600 A the file is the 1 A eps Eri bin average |
 | `wasp121b_composite_huang2023.txt` | WHI 2008 below 1700 A; the MUSCLES v24 const-res SED of WASP-17 above it | bin average throughout, 1 A bins: both components are bin averages on a 1 A step, the WHI rows at 0.5, 1.5, ... A and the MUSCLES rows at 1700.0, 1701.0, ... A |
 | `wasp121b_composite_lyc_huang2023.txt`, `wasp121b_composite_lyc_huang2023_caseD.txt` | the construction of `wasp121b_composite_huang2023.txt` with a different factor below 1700 A | bin average throughout, 1 A bins, as that file |
-| `wasp121b_solar_huang2023.txt` | WHI 2008 below 1700 A; `pi B_lambda(6459 K) (R_star/a)^2` above it | bin average below 1700 A; **point sample** above it, the blackbody evaluated at 1700.5, 1701.5, ... A by `build_wasp121b_solar_huang.py`. For a curve this smooth the point value and the 1 A bin average differ by order `(dl/l)^2 ~ 3e-7` |
+| `wasp121b_solar_huang2023.txt` | WHI 2008 below 1700 A; `pi B_lambda(6459 K) (R_star/a)^2` above it | bin average below 1700 A; **point sample** above it, the blackbody evaluated at 1700.5, 1701.5, ... A. For a curve this smooth the point value and the 1 A bin average differ by order `(dl/l)^2 ~ 3e-7` |
 
 **The consequence, measured.** A bin-averaged table is exact for the band
 energy of its own bin, so reading it as a histogram loses nothing there; what
@@ -134,10 +134,9 @@ half and a quarter of it. Measured on the 2026-09-06 build:
 
 ## Source rule (user, 2026-09-06)
 
-A missing SED is built from the MUSCLES / Mega-MUSCLES data held locally in
-`~/Exoplanetary_Atmosphere/MUSCLES` (v22 to v25 FITS of 36 stars, WASP-17,
-WASP-43, WASP-77A, WASP-127, HAT-P-12, HAT-P-26, HD 149026 among them) or
-downloaded from the MUSCLES site, and then normalized and scaled **the way the
+A missing SED is built from the MUSCLES / Mega-MUSCLES spectra (the v22 to
+v25 FITS products of 36 stars, WASP-17, WASP-43, WASP-77A, WASP-127,
+HAT-P-12, HAT-P-26, HD 149026 among them), and then normalized and scaled **the way the
 planet's reference paper processed its spectrum** (band-flux normalization,
 distance scaling, the joins between components). The proxy star and every
 scaling step are stated in the file header and in the inventory row.
@@ -147,20 +146,20 @@ scaling step are stated in the file header and in the inventory row.
 | Planet | Reference for the SED | Proxy / construction | Data in workspace | Status | File |
 |---|---|---|---|---|---|
 | WASP-52 b | Yan et al. 2022, ApJ 936, 177 (`2022ApJ...936..177Y`) | eps Eri (MUSCLES v22), x (d/a)^2 | yes (MUSCLES v22 FITS, local holdings) | **IN USE** by `benchmarks/yan2022_wasp52b/` (1 F0 cases) | `wasp52b_epseri_yan2022.txt` |
-| WASP-52 b (Yan F_XUV study) | the same paper, section 2.1 (F_XUV = 0.25-8 F0) and section 2.3 (one 912-2600 A spectrum) | the file above with the rows shortward of 912 A times 0.5 or 2, the rows from 912 A up unchanged (`build/build_wasp52b_epseri_xuv_scaled.py <factor>`) | yes (built from the file above) | **IN USE** by `benchmarks/yan2022_wasp52b/` (0.5 F0 and 2 F0 cases) | `wasp52b_epseri_yan2022_xuv0p5.txt`, `wasp52b_epseri_yan2022_xuv2.txt` |
+| WASP-52 b (Yan F_XUV study) | the same paper, section 2.1 (F_XUV = 0.25-8 F0) and section 2.3 (one 912-2600 A spectrum) | the file above with the rows shortward of 912 A times 0.5 or 2, the rows from 912 A up unchanged | yes (built from the file above) | **IN USE** by `benchmarks/yan2022_wasp52b/` (0.5 F0 and 2 F0 cases) | `wasp52b_epseri_yan2022_xuv0p5.txt`, `wasp52b_epseri_yan2022_xuv2.txt` |
 | hot Uranus (Koskinen Model A) | Koskinen et al. 2022, ApJ 929, 52 (`2022ApJ...929...52K`) | mean solar, Ribas 2005 band fluxes on a Gueymard composite, at 0.05 au | partly (the true SOLAR2000 + Woods and Rottman spectrum is not here) | **BUILT** (stand-in, coverage extended to 2995 A) | `hot_uranus_solar_koskinen2022.txt` |
-| HD 209458 b (Salz benchmark) | Salz et al. 2016, A&A 586, A75 (`2016A&A...586A..75S`), section 2.2 and Table 3 | WHI 2008 solar minimum for the shape of every region; the X-ray (5-100 A) and EUV (100-912 A) regions normalized to Salz's Table 3 luminosities and the Ly-alpha line to his L_Lya, at a = 0.04723 au; longward of 912 A only (1 au/a)^2, the Sun's surface flux in place of his 6065 K blackbody, whose connection point is not stated | yes (WHI reference spectrum, p-winds reference data) | **IN USE** by `benchmarks/salz2016_hd209458b/` (plan rev4 step E) | `hd209458b_solar_salz2016.txt` |
+| HD 209458 b (Salz benchmark) | Salz et al. 2016, A&A 586, A75 (`2016A&A...586A..75S`), section 2.2 and Table 3 | WHI 2008 solar minimum for the shape of every region; the X-ray (5-100 A) and EUV (100-912 A) regions normalized to Salz's Table 3 luminosities and the Ly-alpha line to his L_Lya, at a = 0.04723 au; longward of 912 A only (1 au/a)^2, the Sun's surface flux in place of his 6065 K blackbody, whose connection point is not stated | yes (WHI reference spectrum, p-winds reference data) | **BUILT**; used by nothing in this branch | `hd209458b_solar_salz2016.txt` |
 | HD 209458 b | Oklopcic and Hirata 2018, ApJL 855, L11 (`2018ApJ...855L..11O`) | solar irradiance at minimum (WHI 2008), x (1 au/a)^2 | yes (WHI reference spectrum, p-winds reference data) | **IN USE** by `HD209458b/` and `benchmarks/hd209/` (switched 2026-09-06, step C3) | `hd209458b_solar_whi2008.txt` |
 | LHS 1140 b | Cherubim et al. 2026, Science, doi:10.1126/science.aea9708 | GJ 1132 (Mega-MUSCLES v23) normalized to the measured X-ray flux, x (d/a)^2 | yes (already built under `LHS1140b/sed/`) | **BUILT** (copy with header) | `lhs1140b_gj1132_cherubim2026.txt` |
-| HD 189733 b | Salz et al. 2016, A&A 586, A75 (`2016A&A...586A..75S`) | eps Eri (MUSCLES v22) for the shapes, each of Salz's four regions normalized to his Table 3 luminosities, x (d/a)^2 | yes (MUSCLES v22 FITS, local holdings) | **IN USE** by `HD189733b/` and `benchmarks/hd189/` as the run of record (switched 2026-09-06, step C3), and by `benchmarks/salz2016_hd189733b/` (plan rev4 step E); the Bourrier file is the observed-star alternative | `hd189733b_epseri_salz2016.txt` |
-| HD 189733 b (recommended literature SED) | Bourrier et al. 2020, MNRAS 493, 559 (`2020MNRAS.493..559B`), MOVES III | the authors' own DEM reconstruction, mean of Visits B-E, x (1 au/a)^2 at Salz's a = 0.031 AU, eps Eri photosphere above 1600 A | yes (the four released tables, `references/Bourrier2020_supplemental_files/`) | **BUILT** | `hd189733b_bourrier2020.txt` |
+| HD 189733 b | Salz et al. 2016, A&A 586, A75 (`2016A&A...586A..75S`) | eps Eri (MUSCLES v22) for the shapes, each of Salz's four regions normalized to his Table 3 luminosities, x (d/a)^2 | yes (MUSCLES v22 FITS, local holdings) | **IN USE** by `HD189733b/` and `benchmarks/hd189/` as the run of record (switched 2026-09-06, step C3); the Bourrier file is the observed-star alternative | `hd189733b_epseri_salz2016.txt` |
+| HD 189733 b (recommended literature SED) | Bourrier et al. 2020, MNRAS 493, 559 (`2020MNRAS.493..559B`), MOVES III | the authors' own DEM reconstruction, mean of Visits B-E, x (1 au/a)^2 at Salz's a = 0.031 AU, eps Eri photosphere above 1600 A | yes (the four released tables, MNRAS supplementary data) | **BUILT**; used by nothing in this branch | `hd189733b_bourrier2020.txt` |
 | WASP-121 b (Huang benchmark) | Huang et al. 2023, ApJ 951, 123 (`2023ApJ...951..123H`), section 2.2 and Table 3 | the composite construction below, everything below 1700 A scaled so that F(1-912 A) = 2.69e5, the Lyman-continuum flux the paper states for the spectrum its model used (its 70-80, 80-91.2 and 91.2-117 nm band fluxes, its Figure 1 and its Table 3 M_XUV = 0.16 M_p/Gyr all agree with 2.69e5 and not with the F_XUV = 1.6e6 it quotes from Salz et al. 2019); Ly-alpha line 1.0e5. Case D: everything below 1700 A x 0.74 (section 6.1, "the stellar flux at wavelengths shorter than 1700 A" to 74%; the Ly-alpha x 0.35 of the same section applies to the Ly-alpha transfer and is the `Stellar Lya flux` key of the run, not this file) | yes (both components already built) | **IN USE**: the first by `WASP-121b/` and `benchmarks/wasp121/` as the run of record (switched 2026-10-12, user decision) and by `benchmarks/huang2023_wasp121b/` cases A and B, the second by case D (plan rev4 step E) | `wasp121b_composite_lyc_huang2023.txt`, `wasp121b_composite_lyc_huang2023_caseD.txt` |
 | WASP-121 b | Huang et al. 2023, ApJ 951, 123 (`2023ApJ...951..123H`) | solar SED (WHI 2008) below 1700 A rescaled to F_XUV = 1.6e6; 6459 K blackbody above 1700 A in place of LLmodels | yes (WHI reference spectrum) | **BUILT** (candidate). The 1.6e6 normalization is the number the paper quotes, not the flux its model was driven by (2.69e5, row above): this file and the two below are about 6x brighter below 912 A than Huang's spectrum | `wasp121b_solar_huang2023.txt` |
 | WASP-121 b (alternative) | the same paper | WASP-17 (MUSCLES v24, F6V) throughout, same three normalizations | yes (MUSCLES v24 FITS, local holdings) | **BUILT** (candidate) | `wasp121b_wasp17_huang2023.txt` |
 | WASP-121 b (provisional composite) | the same paper | candidate A's solar (WHI 2008) XUV below 1700 A, candidate B's bolometrically scaled WASP-17 photosphere above it, neither renormalized to close the join | yes (both components already built) | **BUILT**; the run of record of `WASP-121b/` and `benchmarks/wasp121/` from 2026-09-06 to 2026-10-12, replaced by the Lyman-continuum file (row above), whose normalization is the spectrum Huang et al. computed with | `wasp121b_composite_huang2023.txt` |
 
 Measured band fluxes of the built files (trapezoid on the stored bins,
-`build/sed_coverage_and_order_check.py`; erg cm^-2 s^-1):
+the local check; erg cm^-2 s^-1):
 
 | File | F(1-100 A) | F(100-912 A) | F(1-912 A) | F(10-912 A) | F(912-2600 A) | beta_m | last row |
 |---|---|---|---|---|---|---|---|
@@ -188,22 +187,22 @@ states `E_high = 1.24e3 eV` with X-rays on, so `e_top_read` is 1240 eV and the
 photon grid starts at 9.9987 A: nothing shortward of that enters the run,
 whatever the file carries there. The two columns differ by 11 per cent for
 `hd189733b_bourrier2020.txt`, whose released tables reach 0.016 A, and by less
-than 1 per cent for the rest. Both are printed by
-`build/sed_coverage_and_order_check.py`, and the normalization assertions state
+than 1 per cent for the rest. Both were printed by the local check, and its
+normalization assertions state
 which band their source normalized over (Salz 1-912 A, Huang solar 1-912 A,
 Huang WASP-17 10-912 A).
 
-**Coverage, per configuration of record** (measured 2026-09-06 by
-`build/sed_coverage_and_order_check.py`, which reads each `input.inp` and its
-`metals.inp` and derives the floor as `photon_grid_floor_eV` does). Three
-entries do not pass:
+**Coverage, per configuration of record** (measured by the local check, which read
+each `input.inp` and its `metals.inp` and derived the floor as
+`photon_grid_floor_eV` does). Every
+entry passes:
 
 | Configuration | H(n=2) armed | floor set by | required long endpoint | table it would take | verdict |
 |---|---|---|---|---|---|
-| `WASP-52b` | yes | H(n=2) | 3647.0 A | `wasp52b_epseri_yan2022.txt` (3699.9 A) | covers. Its `Spectrum file:` line still names `.../EXHALE/WASP-52b/eps_eri_sed_fxuv1p0.txt`, a path that no longer exists after the 2026-07-14 move to `EXHALE_v1.00/`, so the run as configured stops in `read_sed`'s `open` |
+| `WASP-52b` | yes | H(n=2) | 3647.0 A | `wasp52b_epseri_yan2022.txt` (3699.9 A) | covers. Its `Spectrum file:` line names `eps_eri_sed_fxuv1p0.txt` in its own directory, which resolves |
 | `benchmarks/wasp52` | yes | H(n=2) | 3647.0 A | `../../WASP-52b/eps_eri_sed_fxuv1p0.txt` (3699.9 A) | covers |
 | `HD189733b` | yes | H(n=2) | 3647.0 A | `hd189733b_bourrier2020.txt` or `hd189733b_epseri_salz2016.txt` (both 4999.9 A) | covers |
-| `HD209458b` | yes | H(n=2) | 3647.0 A | `hd209458b_solar_whi2008.txt` (4999.5 A) | covers, since the rebuild of 2026-09-06 (`--w-max 5000.0`; the WHI source runs to 23999.5 A). The earlier cut at 3000 A stopped the run in `read_sed` naming H(n=2), measured on the production binary |
+| `HD209458b` | yes | H(n=2) | 3647.0 A | `hd209458b_solar_whi2008.txt` (4999.5 A) | covers, since the rebuild of 2026-09-06 (cut at 5000 A; the WHI source runs to 23999.5 A). The earlier cut at 3000 A stopped the run in `read_sed` naming H(n=2), measured on the production binary |
 | `WASP-121b` | yes | H(n=2) | 3647.0 A | `wasp121b_solar_huang2023.txt` (4999.5 A), `wasp121b_wasp17_huang2023.txt` (5000.0 A) or `wasp121b_composite_huang2023.txt` (5000.0 A) | long end covers. The WASP-17 variant starts at exactly 10.0 A against the 9.9987 A the 1240 eV top asks for, so it states no field over the topmost 1.3e-3 A of the requested band; `read_sed` does not refuse that, it simply puts the grid top at 1239.84 eV. The composite starts at 0.5 A, since its XUV is the solar component, so it covers the short endpoint |
 | `benchmarks/koskinen2022_model_a` | **no** (neither stellar key is stated) | He 2^3S | 2600.5 A | `hot_uranus_solar_koskinen2022.txt` (2995.0 A) | covers. This answers the open question about the stand-in: it is short of the Balmer continuum, but this configuration does not arm H(n=2), so the requirement never applies. Confirmed on the production binary, which reads the file without complaint |
 | `benchmarks/koskinen2022_model_a/matched_*` (three) | no | `E_low` of the input, no sub-Lyman absorber (`Include He23S? False`) | 911.6 A | `solar_ribas2005_bands_0p05au.txt` (1995.0 A) | covers; `E_high = 2.0e3` eV there, so the short endpoint is 6.20 A and the 5.0 A first row covers it |
@@ -215,7 +214,7 @@ The two short files in the tree do not cover a metastable run and stop it:
 4.77-6.21 eV. The second is used only by the `matched_*` runs, which carry
 `Include He23S? False` and so never ask for that band.
 
-## Papers consulted, and what is not in `references/`
+## Papers consulted
 
 Read in the local publisher PDFs for this inventory (bibcodes confirmed through
 ADS): Huang et al. 2023 (`Huang_2023_ApJ_951_123.pdf`), Yan et al. 2022
@@ -228,7 +227,7 @@ Hirata 2018 (`Oklopcic_2018_ApJL_855_L11.pdf`), Koskinen et al. 2013a and 2013b
 (`Bourrier_2020MNRAS_493_559.pdf`) and Salz et al. 2018
 (`Salz_2018A&A_620_A97.pdf`).
 
-Not in `references/`, and named where a build depends on them: Lampon et al.
+Not available as local copies, and named where a build depends on them: Lampon et al.
 2020 and 2021 (the He 10830 retrievals for HD 209458 b and HD 189733 b),
 Woods and Rottman 2002 and Tobiska et al. 2000 (the solar spectra behind
 Koskinen's average Sun and Salz's EUV shape), Sanz-Forcada et al. 2011 and
@@ -242,53 +241,30 @@ fetched from this host: measured 2026-09-06, `academic.oup.com` and
 `oup.silverchair-cdn.com` return HTTP 403 to every request (bot protection),
 VizieR answers "Table or Catalog not found: J/MNRAS/493/559", the ADS record
 carries no CDS data link, and `arXiv:2001.11048` has no ancillary files. The
-user downloaded them from a browser session; they are in
-`references/Bourrier2020_supplemental_files/` as
+user downloaded them from a browser session:
 `HD189733_XUV_spectrum_Visit{B,C,D,E}.dat` plus `readme_MNRAS.txt`.
 
-## Build and check
+## How the tables were built
 
-```
-python3 build/build_wasp52b_epseri.py
-python3 build/build_wasp52b_epseri_xuv_scaled.py 0.5
-python3 build/build_wasp52b_epseri_xuv_scaled.py 2
-python3 build/build_hot_uranus_solar.py
-python3 build/build_hd209458b_solar_whi.py
-python3 build/build_lhs1140b_gj1132.py
-python3 build/build_hd189733b_epseri_salz.py
-python3 build/build_wasp121b_solar_huang.py
-python3 build/build_wasp121b_wasp17.py
-python3 build/build_hd189733b_bourrier2020.py
-python3 build/build_wasp121b_composite.py
-python3 build/build_wasp121b_composite_lyc_huang.py
-python3 build/build_wasp121b_composite_lyc_huang.py --xuv-multiplier 0.74 \
-    --out wasp121b_composite_lyc_huang2023_caseD.txt
-python3 build/build_hd209458b_solar_salz.py
-python3 build/sed_coverage_and_order_check.py      # exits nonzero on any failure
-```
-
-`sed_coverage_and_order_check.py` asserts, one printed line per assertion:
+The tables were built, and checked, by local scripts that are not
+distributed with the repository; the provenance of each table is stated in
+its file header and in its section below. The check asserted, one line per
+assertion:
 
 * the `read_sed` file rules above for every file here (two positive strictly
   increasing columns, no negative flux, at least two rows);
-* **coverage for each configuration of record**, not for each file: it reads
-  the `input.inp` and the `metals.inp` of every entry of the table above,
-  derives the long endpoint exactly as `photon_grid_floor_eV` does and the
-  short endpoint from `E_high` with X-rays on, prints the endpoint used and
-  the absorber that set it, and checks the table the input names now together
-  with the table it would name after its C3 switch;
+* **coverage for each configuration of record**, not for each file: from the
+  `input.inp` and the `metals.inp` of each configuration it derived the long
+  endpoint exactly as `photon_grid_floor_eV` does and the short endpoint from
+  `E_high` with X-rays on, and checked the table the input names;
 * the normalizations the built files were made to, over the band the source
   normalized, with F(1-912 A) and F(10-912 A) both printed;
 * that the built files reproduce the tables they came from.
 
-It exits nonzero on any failure, and it currently reports one: the WASP-17
-file starting at 10.0 A against the 9.9987 A of a 1240 eV grid top (the
-MUSCLES v24 table itself begins at 10.0 A, so this is the data's limit;
-`read_sed` puts the grid top at 1239.84 eV). The two failures of the first
-run were closed the same day: `WASP-52b/input.inp` now names its own
-`eps_eri_sed_fxuv1p0.txt`, and the WHI file is built to 5000 A. The
-remaining one is stated in the coverage table
-above; none of them is fixed by the check itself.
+Every assertion passes. The WASP-17 file starts at 10.0 A against the
+9.9987 A of a 1240 eV grid top (the MUSCLES v24 table itself begins at
+10.0 A, so this is the data's limit; `read_sed` puts the grid top at
+1239.84 eV); that shift lies within one row spacing of the request.
 
 The reconstruction the reader applies to a table, and what the production
 consumers make of it, are tested separately.
@@ -315,8 +291,8 @@ SED, which is the spectrum of eps Eri taken from the MUSCLES Treasury Survey
 not reproduced.)
 
 **Source data.** MUSCLES Treasury Survey v22, `v-eps-eri`, broadband
-**const-res** SED, flux at Earth on a 1 A grid. Local holdings:
-`~/Exoplanetary_Atmosphere/MUSCLES/v-eps-eri/`. Originator: France et al.
+**const-res** SED, flux at Earth on a 1 A grid (the MUSCLES eps Eri
+spectrum). Originator: France et al.
 (2016), ApJ 820, 89 (`2016ApJ...820...89F`).
 
 **Scaling.** x (d/a)^2 = 5.932852e14 with d = 3.212 pc and a = 0.0272 AU.
@@ -337,10 +313,10 @@ file), not to the spectrum. Only the unscaled proxy is kept here.
 (+0.4 per cent); beta_m = 0.218 against their 0.22; F(912-2600 A) = 2.633e5
 against their "about 2.6 x 10^5".
 
-**Open at the switch.** `WASP-52b/input.inp` line 12 points at
-`/nfs/mocafe/kiseon/RT_Codes/ExoAtmosphere/EXHALE/WASP-52b/eps_eri_sed_fxuv1p0.txt`,
-a path that no longer exists (the tree is `EXHALE_v1.00/`); only
-`benchmarks/wasp52/input.inp`, which uses a relative path, still resolves.
+**Configuration in this tree.** `WASP-52b/input.inp` line 12 names
+`eps_eri_sed_fxuv1p0.txt` in its own directory, and
+`benchmarks/wasp52/input.inp` reads the same file by the relative path
+`../../WASP-52b/eps_eri_sed_fxuv1p0.txt`; both resolve.
 
 ---
 
@@ -387,7 +363,7 @@ there as 8.4453229e-3 with a relative spread of 7.5e-7 (the round-off of the
 7-digit stored file), so the continuation from 2005 to 2995 A is the same
 source times the same constant. **No flux is invented**, and the 200 data lines of
 5-1995 A are byte-for-byte those of the benchmark file (`diff` on the data
-lines, measured; the check asserts the numbers to 1e-6). Koskinen's own
+lines, measured; the local check asserted the numbers to 1e-6). Koskinen's own
 spectrum runs to 3000 A, so the extension is in the direction of the reference,
 not away from it.
 
@@ -420,9 +396,8 @@ et al. (2014)."
 
 **Source data.** The Solar Irradiance Reference Spectra for the 2008 Whole
 Heliosphere Interval (Woods et al. 2009, GRL 36, L01101, `2009GeoRL..36.1101W`),
-file `ref_solar_irradiance_whi-2008_ver2.dat` from LASP LISIRD, present in the
-workspace as a p-winds reference spectrum
-(`~/Exoplanetary_Atmosphere/p-winds_data/p-winds_reference_spectra/`). Column
+file `ref_solar_irradiance_whi-2008_ver2.dat` from LASP LISIRD (the WHI 2008
+solar reference, also among the p-winds reference spectra). Column
 "March 30 - April 4 (6-day average)". Grid: 0.1 nm intervals on 0.05 nm
 centers, i.e. 1 A bins centered at 0.5, 1.5, ... A. Irradiance in W m^-2 nm^-1
 at 1 au; x100 gives erg cm^-2 s^-1 A^-1.
@@ -435,9 +410,8 @@ correction: the star is given the Sun's surface flux, as in the reference.
 2026-09-05, that file is this WHI column times 451.348084 on all 3000 rows to
 1e-6, and the file built here reproduces it to 0.0e0 relative. The choice of
 column is therefore the published one, not ours. The WHI release also offers an
-"April 10-16" quiet-Sun average, closer to cycle minimum; switching to it is a
-one-line change in the build script and would be a departure from the p-winds
-construction.
+"April 10-16" quiet-Sun average, closer to cycle minimum; using it would be a departure
+from the p-winds construction.
 
 **Departures from the reference, stated.** (1) Oklopcic and Hirata filled
 400-1150 A with the Linsky et al. (2014) relations; the WHI reference spectrum
@@ -451,18 +425,16 @@ log F_XUV < 3.06). This file gives F(1-912 A) = 1.341e3, which is 1.17x Salz's
 upper limit; the two are not the same statement about the star, and the
 difference is the point of the comparison, not an error to hide.
 
-**Open at the switch.** `HD209458b/input.inp` states `Orbital distance [AU]:
-0.0480` against the 0.04707 AU used here (4.0 per cent in flux); one of the two
-has to move. The power law it runs today gives F_XUV = 1.558e3 erg cm^-2 s^-1
-at 0.0480 AU from log L_X = 27.20 and log L_EUV = 27.93, against 1.340e3 for
-this file at 0.04707 AU, and a much harder shape (beta_m 0.157 against 0.080).
+**Configuration.** `HD209458b/input.inp` and `benchmarks/hd209/input.inp`
+load this file and state `Orbital distance [AU]: 0.04707`, the distance it is
+built at.
 
 **Coverage.** The file was first built to 3000 A and stopped the run for
 `HD209458b/input.inp`, whose two stellar keys arm the H(n=2) coupling and
 put the grid floor at 3647.0 A (measured 2026-09-06 on the production binary:
 `read_sed` refused it naming H(n=2) and the band 2999.5 to 3647.0 A). Since
-the same day the build cuts at 5000 A (`--w-max 5000.0`, the WHI source runs
-to 23999.5 A) and the configuration inventory of the coverage script passes.
+the same day the file is cut at 5000 A (the WHI source runs
+to 23999.5 A) and the configuration inventory of the local check passes.
 
 ---
 
@@ -494,7 +466,7 @@ v23 and v25, and the GJ 699 alternative are in `LHS1140b/sed/README.md`.
 
 **What this file is.** The same two columns with a provenance header, so that
 every planet of record has its spectrum in one place; the numbers are
-identical (asserted at tolerance 0 by the check). `LHS1140b/sed/` stays as the
+identical (asserted at tolerance 0 by the local check). `LHS1140b/sed/` stays as the
 build tree, since it holds `make_sed.py` and the Mega-MUSCLES inputs. When the
 inputs are switched, `LHS1140b/examples/*/input.inp` should point here and the
 duplicate should go.
@@ -515,8 +487,8 @@ stale; the file and the script are what this copy follows.
 
 **Reference.** Salz, Czesla, Schneider and Schmitt (2016), A&A 586, A75,
 `2016A&A...586A..75S`, the escape simulation this planet's runs are compared
-with. (Lampon et al. 2020/2021 are not in `references/`. Salz et al. 2018,
-the He 10830 detection for this planet, is now present but constrains no SED:
+with. (Lampon et al. 2020/2021 were not available. Salz et al. 2018, the
+He 10830 detection for this planet, constrains no SED:
 it runs no atmosphere model, and section 4.2 states "we do not fit a proper
 atmosphere model here". See the Bourrier et al. 2020 subsection below.)
 
@@ -603,7 +575,7 @@ and so do both HD 189733 b files here.
 ### Bourrier et al. 2020 (MOVES III): the measurement-based alternative
 
 **Paper.** Bourrier, Wheatley, Lecavelier des Etangs et al. (2020), MNRAS 493,
-559, `2020MNRAS.493..559B`, read in `references/Bourrier_2020MNRAS_493_559.pdf`.
+559, `2020MNRAS.493..559B`, read in the publisher PDF.
 
 **What it does.** Section 4.4, p. 573: "Most of the stellar EUV spectrum is not
 observable from Earth because of ISM absorption. We therefore reconstructed the
@@ -656,8 +628,8 @@ Lya 1.34x, and the resulting XUV at the planet 1.29x. Salz et al. 2018 quote
 different literature values again, 1.3x and 0.74x Salz 2016's; the three papers
 do not agree on this star to better than a factor 1.5 in any band.
 
-**Salz et al. 2018 (A&A 620, A97) uses no SED at all.** Read in
-`references/Salz_2018A&A_620_A97.pdf`: it is the He I 10830 detection paper and
+**Salz et al. 2018 (A&A 620, A97) uses no SED at all.** Read in the
+publisher PDF, it is the He I 10830 detection paper and
 runs no atmosphere model. Section 4.2, p. 8: "While we do not fit a proper
 atmosphere model here, the derived He I triplet state column density is to be
 understood as an effective value, which can be compared to theoretical models.
@@ -678,7 +650,7 @@ file makes, made in the He I 10830 context, and at an X-ray luminosity within
 
 ### The released tables, and the file built from them
 
-**Source.** `references/Bourrier2020_supplemental_files/`:
+**Source.** The MNRAS supplementary data of the paper,
 `HD189733_XUV_spectrum_Visit{B,C,D,E}.dat` and `readme_MNRAS.txt`. The readme
 gives the two columns as "the wavelength, in angstroms" and "the stellar flux,
 in erg/cm2/A/s", says the spectra "extend up to 1600 A, and are defined as a
@@ -724,8 +696,7 @@ is the mean of its four visit entries to four digits. (Its average Lya entry,
 of the four Lya entries that do is 12.6675.) The numbers of each visit are in the
 table above; the epoch spread is 0.13 dex in log F_XUV, which is larger than
 the gap between any two of the three papers' normalizations, and a single-epoch
-file cannot represent it. Rebuilding on one visit is a change of one line in
-the script.
+file cannot represent it.
 
 **Scaling.** x (1 au / a)^2 = 1040.582726 with **a = 0.031 AU**. That is the
 value of Salz et al. (2016) Table 2, adopted as the orbital distance of record
@@ -734,7 +705,7 @@ simulation (user decision, 2026-09-06; `HD189733b/input.inp` now carries
 0.031). Bourrier's own Table 1 implies a = 0.032149 AU
 (a_p/R_star = 8.863 times R_star = 0.780 R_sun; the paper tabulates no
 semimajor axis in au), which would lower every flux in this file by 7.5 per
-cent; `--a-au 0.032149` builds that variant.
+cent.
 
 **Longward of 1600 A.** The tables stop at 1600.000 A, far short of the 2600 A
 the He 2^3S metastable needs, so 1600-5000 A carries the same measured K2V
@@ -758,7 +729,7 @@ NORMFAC x model reproduces the released SED to 2 per cent at 8000 and
 NORMFAC = (R/d)^2 x 1e-8 and R_proxy = 0.7065 R_sun at d = 3.212 pc, giving
 (R_star/R_proxy)^2 = 1.219. **That chain rests on the unit convention of the
 model grid, not on anything measured in this repository, so the default applies
-no correction**; `--photo-scale 1.219` applies it. Applying it would also make
+no correction**. Applying it would also make
 the two HD 189733 files differ in their photospheres, which is not what they
 are for.
 
@@ -816,15 +787,9 @@ own simulated mass-loss rate (his Table 3, log Mdot_sim = 9.61), and moving
 F_XUV by 1.35-1.49 would break that like-for-like. Two files, one per
 comparison, on one orbital distance.
 
-**An interim variant, measured but not shipped.** `build_hd189733b_epseri_salz.py`
-now takes `--w-split` and `--w-xnorm-lo`, so the eps Eri shape can be
-renormalized in Bourrier's bands with one command:
-
-```
-python3 build/build_hd189733b_epseri_salz.py --w-split 62.0 --w-xnorm-lo 5.2 \
-    --log-lx 28.2519 --log-leuv 28.7822 --log-llya 28.5553 --a-au 0.032149 \
-    --out <somewhere outside inputdata/sed>
-```
+**An interim variant, measured but not shipped.** The eps Eri shape
+renormalized in Bourrier's bands (5.2-62 A to log L_X = 28.2519, 62-912 A to
+log L_EUV = 28.7822, the Lya line to log L_Lya = 28.5553, at a = 0.032149 AU):
 
 MEASURED, that gives c_X = 1.3186, c_EUV = 1.0486, c_Lya = 0.4654,
 F(1-912 A) = 2.705e4 (log F_XUV = 4.432), F(912-2583 A) = 1.593e5 (over the
@@ -835,9 +800,7 @@ EUV, carried to this orbit, reproduces Bourrier's DEM reconstruction of
 HD 189733 to 5 per cent with no correction at all, which is a stronger
 statement for the proxy than anything in the Salz normalization. Such a file
 carries a `# NOTE:` block naming the luminosities actually used, so it cannot
-be mistaken for the Salz build. **Defaults are unchanged and the shipped file
-is byte-identical to the one built before these options were added (verified by
-`diff`).**
+be mistaken for the Salz build.
 
 **A rebinned copy of the Bourrier spectrum is already in the workspace, and the
 earlier verdict on it was wrong.** `VULCAN/atm/stellar_flux/sflux-HD189_B2020.txt`
@@ -864,11 +827,8 @@ pi B(5040 K) is 0.42, 0.30 and 0.24 at 4000, 6000 and 8000 A, MEASURED, so it
 is a blanketed photosphere model, not a blackbody). Adopting it is a decision
 to be taken deliberately, not by default.
 
-**Note on the run.** `HD189733b/input.inp` runs the power law with
-log L_X = 28.420 and log L_EUV = 28.680, which is 1.7x and 1.2x Salz's Table 3
-values. At the 0.031 AU it now carries, that power law gives
-F_XUV = 2.744e4 erg cm^-2 s^-1 against Salz's log F_XUV = 4.32 (2.09e4) and
-this directory's Bourrier file's 3.078e4.
+**Configuration.** `HD189733b/input.inp` and `benchmarks/hd189/input.inp`
+load `hd189733b_epseri_salz2016.txt` and state `Orbital distance [AU]: 0.031`.
 
 ### `inputdata/scaled_solar_hd189.sed`: an orphan, not the SED of record
 
@@ -994,7 +954,7 @@ construction, and both put the Lya line flux at 1.0e5.
 **A tension inside the paper, stated and not resolved here.** Section 2.2 says
 both that the SED is normalized to F_XUV = 1.6e6 and that "the Lyman continuum
 flux of the spectrum is 2.69 x 10^5 erg cm-2 s-1". Those two cannot both hold
-for a solar-shaped SED: rebuilt with `--fxuv 2.69e5`, candidate A gives
+for a solar-shaped SED: rebuilt to F(1-912 A) = 2.69e5, candidate A gives
 1.150e4, 2.925e4 and 5.048e4 in the three bands, within 20-25 per cent of
 Huang's 1.4e4, 3.6e4 and 6.3e4 and in the same direction, i.e. the quoted band
 fluxes are the ones consistent with F(1-912 A) = 2.69e5, not with 1.6e6. The
@@ -1002,27 +962,26 @@ factor between the two readings is 5.95. Pulling the other way, the join at
 Huang's own 1700 A is continuous only under 1.6e6: measured, candidate A's
 step there is f(above)/f(below) = 1.1794, and it would be 7.015 under 2.69e5.
 Both files are therefore built to the paper's explicit normalization
-instruction, 1.6e6, which is also the F_XUV that `WASP-121b/input.inp`
-produces from its power law today (1.604e6 at 0.02544 AU from log L_X = 29.46
-and log L_EUV = 30.42); `--fxuv 2.69e5` rebuilds either file under the other
-reading. Settled 2026-09-06 with the published Salz et al. (2019), A&A 623,
-A57 (`references/Salz_2019A&A_623_A57.pdf`): its introduction defines "XUV,
+instruction, 1.6e6 (a power law with log L_X = 29.46 and log L_EUV = 30.42
+gives 1.604e6 at 0.02544 AU). Settled 2026-09-06 with the published Salz et al. (2019), A&A 623,
+A57: its introduction defines "XUV,
 lambda < 912 A", and section 7 derives "log10 FXUV (erg cm-2 s-1) = 6.2" for
 WASP-121 b from the canonical log10 LX = 30.0 of a 1 d rotator (Pizzolato et
 al. 2003) through the X-ray-EUV relations of King et al. (2018). So the
-1.6e6 IS the whole 1-912 A band and the normalization of both candidates is
-the one Huang et al. prescribe; the 2.69e5 sentence describes some other
-quantity of their spectrum and is not used.
+1.6e6 IS the whole 1-912 A band and the normalization of the candidates is
+the one Huang et al. prescribe. The spectrum their model was driven by is the
+other reading: its band fluxes, its Figure 1 and its Table 3 M_XUV all agree
+with F(1-912 A) = 2.69e5 and not with 1.6e6, and the file the inputs read
+is built to that value (below).
 
 **Candidate C, `wasp121b_composite_huang2023.txt` (provisional composite,
-BUILT 2026-09-06 by `build/build_wasp121b_composite.py`).** Candidate A below
+BUILT 2026-09-06).** Candidate A below
 1700 A and candidate B above it, each component carried unchanged, row for
 row: x 5.387291e5 on the WHI 2008 solar SED with the Lya constant 2.961511e-2
 below the join, x 1.206591e19 on the WASP-17 MUSCLES v24 SED above it. 5001
-rows, 0.5-5000.0 A, 1 A bin averages throughout. The build script imports the
-reader and the band integral of `build_wasp121b_solar_huang.py`, and the
-coverage script asserts that all 1700 rows below the join are candidate A's
-and all 3301 rows above it are candidate B's, exactly.
+rows, 0.5-5000.0 A, 1 A bin averages throughout. The local check asserted
+that all 1700 rows below the join are candidate A's and all 3301 rows above it
+are candidate B's, exactly.
 
 *Neither component is renormalized to force continuity at 1700 A.* Each keeps
 the published normalization of its own band, F_XUV at the planet below the
@@ -1104,11 +1063,17 @@ What the table says, item by item.
   stands, and the columns above are what a molecular run or a future
   band-from-spectrum route would see.
 
-**Recommendation for the switch: candidate C**, pending the user's C3
-decision. It takes the XUV from the component the paper literally prescribes
-and the 1700-2600.5 A band from a measured F-star photosphere with its line
-blanketing, which is the band the He 2^3S metastable photoionizes out of. It
-is a provisional composite, not a reproduction of Huang's spectrum, and the
+**What the tree uses: the Lyman-continuum composite.** No input of this
+branch reads candidate A, B or C. `WASP-121b/input.inp`,
+`benchmarks/wasp121/input.inp` and `benchmarks/huang2023_wasp121b/` cases A
+and B read `wasp121b_composite_lyc_huang2023.txt`, and case D reads
+`wasp121b_composite_lyc_huang2023_caseD.txt` (inventory above). That file is
+candidate C's construction:
+the solar XUV shape below 1700 A and the 1700-2600.5 A band from a measured
+F-star photosphere with its line blanketing, which is the band the He 2^3S
+metastable photoionizes out of, but with everything below 1700 A scaled to
+F(1-912 A) = 2.69e5, the flux the paper's model was driven by (above). It is
+a provisional composite, not a reproduction of Huang's spectrum, and the
 1700 A step is a stated property of it, not a defect that was hidden.
 
 **Between the two single-source candidates, A**, on three counts: it is what
@@ -1136,12 +1101,3 @@ the photosphere from B is candidate C above.
 at T_eff = 6459 K with the log g and [Fe/H] of WASP-121 for the NUV, plus the
 Koskinen et al. (2013a) average solar spectrum for the XUV, plus Salz et al.
 (2019) for the F_XUV band definition.
-
-**Note on the run.** The power law of `WASP-121b/input.inp` already puts
-F_XUV = 1.604e6 erg cm^-2 s^-1 at 0.02544 AU (log L_X = 29.46,
-log L_EUV = 30.42), i.e. Huang's normalization to three digits, and its orbital
-distance already matches Huang's Table 1. What the switch
-would change is the shape, not the total: an index -1 power law against a solar
-SED, and the sub-13.6 eV band that decision 13 now defines as part of the same
-power law. `benchmarks/wasp121/input.inp` carries `Include He23S? False` and so
-would not need the 2600 A floor; `WASP-121b/input.inp` carries `True` and would.

@@ -177,6 +177,7 @@ Full layout: [Directory layout](README_HOWTO.md#directory-layout).
 | Question | Document |
 |----------|----------|
 | How do I do X (exact lines and commands)? | [`README_HOWTO.md`](README_HOWTO.md) |
+| How do the EXHALE versions differ? | [`README_versions.md`](README_versions.md) |
 | What does each input key, output column and tool do? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) |
 | Which equations and algorithms does the code apply? | [`docs/EXHALE_physics_and_algorithms.pdf`](docs/EXHALE_physics_and_algorithms.pdf) |
 | What changed, when and why? | [`docs/Update_EXHALE_stage3.pdf`](docs/Update_EXHALE_stage3.pdf) (current), [stage 2](docs/Update_EXHALE_stage2.pdf), [stage 1](docs/Update_EXHALE_stage1.pdf) |
@@ -245,4 +246,4 @@ comparisons) are listed in
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 18:39 KST
+Last updated: 2026-12-02 20:13 KST
