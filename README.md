@@ -166,6 +166,7 @@ The full tree, with the third-party codes fetched on demand:
 | Question | Document |
 |---|---|
 | How do I do X (exact lines, commands, expected output)? | [`README_HOWTO.md`](README_HOWTO.md) |
+| How do the EXHALE versions differ? | [`README_versions.md`](README_versions.md) |
 | What does each input key, output column and option mean? | [`docs/EXHALE_user_manual.pdf`](docs/EXHALE_user_manual.pdf) (section 1: what changed in v1.10) |
 | Which equations and algorithms does the code apply? | [`docs/EXHALE_physics_and_algorithms.pdf`](docs/EXHALE_physics_and_algorithms.pdf), sources in `docs/physics_overview/` |
 | What do the numbered example configurations add? | [`examples/README.md` (v1.00)](https://github.com/seoncafe/EXHALE/blob/v1.00/examples/README.md) |
@@ -252,4 +253,4 @@ and [`docs/stationary_vs_marching_lhs1140b.pdf`](docs/stationary_vs_marching_lhs
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 18:39 KST
+Last updated: 2026-12-02 20:13 KST
