@@ -263,4 +263,4 @@ and [`docs/stationary_vs_marching_lhs1140b.pdf`](docs/stationary_vs_marching_lhs
 
 Kwang-Il Seon (KASI / UST)
 
-Last updated: 2026-12-02 20:13 KST
+Last updated: 2026-12-05 23:09 KST
