@@ -582,9 +582,11 @@ STRATOSPHERE_DLNP = 0.01
 STRATOSPHERE_TOL = 1.0e-11
 STRATOSPHERE_MAX_ITER = 60
 STRATOSPHERE_FD_STEP_K = 0.05       # radiative Jacobian, forward difference
-# The temperature range of the climate model's k-distribution tables and of
+# The lowest temperature of the climate model's k-distribution tables and of
 # the column's band emission (conducted_heat_column_balance.LTEBandEmission);
-# a stratosphere outside it is refused, not clipped.
+# a stratosphere below it is refused, not clipped.  Above the tables' 2000 K
+# both clima and the band emission hold the cross sections at their 2000 K
+# values (user decision 2026-12-07), so there is no upper limit.
 STRATOSPHERE_T_MIN = 50.0
 # Relative tolerance of clima's altitude integration (dop853) during the
 # solve.  At clima's own 1e-9 its fluxes are a step function of the
@@ -843,8 +845,8 @@ def stratosphere_energy_balance_of_held_troposphere(c, kzz, radius_cm, planet_ma
         T[1:] += dx
         if np.any(~np.isfinite(T)) or np.min(T) < STRATOSPHERE_T_MIN:
             raise SystemExit(
-                'the stratosphere energy balance (K_zz %s) leaves the '
-                'temperature range of the opacity tables (%.0f K at %.3e '
+                'the stratosphere energy balance (K_zz %s) falls below the '
+                'lowest temperature of the opacity tables (%.0f K at %.3e '
                 'bar)' % ('off' if kzz is None else 'on', np.min(T),
                           p[int(np.argmin(T))]/BAR))
     else:
