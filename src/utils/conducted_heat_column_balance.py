@@ -104,6 +104,13 @@ function integrated over the bin.  (The product of two bin means is not the
 mean of the product; a bin of the table is 50-100 cm^-1 wide in the
 mid-infrared, and the error that makes is measured against the two-level band
 formula in the report of `band_strength_report`.)
+The tables have temperature nodes 50-2000 K.  Below 50 K the emission is
+refused (ValueError).  Above 2000 K (user decision 2026-12-07)
+the cross sections are held at their 2000 K values and the Planck function is
+evaluated at the actual temperature, the treatment of the climate model
+itself (clima_radtran_types.f90: TT = min(max(T, T_min), T_max) for the
+k-coefficients only), so the emission of one molecule keeps growing with T
+(`LTEBandEmission`, KDIST_T_MAX).
 
 LTE AND NON-LTE.  Every bin is assigned to one band of its species
 (`BANDS`).  Rotational bands are taken in LTE.  This is an estimate, not a
@@ -721,6 +728,15 @@ def discrete_energy_budget(geom, T, q, F, net_cooling):
 
 EMITTERS = ('CH4', 'NH3', 'H2O', 'C2H2', 'CO', 'CO2')
 
+# Temperature nodes of the climate model's k-distribution tables of the
+# emitters (photochem_clima_data kdistributions/*.h5, checked at load by
+# `LTEBandEmission`).  Below KDIST_T_MIN the emission is refused; above
+# KDIST_T_MAX the cross sections are held at their KDIST_T_MAX values and
+# the Planck function is evaluated at the actual T (user decision
+# 2026-12-07; `LTEBandEmission`, TEMPERATURE RANGE).
+KDIST_T_MIN = 50.0
+KDIST_T_MAX = 2000.0
+
 # Each bin of a species' table is assigned to one band by the wavenumber of
 # its centre [cm^-1].  'rot' bands are pure rotational and in LTE; every
 # other band is vibrational and gets the two-level treatment when
@@ -774,6 +790,25 @@ def planck_bin_integral(nu_lo, nu_hi, T, npts=48):
     return 0.5*(nu_hi - nu_lo)*np.einsum('q,bqt->bt', wq, B)
 
 
+def planck_bin_integral_with_derivative(nu_lo, nu_hi, T, npts=48):
+    """(Bbar, dBbar/dT): `planck_bin_integral` (the same quadrature and the
+    same expression, so Bbar is equal to it element by element) and its
+    temperature derivative, dB_nu/dT = B_nu x/(T (1 - e^-x)), x = c2 nu/T,
+    integrated with the same nodes.  Returns two (nbins, nT) arrays."""
+    x, wq = np.polynomial.legendre.leggauss(npts)
+    nu_lo = np.asarray(nu_lo, float)[:, None]
+    nu_hi = np.asarray(nu_hi, float)[:, None]
+    nu = 0.5*(nu_hi + nu_lo) + 0.5*(nu_hi - nu_lo)*x[None, :]     # (nb, nq)
+    T = np.asarray(T, float)
+    arg = C2*nu[:, :, None]/T[None, None, :]
+    B = 2.0*HP*CL**2*nu[:, :, None]**3/np.expm1(np.minimum(arg, 700.0))
+    a = np.minimum(arg, 700.0)
+    dB = B*a/(T[None, None, :]*(-np.expm1(-a)))
+    half = 0.5*(nu_hi - nu_lo)
+    return (half*np.einsum('q,bqt->bt', wq, B),
+            half*np.einsum('q,bqt->bt', wq, dB))
+
+
 def array_identity(a):
     """dtype, shape and value bytes of an array: equal identities mean equal
     arrays element by element, signed zeros and NaN payloads included.  The
@@ -812,7 +847,12 @@ def planck_bin_integral_shared(nu_lo, nu_hi, T, known, npts=48):
 class KDistributionTable(object):
     """One species' table: bin-mean cross sections sigma_bar = sum_g w_g k_g
     and the g-point cross sections, interpolated bilinearly (log10 k against
-    T and log10 p) as the climate model's tables are tabulated."""
+    T and log10 p) as the climate model's tables are tabulated.  Outside the
+    table's temperature and pressure nodes the values of the nearest edge
+    are returned (held), as the climate model does (clima_radtran_types.f90,
+    TT = min(max(T, T_min), T_max)); above 2000 K this is the held cross
+    section of `LTEBandEmission` (user decision 2026-12-07), below 50 K the
+    emission refuses before any held value is used."""
 
     def __init__(self, species, kdir=None):
         import h5py
@@ -875,9 +915,28 @@ class LTEBandEmission(object):
     every emitter, 4 pi sum_{bins in band} sigma_bar(T, p) Bbar_bin(T),
     tabulated on a fine temperature grid at the table's own pressure nodes
     and interpolated linearly in log10 p between them (the bin-mean cross
-    sections vary by less than 2 per cent from 1e-6 to 1e-1 bar)."""
+    sections vary by less than 2 per cent from 1e-6 to 1e-1 bar).
 
-    T_GRID = np.arange(50.0, 2000.0 + 0.25, 0.5)
+    TEMPERATURE RANGE.  The k-distribution tables have temperature nodes
+    KDIST_T_MIN-KDIST_T_MAX = 50-2000 K (HELIOS-K tables from HITEMP/HITRAN,
+    built for T < 2000 K); the tabulation T_GRID spans the same range.
+    Below 50 K the emission is refused (ValueError).
+    Above 2000 K (user decision 2026-12-07) the emission of one molecule is
+    4 pi sum_{bins in band} sigma_bar(2000 K, p) Bbar_bin(T): the cross
+    sections are held at their 2000 K values and the Planck function is
+    evaluated at the actual T, directly (no tabulation, so no upper
+    temperature limit), with the same linear interpolation in log10 p
+    between the table's pressure nodes.  This is the treatment of the
+    climate model (clima_radtran_types.f90, TT = min(max(T, T_min), T_max)
+    for the k-coefficients only).  VALIDITY: the held cross sections are an
+    ASSUMPTION without data above 2000 K (no hot-band growth, no change of
+    the line shapes); the emission is exact in its Planck factor only.  At
+    2000 K the value is continuous (the two forms are the same sum there);
+    the derivative is not: below, de/dT includes the temperature dependence
+    of sigma_bar (the slope of the last 0.5 K interval), above, only the
+    Planck factor's."""
+
+    T_GRID = np.arange(KDIST_T_MIN, KDIST_T_MAX + 0.25, 0.5)
 
     def __init__(self, species=EMITTERS, kdir=None):
         self.tables = {}
@@ -885,6 +944,10 @@ class LTEBandEmission(object):
         Tg = self.T_GRID
         for sp in species:
             tab = KDistributionTable(sp, kdir)
+            if tab.T[0] != Tg[0] or tab.T[-1] != Tg[-1]:
+                raise ValueError('the k-distribution table of %s spans %g-%g K, the '
+                                 'emission tabulation %g-%g K (KDIST_T_MIN, KDIST_T_MAX)'
+                                 % (sp, tab.T[0], tab.T[-1], Tg[0], Tg[-1]))
             self.tables[sp] = tab
             Bbar = planck_bin_integral(tab.nu_lo, tab.nu_hi, Tg)  # (bins, nT)
             band = tab.band_of_bins()
@@ -909,15 +972,43 @@ class LTEBandEmission(object):
         fP = (lp - tab.log10P[iP])/(tab.log10P[iP+1] - tab.log10P[iP])
         Tg = self.T_GRID
         T = np.asarray(T, float)
-        if np.any(T < Tg[0]) or np.any(T > Tg[-1]):
-            raise ValueError('temperature outside the k-distribution range '
-                             '%.0f-%.0f K' % (Tg[0], Tg[-1]))
+        if np.any(T < Tg[0]):
+            raise ValueError('temperature below the lowest temperature of the '
+                             'k-distribution tables (%.0f K): lowest %.8g K'
+                             % (Tg[0], float(np.min(T))))
         e = self.e_nodes[sp][b]
         j = np.clip(np.searchsorted(Tg, T) - 1, 0, Tg.size - 2)
         fT = (T - Tg[j])/(Tg[j+1] - Tg[j])
         lo = (1 - fP)*e[iP, j] + fP*e[iP+1, j]
         hi = (1 - fP)*e[iP, j+1] + fP*e[iP+1, j+1]
-        return lo + fT*(hi - lo), (hi - lo)/(Tg[j+1] - Tg[j])
+        val = np.array(lo + fT*(hi - lo), dtype=float)
+        der = np.array((hi - lo)/(Tg[j+1] - Tg[j]), dtype=float)
+        hot = T > Tg[-1]
+        if np.any(hot):
+            shape = val.shape
+            hot = np.broadcast_to(hot, shape)
+            val[hot], der[hot] = self.held_cross_section_emission(
+                sp, b, np.broadcast_to(T, shape)[hot],
+                np.broadcast_to(iP, shape)[hot], np.broadcast_to(fP, shape)[hot])
+        return val, der
+
+    def held_cross_section_emission(self, sp, b, T, iP, fP):
+        """e and de/dT of band b of species sp above the tables' 2000 K
+        (class docstring, TEMPERATURE RANGE): 4 pi sum_{bins in band}
+        sigma_bar(2000 K, p_node) Bbar_bin(T) at the two pressure nodes iP,
+        iP + 1 of every state, linear in log10 p between them (weights fP),
+        as the tabulation below 2000 K."""
+        tab = self.tables[sp]
+        sel = tab.band_of_bins() == b
+        Bbar, dBbar = planck_bin_integral_with_derivative(tab.nu_lo[sel],
+                                                          tab.nu_hi[sel], T)
+        Ttop = np.full(T.size, self.T_GRID[-1])
+        out = []
+        for B in (Bbar, dBbar):
+            lo = (4.0*np.pi*tab.sigma_bar(Ttop, tab.log10P[iP])[sel]*B).sum(axis=0)
+            hi = (4.0*np.pi*tab.sigma_bar(Ttop, tab.log10P[iP+1])[sel]*B).sum(axis=0)
+            out.append((1 - fP)*lo + fP*hi)
+        return out[0], out[1]
 
 
 # --------------------------------------------------------------------------
@@ -1516,7 +1607,10 @@ class ColumnResponse(object):
         [erg s^-1 per molecule], and its T derivative (central difference
         over +-h K), at the nodes (bins, n).  planck: a dict through which
         the species of one evaluation share their Planck band integrals
-        (planck_bin_integral_shared); None evaluates them here."""
+        (planck_bin_integral_shared); None evaluates them here.  Above
+        2000 K sigma_bar is held at its 2000 K value (KDistributionTable,
+        `LTEBandEmission` TEMPERATURE RANGE); within h of 2000 K the
+        difference spans the change of slope there."""
         tab = self.em.tables[sp]
         lp = np.log10(d['p_bar'])
 
